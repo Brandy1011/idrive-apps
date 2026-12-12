@@ -21,8 +21,8 @@
 'use strict';
 
 var FRAME = { w: 1088, h: 480 };
-var MAP_ALONE = { x: 286, y: 72, w: 504, h: 368 }; /* brandy fork: 504x368+286+72 safe area */
-var FULL_PAGE = { x: 286, y: 72, w: 504, h: 368 };
+var MAP_ALONE = { x: 104, y: 64, w: 880, h: 408 }; /* brandy fork: full-view cluster, cards fill the visible area, map is background */
+var FULL_PAGE = { x: 104, y: 64, w: 880, h: 408 }; /* brandy fork: same full-view safe area */
 
 /* The default safe area of a w x h advertised size: MAP_ALONE where the
  * phone is asked for the map alone (mapAlone), else FULL_PAGE, scaled from
