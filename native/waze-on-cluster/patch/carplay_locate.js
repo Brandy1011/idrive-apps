@@ -788,13 +788,19 @@ function locateMapUrl(im, res, sp, r, rela, inits) {
  * with, the phone's arrival-time card on the map: 'eta', which the patch
  * replaces and a revert restores. */
 var ALT_URL = 'maps:/car/instrumentcluster';
-var SHOWUI_URL = MAP_URL;
+/* brandy fork: the phone's full cluster page (its own manoeuvre card)
+ * without the arrival-time pill. The upstream map-alone form and the
+ * older showETA=yes form are recognised below and replaced. */
+var SHOWUI_URL = ALT_URL + '?showETA=no';
 var SHOWUI_ETA_URL = ALT_URL + '?showETA=yes';
+var SHOWUI_MAP_URL = MAP_URL;
 var SHOWUI_TEXT = 'mCinemoCarPlay->ShowUI(';
 var SHOWUI_ETA_FORM = Buffer.from(SHOWUI_TEXT + '\0' + SHOWUI_ETA_URL + '\0', 'latin1');
 var SHOWUI_LEN = SHOWUI_ETA_FORM.length, SHOWUI_AT = SHOWUI_TEXT.length + 1, SHOWUI_CALL = 11;
 var SHOWUI_FORM = Buffer.alloc(SHOWUI_LEN);
 SHOWUI_FORM.write(SHOWUI_TEXT + '\0' + SHOWUI_URL + '\0', 'latin1');
+var SHOWUI_MAP_FORM = Buffer.alloc(SHOWUI_LEN);
+SHOWUI_MAP_FORM.write(SHOWUI_TEXT + '\0' + SHOWUI_MAP_URL + '\0', 'latin1');
 /* The check's log text as built: the expression the call was written as. */
 var SHOWUI_EXPR = /^mCinemoCarPlay->ShowUI\( ::(?:\w+::)*CarPlayConstantsRepository::alternateDisplayUrl\(\)\.c_str\(\), /;
 var MOV_RSI_RAX = [0x48, 0x8b, 0x30], LEA_RSI = Buffer.from([0x48, 0x8d, 0x35]);
@@ -923,6 +929,7 @@ function locateShowUi(im, str, refs, inits, rela) {
     var buf = im.buf, s = str.showUi.off;
     var strIs = buf.slice(s, s + SHOWUI_LEN).equals(SHOWUI_FORM) ? 'patched'
         : buf.slice(s, s + SHOWUI_LEN).equals(SHOWUI_ETA_FORM) ? 'eta'
+        : buf.slice(s, s + SHOWUI_LEN).equals(SHOWUI_MAP_FORM) ? 'map'
         : buf[s + SHOWUI_AT - 1] === 0 || buf[s + SHOWUI_LEN - 1] === 0 ? 'mixed'
         : SHOWUI_EXPR.test(stringAt(buf, s)) ? 'stock' : null;
     if (!strIs) return { ok: false, reason: 'ShowUI URL: ShowUI not called with the alternate display URL' };
@@ -1381,7 +1388,7 @@ function sha256(b) { return require('crypto').createHash('sha256').update(b).dig
 
 module.exports = {
     locate: locate, buildId: elfBuildId, SINK_STOCK: SINK_STOCK, MAP_URL: MAP_URL, MAP_URL_FORMS: FORMS, SHOWUI_URL: SHOWUI_URL, ALT_URL: ALT_URL,
-    SHOWUI_ETA_URL: SHOWUI_ETA_URL, CLUSTER_FPS: CLUSTER_FPS,
+    SHOWUI_ETA_URL: SHOWUI_ETA_URL, SHOWUI_MAP_URL: SHOWUI_MAP_URL, CLUSTER_FPS: CLUSTER_FPS,
     stockOriginal: stockOriginal, partsDiffering: partsDiffering,
     /* both patchers' words for a file another build than its backup by its
      * build-id: a car software update replaced it */

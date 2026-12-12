@@ -261,8 +261,8 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
     loc = locator.locate(b);
     var leaNext = s.at.showCall + 10, toUrl = (loc.showui.url - 0x2800 + 0x1234000) - (leaNext + 0x7a000);
     ok('patched build: the same ShowUI URL sites, both patched, the lea at the URL', json(showSites(loc)) === json(showExpected(s.at)) &&
-        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster/map' &&
-        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0\0\0\0\0\0\0\0\0' &&
+        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster?showETA=no' &&
+        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0\0' &&
         b.toString('hex', s.at.showCall, s.at.showCall + 6) === '4c89e7488d35' && b[s.at.showCall + 10] === 0x90 &&
         b.readInt32LE(s.at.showCall + 6) === toUrl, json(loc.showui));
     /* The form with ETA earlier releases wrote: the URL with `?showETA=yes`
@@ -470,7 +470,7 @@ try {
         b.slice(at.showStr, at.showStr + 64).equals(want.slice(at.showStr, at.showStr + 64)) && b.slice(at.showCall, at.showCall + 11).equals(want.slice(at.showCall, at.showCall + 11)), r.out);
     r = run(['status', '--target', tgt]);
     ok('status: the map URL PATCHED, the ShowUI URL PATCHED WITH ETA', /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
-        /^showui:\s+PATCHED WITH ETA \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes; the patch writes maps:\/car\/instrumentcluster\/map\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED WITH ETA \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes; the patch writes maps:\/car\/instrumentcluster\?showETA=no\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
     ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL with ETA, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
@@ -515,9 +515,9 @@ try {
     fs.writeFileSync(tgt, b);
     r = run(['status', '--target', tgt]);
     ok('the ShowUI URL, the map alone, in the file: PATCHED, known, restorable', /known:\s+yes, modified build/.test(r.out) && /^restorable:\s+yes$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map alone\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=no, the full page without ETA\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL map, max FPS stock$/m.test(r.out), r.out);
+    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL full page, no ETA, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('the ShowUI URL, the map alone, in the file: revert restores the original byte-exact', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
     /* A plan asks for the map alone; its overlay reads so. */
@@ -529,7 +529,7 @@ try {
         fs.readFileSync(tgt).equals(orig), r.out);
     r = run(['overlay', '--target', tgt, '--plan', mapPlan]);
     ok('plan: its overlay reads the ShowUI URL PATCHED, the map alone, and the default safe area 8x368 at 534,72', /^overlay:\s+ok$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map alone\)$/m.test(r.out) &&
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=no, the full page without ETA\)$/m.test(r.out) &&
         /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(r.out), r.out);
     /* The default safe area by advertised size and what the phone is asked
      * for, as patchd compares the status with it. */

@@ -59,12 +59,12 @@
  *            `maps:/car/instrumentcluster/map` patched, the map alone, so
  *            the phone draws no manoeuvre card or arrival time of its own on
  *            the cluster map (the tool's turn card shows both).
- *            brandy fork: this edit is NOT written. ShowUI keeps the stock
- *            full-page URL, so the phone draws its own manoeuvre card and
- *            arrival time on the cluster (the tool's turn card defaults off
- *            in waze-on-cluster.conf). The sites are still located and
- *            classified, so a build an earlier release patched reads as
- *            patched and revert still restores it. Two sites:
+ *            brandy fork: patched is instead
+ *            `maps:/car/instrumentcluster?showETA=no`, the phone's full
+ *            cluster page with its own manoeuvre card but no arrival-time
+ *            pill (the tool's turn card defaults off in
+ *            waze-on-cluster.conf). The upstream map-alone form reads as
+ *            `map` and is replaced like `eta`. Two sites:
  *            the log text of that ShowUI call's result check, cut to
  *            `mCinemoCarPlay->ShowUI(` followed by the URL, and
  *            requestStream's 11 bytes reading the cluster display's URL for
@@ -262,10 +262,10 @@ function mapUrlOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
 function showUiState(m) {
     if (!m.ok) return { state: 'absent', reason: m.reason, na: !!m.na };
     var sites = [[m.str, m.strBytes], [m.call, m.callBytes]];
-    if ((m.strIs === 'eta' ? 'patched' : m.strIs) !== m.callIs || m.strIs === 'mixed') return { state: 'unknown', reason: 'ShowUI URL: partly patched', sites: sites };
+    if (((m.strIs === 'eta' || m.strIs === 'map') ? 'patched' : m.strIs) !== m.callIs || m.strIs === 'mixed') return { state: 'unknown', reason: 'ShowUI URL: partly patched', sites: sites };
     return { state: m.strIs === 'stock' ? 'original' : m.strIs, sites: sites };
 }
-function showUiOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
+function showUiOurs(s) { return s.state === 'patched' || s.state === 'eta' || s.state === 'map'; }
 
 /* 'original' or 'patched' (CLUSTER_FPS) as the site reads, or 'absent'
  * with why when the locator does not find it: the edit is then left alone.
@@ -397,7 +397,8 @@ function describe(name, s) {
     if (name === 'showui') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (ShowUI asks the phone for ' + locator.ALT_URL + ')'
         : s.state === 'eta' ? 'PATCHED WITH ETA (ShowUI asks the phone for ' + SHOWUI_ETA_URL + '; the patch writes ' + SHOWUI_URL + ')'
-        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the map alone)';
+        : s.state === 'map' ? 'PATCHED MAP ALONE (ShowUI asks the phone for ' + locator.SHOWUI_MAP_URL + '; the patch writes ' + SHOWUI_URL + ')'
+        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the full page without ETA)';
     if (name === 'fps') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (the phone may send the cluster map ' + s.stockFps + ' frames a second)'
         : 'PATCHED (the phone may send the cluster map ' + locator.CLUSTER_FPS + ' frames a second)';
@@ -672,10 +673,9 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
     });
 
     /* The URL and max FPS edits, in every mode, where the build has them. */
-    /* brandy fork: showui is never written (see the header): ShowUI keeps
-     * the stock full-page URL and the phone draws its own cards. */
-    var writes = { mapurl: c.mapurl.state !== 'absent', showui: false, fps: c.fps.state !== 'absent', res: wantRes };
+    var writes = { mapurl: c.mapurl.state !== 'absent', showui: c.showui.state !== 'absent', fps: c.fps.state !== 'absent', res: wantRes };
     if (writes.mapurl) c.mapurl.sites.forEach(function (s) { put('map URL -> ' + MAP_URL, s[0], Buffer.from(s[1], 'hex')); });
+    if (writes.showui) c.showui.sites.forEach(function (s) { put('ShowUI URL -> ' + SHOWUI_URL, s[0], Buffer.from(s[1], 'hex')); });
     if (writes.fps) c.fps.sites.forEach(function (s) { put('max FPS -> ' + locator.CLUSTER_FPS, s[0], Buffer.from(s[1], 'hex')); });
 
 
@@ -687,7 +687,7 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
         : cc.selfstart.state !== 'patched' ? 'self-start'
         : cc.res.state !== (wantRes ? 'patched' : 'original') ? 'resolution'
         : cc.mapurl.state !== (writes.mapurl ? 'patched' : 'absent') ? 'map URL'
-        : cc.showui.state !== c.showui.state ? 'ShowUI URL'
+        : cc.showui.state !== (writes.showui ? 'patched' : 'absent') ? 'ShowUI URL'
         : cc.fps.state !== (writes.fps ? 'patched' : 'absent') ? 'max FPS'
         : !onlyRegionsDiffer(buf, out, regions(c)) ? 'bytes outside the edit regions' : null;
     return { out: out, changed: changed, writes: writes, wrong: wrong };
@@ -766,7 +766,7 @@ function cmdVerify(target) {
         ', self-start ' + (c.selfstart.state === 'patched' ? 'on' : 'off') +
         ', res ' + (c.res.state === 'patched' ? c.res.res.w + 'x' + c.res.res.h : 'stock') +
         ', map URL ' + (c.mapurl.state === 'patched' ? 'on' : c.mapurl.state === 'eta' ? 'on with ETA' : c.mapurl.state === 'original' ? 'off' : 'n/a') +
-        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'map' : c.showui.state === 'eta' ? 'with ETA' : c.showui.state === 'original' ? 'stock' : 'n/a') +
+        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'full page, no ETA' : c.showui.state === 'eta' ? 'with ETA' : c.showui.state === 'map' ? 'map' : c.showui.state === 'original' ? 'stock' : 'n/a') +
         ', max FPS ' + (c.fps.state === 'patched' ? locator.CLUSTER_FPS : c.fps.state === 'original' ? 'stock' : 'n/a') + '\n');
 }
 
