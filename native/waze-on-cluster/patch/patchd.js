@@ -813,7 +813,11 @@ function editState(text, known) {
      * status says neither. */
     var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text);
     var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null;
-    var mapurl = e5 === 'PATCHED WITH ETA' || e6 === 'PATCHED WITH ETA' || (e5 === 'PATCHED' && e6 === 'ORIGINAL') || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'outdated'
+    /* brandy fork: mapurl PATCHED with showui ORIGINAL is this fork's
+     * intended state ('full': the phone's full cluster page, its own
+     * manoeuvre card and arrival time), not outdated. */
+    var mapurl = e5 === 'PATCHED WITH ETA' || e6 === 'PATCHED WITH ETA' || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'outdated'
+        : e5 === 'PATCHED' && e6 === 'ORIGINAL' ? 'full'
         : e5 === 'PATCHED' || e6 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
     var state, mode = null, reason = null;
     var res = resMatch ? resMatch[1] : null;
@@ -823,7 +827,7 @@ function editState(text, known) {
      * CarPlay's Patch button writes is still patched; the app offers that
      * button. */
     var safe = safeMatch ? safeMatch[1] + '+' + safeMatch[2] + '+' + safeMatch[3] : null;
-    var safeDefault = !!safe && safe === require('./safe_area.js').defaultSafeKey(res, !/^showui:\s+NOT APPLIED/m.test(text));
+    var safeDefault = !!safe && safe === require('./safe_area.js').defaultSafeKey(res, false); /* brandy fork: full-page safe area */
     var resOk = !variant || variant[1] !== 'HIGH' || !!resMatch;
     if (!known) state = 'unknown';
     else if (variant && selfstart && resOk && (sinkRedirected || sinkOriginal)) {

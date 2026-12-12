@@ -58,7 +58,13 @@
  *            the cluster stream: `maps:/car/instrumentcluster` as built,
  *            `maps:/car/instrumentcluster/map` patched, the map alone, so
  *            the phone draws no manoeuvre card or arrival time of its own on
- *            the cluster map (the tool's turn card shows both). Two sites:
+ *            the cluster map (the tool's turn card shows both).
+ *            brandy fork: this edit is NOT written. ShowUI keeps the stock
+ *            full-page URL, so the phone draws its own manoeuvre card and
+ *            arrival time on the cluster (the tool's turn card defaults off
+ *            in waze-on-cluster.conf). The sites are still located and
+ *            classified, so a build an earlier release patched reads as
+ *            patched and revert still restores it. Two sites:
  *            the log text of that ShowUI call's result check, cut to
  *            `mCinemoCarPlay->ShowUI(` followed by the URL, and
  *            requestStream's 11 bytes reading the cluster display's URL for
@@ -164,7 +170,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 };
+var RES_DEFAULT = { w: 1088, h: 480, mmw: 207, mmh: 92 };
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -666,9 +672,10 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
     });
 
     /* The URL and max FPS edits, in every mode, where the build has them. */
-    var writes = { mapurl: c.mapurl.state !== 'absent', showui: c.showui.state !== 'absent', fps: c.fps.state !== 'absent', res: wantRes };
+    /* brandy fork: showui is never written (see the header): ShowUI keeps
+     * the stock full-page URL and the phone draws its own cards. */
+    var writes = { mapurl: c.mapurl.state !== 'absent', showui: false, fps: c.fps.state !== 'absent', res: wantRes };
     if (writes.mapurl) c.mapurl.sites.forEach(function (s) { put('map URL -> ' + MAP_URL, s[0], Buffer.from(s[1], 'hex')); });
-    if (writes.showui) c.showui.sites.forEach(function (s) { put('ShowUI URL -> ' + SHOWUI_URL, s[0], Buffer.from(s[1], 'hex')); });
     if (writes.fps) c.fps.sites.forEach(function (s) { put('max FPS -> ' + locator.CLUSTER_FPS, s[0], Buffer.from(s[1], 'hex')); });
 
 
@@ -680,7 +687,7 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
         : cc.selfstart.state !== 'patched' ? 'self-start'
         : cc.res.state !== (wantRes ? 'patched' : 'original') ? 'resolution'
         : cc.mapurl.state !== (writes.mapurl ? 'patched' : 'absent') ? 'map URL'
-        : cc.showui.state !== (writes.showui ? 'patched' : 'absent') ? 'ShowUI URL'
+        : cc.showui.state !== c.showui.state ? 'ShowUI URL'
         : cc.fps.state !== (writes.fps ? 'patched' : 'absent') ? 'max FPS'
         : !onlyRegionsDiffer(buf, out, regions(c)) ? 'bytes outside the edit regions' : null;
     return { out: out, changed: changed, writes: writes, wrong: wrong };
@@ -903,7 +910,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     var why = notPristine(c);
     if (why) die('in memory needs the pristine build on disk: ' + why);
     /* the default safe area for what the plan asks the phone for */
-    var wantRes = resFor(panel, res, safe, c.showui.state !== 'absent');
+    var wantRes = resFor(panel, res, safe, false); /* brandy fork: full cluster page, not map alone */
     var e = edited(buf, c, buf, panel, sinkUrl, wantRes);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
     var p = planText(buf, e.out, c);
