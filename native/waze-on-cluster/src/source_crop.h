@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 mlurker@gmail.com
 /* The part of a decoded picture that becomes the map: `src_crop` in the
- * conf, "SWxSH:X,Y,W,H". It applies only to a picture of exactly SW x SH, so
- * one setting can serve a phone that draws its UI in part of its picture
- * (Android Auto's cluster view: a 1280x720 picture with the map in its top
- * 1280x564) without touching a stream of another size (CarPlay's, already
- * the map's own size). Empty: the whole picture. Every number is even
- * (4:2:0), the rect lies inside the picture and is at least 16x16. */
+ * conf, "SWxSH:X,Y,W,H", or several of those separated by ';'. Each applies
+ * only to a picture of exactly its SW x SH, so one setting can serve a phone
+ * that draws its UI in part of its picture (Android Auto's cluster view: a
+ * 1280x720 picture with the map in its top 1280x564) and another stream of
+ * another size (CarPlay's 1088x480, cropped to the safe area the phone
+ * keeps its cards in, so the cards fill the cluster and the map outside
+ * them is gone). Empty: the whole picture. Every number is even (4:2:0),
+ * each rect lies inside its picture and is at least 16x16. */
 #ifndef WOC_SOURCE_CROP_H
 #define WOC_SOURCE_CROP_H
 
@@ -24,31 +26,63 @@ struct SourceCrop {
     bool applies(uint32_t sw, uint32_t sh) const { return enabled() && sw == seq_w && sh == seq_h; }
 };
 
-/* Parses `text` into *out. Returns null, or why it cannot be used. */
-inline const char *parse_source_crop(const std::string &text, SourceCrop *out)
+/* Up to four crops, one per picture size (the first for a size wins). */
+struct SourceCrops {
+    SourceCrop crop[4];
+    unsigned count = 0;
+
+    bool enabled() const { return count != 0; }
+    const SourceCrop *for_size(uint32_t sw, uint32_t sh) const
+    {
+        for (unsigned i = 0; i < count; i++)
+            if (crop[i].applies(sw, sh))
+                return &crop[i];
+        return nullptr;
+    }
+    bool applies(uint32_t sw, uint32_t sh) const { return for_size(sw, sh) != nullptr; }
+};
+
+/* Parses `text` into *out: one crop, or several separated by ';'. Returns
+ * null, or why it cannot be used (then *out is no crop). */
+inline const char *parse_source_crop(const std::string &text, SourceCrops *out)
 {
-    *out = SourceCrop();
+    *out = SourceCrops();
     if (text.empty())
         return nullptr;
-    unsigned sw, sh, x, y, w, h;
-    char tail;
-    if (sscanf(text.c_str(), "%ux%u:%u,%u,%u,%u%c", &sw, &sh, &x, &y, &w, &h, &tail) != 6)
-        return "must be SWxSH:X,Y,W,H, or empty";
-    if (sw == 0 || sh == 0 || sw > 4096 || sh > 4096)
-        return "the picture size must be from 1x1 to 4096x4096";
-    if ((sw | sh | x | y | w | h) & 1)
-        return "every number must be even (4:2:0)";
-    if (w < 16 || h < 16)
-        return "the rect must be at least 16x16";
-    if ((uint64_t)x + w > sw || (uint64_t)y + h > sh)
-        return "the rect must lie inside the picture";
-    out->seq_w = sw;
-    out->seq_h = sh;
-    out->x = x;
-    out->y = y;
-    out->w = w;
-    out->h = h;
-    return nullptr;
+    size_t at = 0;
+    while (true) {
+        size_t semi = text.find(';', at);
+        std::string one = text.substr(at, semi == std::string::npos ? semi : semi - at);
+        unsigned sw, sh, x, y, w, h;
+        char tail;
+        const char *why = nullptr;
+        if (one.empty() || sscanf(one.c_str(), "%ux%u:%u,%u,%u,%u%c", &sw, &sh, &x, &y, &w, &h, &tail) != 6)
+            why = "must be SWxSH:X,Y,W,H (several separated by ';'), or empty";
+        else if (sw == 0 || sh == 0 || sw > 4096 || sh > 4096)
+            why = "the picture size must be from 1x1 to 4096x4096";
+        else if ((sw | sh | x | y | w | h) & 1)
+            why = "every number must be even (4:2:0)";
+        else if (w < 16 || h < 16)
+            why = "the rect must be at least 16x16";
+        else if ((uint64_t)x + w > sw || (uint64_t)y + h > sh)
+            why = "the rect must lie inside the picture";
+        else if (out->count >= 4)
+            why = "at most four crops";
+        if (why) {
+            *out = SourceCrops();
+            return why;
+        }
+        SourceCrop &c = out->crop[out->count++];
+        c.seq_w = sw;
+        c.seq_h = sh;
+        c.x = x;
+        c.y = y;
+        c.w = w;
+        c.h = h;
+        if (semi == std::string::npos)
+            return nullptr;
+        at = semi + 1;
+    }
 }
 
 /* One decoded picture's visible rect, *x,*y,*w,*h as the decoder set it:
@@ -57,20 +91,21 @@ inline const char *parse_source_crop(const std::string &text, SourceCrop *out)
  * follows (a compatible sequence the decoder does not restart for) is never
  * cropped. Returns whether it applied. */
 template <typename T>
-inline bool crop_picture(const SourceCrop &c, T *x, T *y, T *w, T *h)
+inline const SourceCrop *crop_picture(const SourceCrops &c, T *x, T *y, T *w, T *h)
 {
-    if (!c.applies(*w, *h))
-        return false;
-    *x = (T)(*x + c.x);
-    *y = (T)(*y + c.y);
-    *w = (T)c.w;
-    *h = (T)c.h;
-    return true;
+    const SourceCrop *one = c.for_size(*w, *h);
+    if (!one)
+        return nullptr;
+    *x = (T)(*x + one->x);
+    *y = (T)(*y + one->y);
+    *w = (T)one->w;
+    *h = (T)one->h;
+    return one;
 }
 
 /* Whether a converter set up for an input rect of iw x ih must be set up
  * again for a picture of pw x ph: its rect after crop_picture differs. */
-inline bool rect_needs_reset(const SourceCrop &c, uint32_t iw, uint32_t ih, uint32_t pw, uint32_t ph)
+inline bool rect_needs_reset(const SourceCrops &c, uint32_t iw, uint32_t ih, uint32_t pw, uint32_t ph)
 {
     uint32_t x = 0, y = 0;
     crop_picture(c, &x, &y, &pw, &ph);
@@ -81,7 +116,7 @@ inline bool rect_needs_reset(const SourceCrop &c, uint32_t iw, uint32_t ih, uint
  * decision (crop_picture, rect_needs_reset) under a converter set up for an
  * input rect of iw x ih: the crop applies to the sequence, or the sequence
  * needs another rect. An unknown sequence (0 x 0) does. */
-inline bool sequence_needs_check(const SourceCrop &c, uint32_t iw, uint32_t ih, uint32_t sw, uint32_t sh)
+inline bool sequence_needs_check(const SourceCrops &c, uint32_t iw, uint32_t ih, uint32_t sw, uint32_t sh)
 {
     return c.enabled() && (c.applies(sw, sh) || rect_needs_reset(c, iw, ih, sw, sh));
 }

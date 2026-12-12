@@ -40,7 +40,7 @@ using fake_msdk::calls;
 using fake_msdk::count;
 using woc::Decoder;
 using woc::OutputPart;
-using woc::SourceCrop;
+using woc::SourceCrops;
 using woc::VideoFrame;
 
 static int failures = 0;
@@ -109,7 +109,7 @@ struct Run {
     explicit Run(const char *crop, unsigned level_bits = 0, bool gpu_copy = false)
     {
         calls.clear();
-        SourceCrop c;
+        SourceCrops c;
         parse_source_crop(crop, &c);
         std::string err;
         if (!dec.init("/dev/null", 1088, 480, level_bits, gpu_copy, &err, c))

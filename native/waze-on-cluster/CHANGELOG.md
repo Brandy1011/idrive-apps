@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+brandy fork: CarPlay's cluster picture is cropped to the safe area the
+phone keeps its own cards in and scaled to fill the cluster, so the
+manoeuvre, junction and lane cards show alone and as large as they get,
+without the map around them. `src_crop` takes several crops, one per
+picture size, so Android Auto's stays.
+
+
 ## 0.16.2
 
 CarPlay and Android Auto ask the phone to send the cluster map at most 30

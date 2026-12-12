@@ -238,7 +238,7 @@ struct Decoder::State {
     VADisplay va = nullptr;
     mfxSession session = nullptr;
     uint32_t out_w = 0, out_h = 0;   /* requested; 0 = the stream's size */
-    SourceCrop crop;
+    SourceCrops crop;
     uint16_t seen_w = 0, seen_h = 0; /* the picture size last logged */
     /* The size of the sequence the last SPS started, as DecodeHeader reads
      * it; 0 x 0 when it could not. */
@@ -544,9 +544,9 @@ bool Decoder::State::start(const AccessUnit &au)
     vpp.AsyncDepth = 1;
     vpp.IOPattern = MFX_IOPATTERN_IN_OPAQUE_MEMORY | MFX_IOPATTERN_OUT_SYSTEM_MEMORY;
     vpp.vpp.In = in;
-    const bool cropped = crop_picture(crop, &vpp.vpp.In.CropX, &vpp.vpp.In.CropY, &vpp.vpp.In.CropW, &vpp.vpp.In.CropH);
-    w = out_w ? out_w : cropped ? crop.w : in.CropW;
-    h = out_h ? out_h : cropped ? crop.h : in.CropH;
+    const SourceCrop *cropped = crop_picture(crop, &vpp.vpp.In.CropX, &vpp.vpp.In.CropY, &vpp.vpp.In.CropW, &vpp.vpp.In.CropH);
+    w = out_w ? out_w : cropped ? cropped->w : in.CropW;
+    h = out_h ? out_h : cropped ? cropped->h : in.CropH;
     full_w = w;
     full_h = h;
     part = part_refused = OutputPart();   /* VPP set up whole below; a part at the first picture */
@@ -776,13 +776,13 @@ bool Decoder::State::convert(mfxFrameSurface1 *in, mfxSyncPoint decoded, const F
     }
     CropRestore restore{in, in->Info};
     const mfxFrameInfo &own = restore.own;
-    const bool cropped = crop_picture(crop, &in->Info.CropX, &in->Info.CropY, &in->Info.CropW, &in->Info.CropH);
+    const SourceCrop *cropped = crop_picture(crop, &in->Info.CropX, &in->Info.CropY, &in->Info.CropW, &in->Info.CropH);
     if (own.CropW != seen_w || own.CropH != seen_h) {
         seen_w = own.CropW;
         seen_h = own.CropH;
         if (cropped)
-            log_info("decoder: picture %ux%u, map from its %ux%u at %u,%u, to %ux%u", own.CropW, own.CropH, crop.w, crop.h,
-                     crop.x, crop.y, w, h);
+            log_info("decoder: picture %ux%u, map from its %ux%u at %u,%u, to %ux%u", own.CropW, own.CropH, cropped->w, cropped->h,
+                     cropped->x, cropped->y, w, h);
         else
             log_info("decoder: picture %ux%u, to %ux%u", own.CropW, own.CropH, w, h);
     }
@@ -967,7 +967,7 @@ Decoder::Decoder() {}
 Decoder::~Decoder() { shutdown(); }
 
 bool Decoder::init(const char *dev, uint32_t out_w, uint32_t out_h, unsigned level_bits, bool gpu_copy,
-                   std::string *err, const SourceCrop &crop)
+                   std::string *err, const SourceCrops &crop)
 {
     shutdown();
     if ((out_w == 0) != (out_h == 0)) {

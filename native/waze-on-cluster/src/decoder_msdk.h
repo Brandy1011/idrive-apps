@@ -163,7 +163,7 @@ public:
      * needs another VPP input rect; the pictures of any other sequence go to
      * VPP whole, without the wait. */
     bool init(const char *dev, uint32_t out_w, uint32_t out_h, unsigned level_bits, bool gpu_copy, std::string *err,
-              const SourceCrop &crop = SourceCrop());
+              const SourceCrops &crop = SourceCrops());
 
     /* Feeds Annex-B bytes, split anywhere; cb gets each decoded frame.
      * end_of_au: the bytes end exactly at the end of an access unit (one

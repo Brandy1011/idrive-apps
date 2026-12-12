@@ -369,7 +369,7 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
             n.every(function (v) { return v % 2 === 0; }) && n[0] + n[2] <= 1280 && n[1] + n[3] <= 720 && Math.abs(n[2] / n[3] / (1088 / 480) - 1) < 0.01);
     });
     var shipped = /^src_crop = (.*)$/m.exec(fs.readFileSync(path.join(PATCH, '..', 'waze-on-cluster.conf'), 'utf8'));
-    ok('the shipped conf crops the card-shown geometry', shipped && shipped[1] === conf.srcCrop('shown', 180));
+    ok('the shipped conf crops the card-shown geometry first (brandy fork adds the CarPlay safe-area crop)', shipped && shipped[1].split(';')[0] === conf.srcCrop('shown', 180));
     var origText = SRCCONF.toString('utf8');
     every = true;
     conf.DENSITIES.forEach(function (d) {
