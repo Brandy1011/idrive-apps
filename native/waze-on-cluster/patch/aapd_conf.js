@@ -37,7 +37,7 @@
  * Node 8 on the unit, no dependencies. */
 'use strict';
 
-var DENSITY_MIN = 150, DENSITY_MAX = 400, DENSITY_STEP = 10, DEFAULT_DPI = 180, CLUSTER_FPS = 30;
+var DENSITY_MIN = 150, DENSITY_MAX = 400, DENSITY_STEP = 10, DEFAULT_DPI = 180, CLUSTER_FPS = 24; /* brandy fork: 24 fps cap (AA: any non-60 asks the phone's 30; display throttled by target_fps) */
 var CARDS = ['shown', 'hidden'], DEFAULT_CARD = 'shown';
 var DENSITIES = [];
 for (var d = DENSITY_MIN; d <= DENSITY_MAX; d += DENSITY_STEP) DENSITIES.push(d);
@@ -197,7 +197,7 @@ function transform(text, dpi, card, stockFps) {
     if (CARDS.indexOf(card) < 0) throw new Error('card ' + card + ' is not one of ' + CARDS.join(', '));
     var l = layout(text);
     if (l.err) throw new Error(l.err);
-    return setNumbers(text, l.spans, wanted(l.codec, dpi, card, stockFps ? 0 : frameRate(l).fps));
+    return setNumbers(text, l.spans, wanted(l.codec, dpi, card, stockFps === true ? 0 : typeof stockFps === 'number' ? stockFps : frameRate(l).fps));
 }
 
 /* /etc/aapd.conf of MGU P18_23w44.2-1-3, aapd 22.39.3's: its SHA-256 and
@@ -253,6 +253,7 @@ function edited(orig, cur) {
     if (!card) return null;
     try {
         if (transform(orig, dpi, card) === cur) return { dpi: dpi, card: card, fps: frameRate(lc).fps || null };
+        if (transform(orig, dpi, card, 30) === cur) return { dpi: dpi, card: card, fps: 30 }; /* brandy fork: earlier 30 fps edit */
         return transform(orig, dpi, card, true) === cur ? { dpi: dpi, card: card, fps: null } : null;
     } catch (e) { return null; }
 }

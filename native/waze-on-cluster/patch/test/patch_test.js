@@ -81,7 +81,7 @@ var SHOWUI = [
  * the displays' max FPS constant (call 0x1fe5a0 ; mov eax,[rax]: 60, at
  * 0x2a2c50), patched they load 30 (mov eax,30 ; xchg ax,ax). Index 1 stock,
  * 2 patched. */
-var FPS = [[0x207a24, 'e8776bffff8b00', 'b81e0000006690']];
+var FPS = [[0x207a24, 'e8776bffff8b00', 'b8180000006690']];
 function rangeBytes(R, buf) { return R.map(function (m) { return buf.toString('hex', m[0], m[0] + m[1].length / 2); }); }
 function rangesAre(R, buf, i) { return JSON.stringify(rangeBytes(R, buf)) === JSON.stringify(R.map(function (m) { return m[i]; })); }
 function inRanges(R, x) { return R.some(function (m) { return x >= m[0] && x < m[0] + m[1].length / 2; }); }
@@ -184,10 +184,10 @@ try {
     r = plan(tgt, ['--panel', 'high']);
     var appPatch = r.plan ? require('../carplay_patch.js').overlay(SRCBUF, fs.readFileSync(r.plan, 'utf8')) : { err: 'no plan' };
     ok('the app\'s plan: made, the file untouched', r.code === 0 && !appPatch.err && sha256(tgt) === ORIG_SHA, r.out + (appPatch.err || ''));
-    ok('the app\'s plan: the max FPS edit at 0x207a24, 30 frames a second', r.plan && fs.readFileSync(r.plan, 'utf8').split('\n').indexOf('edit fps-1 207a24 e8776bffff8b00 b81e0000006690') >= 0 &&
+    ok('the app\'s plan: the max FPS edit at 0x207a24, 24 frames a second', r.plan && fs.readFileSync(r.plan, 'utf8').split('\n').indexOf('edit fps-1 207a24 e8776bffff8b00 b8180000006690') >= 0 &&
         /"writes":\{[^}]*"fps":true/.test(r.out), r.out);
     var ov = r.plan ? run(['overlay', '--target', tgt, '--plan', r.plan]) : { out: '' };
-    ok('the app\'s plan laid over stock reads the max FPS patched', /^fps:\s+PATCHED \(the phone may send the cluster map 30 frames a second\)$/m.test(ov.out) &&
+    ok('the app\'s plan laid over stock reads the max FPS patched', /^fps:\s+PATCHED \(the phone may send the cluster map 24 frames a second\)$/m.test(ov.out) &&
         /^overlay:\s+ok$/m.test(ov.out), ov.out);
 
     /* An earlier release's patch of the file. */

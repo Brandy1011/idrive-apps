@@ -991,7 +991,7 @@ function locateShowUi(im, str, refs, inits, rela) {
  * constructor as its fourth argument (ecx). The edit makes the cluster
  * display's builder load CLUSTER_FPS instead, `mov eax,imm32 ; xchg ax,ax`,
  * the same FPS_SITE bytes; the other displays keep the constant. */
-var CLUSTER_FPS = 30, FPS_SITE = 7, FPS_MAX = 240;
+var CLUSTER_FPS = 24, FPS_OLD = [30], FPS_SITE = 7, FPS_MAX = 240; /* brandy fork: 24 fps cap; earlier 30 read as patched, plan rewrites */
 var MOV_EAX_RAX = [0x8b, 0x00], XCHG_AX = [0x66, 0x90];
 
 /* The constant getter at `to`: a function of at most 0x40 bytes whose one
@@ -1169,7 +1169,7 @@ function locateFps(im, res) {
     if (getters.some(function (x) { return x.getter.off !== getter.off; })) return { ok: false, reason: 'max FPS: the other displays read it from different constants' };
     if (getter.value < 1 || getter.value > FPS_MAX) return { ok: false, reason: 'max FPS: the constant reads ' + getter.value + ', not a frame rate' };
     if (getter.value <= CLUSTER_FPS) return { ok: false, reason: 'max FPS: the displays already ask for ' + getter.value + ', not above ' + CLUSTER_FPS };
-    var is = site.getter ? (site.getter.off === getter.off ? 'stock' : null) : site.imm === CLUSTER_FPS ? 'patched' : null;
+    var is = site.getter ? (site.getter.off === getter.off ? 'stock' : null) : (site.imm === CLUSTER_FPS || FPS_OLD.indexOf(site.imm) >= 0) ? 'patched' : null;
     if (!is) return { ok: false, reason: 'max FPS: the cluster display reads ' + (site.getter ? 'another constant than the other displays' : site.imm + ', not ' + CLUSTER_FPS) };
     var at = site.at;
     if (site.ins.some(function (x) { return (x.i.kind === 'jmp' || x.i.kind === 'jcc' || x.i.kind === 'call') && x.i.to > at && x.i.to < at + FPS_SITE; }) ||
