@@ -530,13 +530,13 @@ try {
     r = run(['overlay', '--target', tgt, '--plan', mapPlan]);
     ok('plan: its overlay reads the ShowUI URL PATCHED, the map alone, and the default safe area 8x368 at 534,72', /^overlay:\s+ok$/m.test(r.out) &&
         /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out) &&
-        /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 756x552 at 429,108\)$/m.test(r.out), r.out);
+        /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 207x92mm, safe 756x552 at 438,84\)$/m.test(r.out), r.out);
     /* The default safe area by advertised size and what the phone is asked
      * for, as patchd compares the status with it. */
     var dsk = require('../safe_area.js').defaultSafeKey;
     ok('defaultSafeKey: 8x368+534+72 for the map alone, 504x368+286+72 for the full cluster page, scaled for another size, none for no size',
-        dsk('1088x480', true) === '504x368+286+72' && dsk('1088x480', false) === '504x368+286+72' && dsk('800x360', true) === '371x276+210+54' &&
-        dsk('800x360', false) === '371x276+210+54' && dsk('16x16', true) === '8x13+4+2' && dsk(null, true) === null);
+        dsk('1088x480', true) === '504x368+292+56' && dsk('1088x480', false) === '504x368+292+56' && dsk('800x360', true) === '370x276+215+42' &&
+        dsk('800x360', false) === '370x276+215+42' && dsk('16x16', true) === '8x12+4+2' && dsk(null, true) === null);
 
     /* The patch 0.10.2-0.10.3 wrote (the initial URL with ETA, no ShowUI
      * URL edit), and the one 0.9.11-0.10.1 wrote (this initial URL, no
@@ -638,11 +638,11 @@ try {
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', nsPlan]);
         var ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
         ok('ShowUI URL ' + t[0] + ': the plan\'s default safe area 504x368 at 286,72, the ShowUI URL left alone',
-            /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 756x552 at 429,108\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
+            /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 207x92mm, safe 756x552 at 438,84\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
             fs.readFileSync(tgt).equals(noShow), ov);
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--safe', '8x368+534+72', '--out', nsPlan]);
         ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
-        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
+        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 207x92mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
         try { fs.unlinkSync(nsPlan); } catch (e) {}
         r = run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);
         b = fs.readFileSync(tgt);

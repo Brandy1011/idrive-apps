@@ -21,8 +21,8 @@
 'use strict';
 
 var FRAME = { w: 1088, h: 480 };
-var MAP_ALONE = { x: 286, y: 72, w: 504, h: 368 }; /* brandy fork 0.16.207: upstream safe area again (880x408 untested, no card on car) */
-var FULL_PAGE = { x: 286, y: 72, w: 504, h: 368 };
+var MAP_ALONE = { x: 292, y: 56, w: 504, h: 368 }; /* brandy fork 0.16.210: gaode big-card safe, scales to 756x552+438+84 at 1632x720 */
+var FULL_PAGE = { x: 292, y: 56, w: 504, h: 368 };
 
 /* The default safe area of a w x h advertised size: MAP_ALONE where the
  * phone is asked for the map alone (mapAlone), else FULL_PAGE, scaled from
