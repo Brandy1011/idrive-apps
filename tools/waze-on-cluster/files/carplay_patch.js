@@ -170,7 +170,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 484, mmw: 138, mmh: 62 }; /* brandy fork 0.16.215: height 720->484 from verified 1088x720 big-card geometry, mmh 92->62 (x484/720), safe scales to 504x372+292+56, showETA=yes kept; decode tex stays 1088x480 (binaries cap) */
+var RES_DEFAULT = { w: 1920, h: 480, mmw: 244, mmh: 61 }; /* brandy fork 0.16.216: advertised 1920x480, mm scaled proportionally from verified 1088x720@138x92 (138x1920/1088=244, 92x480/720=61), safe scales to 890x368+515+56, showETA=yes kept; decode tex stays 1088x480 (binaries cap) */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -302,7 +302,7 @@ function resState(buf, r) {
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
     var ours = (g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh) ||
-        (g.mmw === 138 && g.mmh === 92) || (g.mmw === 207 && g.mmh === 92) || (g.mmw === 111 && g.mmh === 49) || (g.mmw === 207 && g.mmh === 61) || (g.mmw === 138 && g.mmh === 61) || (g.mmw === 124 && g.mmh === 55); /* brandy fork: earlier geometries read as patched, plan rewrites */
+        (g.mmw === 138 && g.mmh === 62) || (g.mmw === 138 && g.mmh === 92) || (g.mmw === 207 && g.mmh === 92) || (g.mmw === 111 && g.mmh === 49) || (g.mmw === 207 && g.mmh === 61) || (g.mmw === 138 && g.mmh === 61) || (g.mmw === 124 && g.mmh === 55); /* brandy fork: earlier geometries read as patched, plan rewrites */
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
