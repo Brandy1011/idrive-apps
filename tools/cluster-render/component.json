@@ -1,0 +1,75 @@
+{
+  "id": "cluster-render",
+  "kind": "tool",
+  "version": "0.9.402",
+  "title": "Cluster renderer",
+  "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "mgu-deploy": "0.4.0"
+  },
+  "uninstallable": true,
+  "files": [
+    {
+      "path": "cluster-render",
+      "from": "files/cluster-render",
+      "mode": "0755",
+      "sha256": "62cbf5b8ef9a8fc37ed58ecd1caa27a0cef11e8f79387d78e180172567b02632"
+    },
+    {
+      "path": "cluster-render-idrive7",
+      "from": "files/cluster-render-idrive7",
+      "mode": "0755",
+      "sha256": "f929748027ea1e3110fe05ea47c1d7db931e5e90d5358f574a02efd61d5d8bc7"
+    },
+    {
+      "path": "cluster-render-idrive8",
+      "from": "files/cluster-render-idrive8",
+      "mode": "0755",
+      "sha256": "5f96162ad143b4c74c3e309682695afb9f7ae4ccdf7b79c6ef917fbab363ed5d"
+    },
+    {
+      "path": "cluster-render.conf",
+      "from": "files/cluster-render.conf",
+      "mode": "0644",
+      "sha256": "b7cec0496074f0748480a14e167d941f582f34bf7dc0616ed14488b98d8dbbbc"
+    },
+    {
+      "path": "cluster_render_client.js",
+      "from": "files/cluster_render_client.js",
+      "mode": "0644",
+      "sha256": "9b23c4c8f352158c7a990d971beff4c4504245de434a418792cd19547b59bcce"
+    },
+    {
+      "path": "cluster_render_text.js",
+      "from": "files/cluster_render_text.js",
+      "mode": "0644",
+      "sha256": "dc159624c4265f26c54fd92e69c892a4cfdf6c508b3dd1a16a49284f1cd02426"
+    }
+  ],
+  "units": [
+    {
+      "name": "cluster-render.socket",
+      "from": "units/cluster-render.socket"
+    },
+    {
+      "name": "cluster-render.service",
+      "from": "units/cluster-render.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "cluster-render.socket",
+      "target": "sockets.target"
+    }
+  ],
+  "recmgr": [
+    "cluster-render"
+  ],
+  "restart": [
+    "cluster-render.service"
+  ]
+}
