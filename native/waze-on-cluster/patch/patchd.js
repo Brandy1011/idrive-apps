@@ -811,13 +811,13 @@ function editState(text, known) {
      * replaces or completes: the URL with `?showETA=yes`, or one patched
      * and the other not), 'off', or null where the build lacks both or the
      * status says neither. */
-    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED MAP ALONE|PATCHED) /m.exec(text);
+    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED NO ETA|PATCHED MAP ALONE|PATCHED) /m.exec(text);
     var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null;
     /* brandy fork: 'full' is this fork's intended state: mapurl PATCHED
      * with showui PATCHED (the phone's full cluster page, its own
-     * manoeuvre card, showETA=no). Stock showui (arrival pill shown) or
+     * manoeuvre card, showETA=yes). Stock showui or
      * the upstream map-alone form is outdated and gets replaced. */
-    var mapurl = e5 === 'PATCHED WITH ETA' || e6 === 'PATCHED WITH ETA' || e6 === 'PATCHED MAP ALONE' || (e5 === 'ORIGINAL' && e6 === 'PATCHED') || (e5 === 'PATCHED' && e6 === 'ORIGINAL') ? 'outdated'
+    var mapurl = e5 === 'PATCHED WITH ETA' || e6 === 'PATCHED NO ETA' || e6 === 'PATCHED MAP ALONE' || (e5 === 'ORIGINAL' && e6 === 'PATCHED') || (e5 === 'PATCHED' && e6 === 'ORIGINAL') ? 'outdated'
         : e5 === 'PATCHED' && e6 === 'PATCHED' ? 'full'
         : e5 === 'PATCHED' || e6 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
     var state, mode = null, reason = null;

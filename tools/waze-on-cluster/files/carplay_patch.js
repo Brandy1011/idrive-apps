@@ -60,8 +60,8 @@
  *            the phone draws no manoeuvre card or arrival time of its own on
  *            the cluster map (the tool's turn card shows both).
  *            brandy fork: patched is instead
- *            `maps:/car/instrumentcluster?showETA=no`, the phone's full
- *            cluster page with its own manoeuvre card but no arrival-time
+ *            `maps:/car/instrumentcluster?showETA=yes`, the phone's full
+ *            cluster page with its own manoeuvre card and arrival-time
  *            pill (the tool's turn card defaults off in
  *            waze-on-cluster.conf). The upstream map-alone form reads as
  *            `map` and is replaced like `eta`. Two sites:
@@ -72,7 +72,7 @@
  *            build where it is found; a build where it is not, or one that
  *            adds carplay.conf's SHOW_UI_OPTIONS to the URL itself, gets the
  *            other edits without it. Both sites holding the URL with
- *            `?showETA=yes` that releases 0.10.4 to 0.14.31 patched with
+ *            `?showETA=no` that fork releases 0.16.203-206 patched with
  *            read as `eta`, which the patch replaces and a revert restores.
  *   fps      the most frames a second CarPlay lets the phone send the
  *            cluster display (Cinemo's `maxFPS`): the constant every display
@@ -170,7 +170,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 480, mmw: 124, mmh: 55 }; /* brandy fork: smaller physical size = phone cards drawn larger (207x92 shrank them to ~0.6x) */
+var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 }; /* brandy fork 0.16.207: upstream physical size again (124x55/207x92 untested, no card on car) */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -302,7 +302,7 @@ function resState(buf, r) {
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
     var ours = (g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh) ||
-        (g.mmw === 138 && g.mmh === 61) || (g.mmw === 207 && g.mmh === 92); /* brandy fork: earlier geometries read as patched, plan rewrites */
+        (g.mmw === 207 && g.mmh === 92) || (g.mmw === 124 && g.mmh === 55); /* brandy fork: earlier geometries read as patched, plan rewrites */
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
@@ -397,9 +397,9 @@ function describe(name, s) {
         : 'PATCHED (the phone streams the cluster map from connect: ' + MAP_URL + ')';
     if (name === 'showui') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (ShowUI asks the phone for ' + locator.ALT_URL + ')'
-        : s.state === 'eta' ? 'PATCHED WITH ETA (ShowUI asks the phone for ' + SHOWUI_ETA_URL + '; the patch writes ' + SHOWUI_URL + ')'
+        : s.state === 'eta' ? 'PATCHED NO ETA (ShowUI asks the phone for ' + SHOWUI_ETA_URL + '; the patch writes ' + SHOWUI_URL + ')'
         : s.state === 'map' ? 'PATCHED MAP ALONE (ShowUI asks the phone for ' + locator.SHOWUI_MAP_URL + '; the patch writes ' + SHOWUI_URL + ')'
-        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the full page without ETA)';
+        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the full page with ETA)';
     if (name === 'fps') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (the phone may send the cluster map ' + s.stockFps + ' frames a second)'
         : 'PATCHED (the phone may send the cluster map ' + locator.CLUSTER_FPS + ' frames a second)';
@@ -767,7 +767,7 @@ function cmdVerify(target) {
         ', self-start ' + (c.selfstart.state === 'patched' ? 'on' : 'off') +
         ', res ' + (c.res.state === 'patched' ? c.res.res.w + 'x' + c.res.res.h : 'stock') +
         ', map URL ' + (c.mapurl.state === 'patched' ? 'on' : c.mapurl.state === 'eta' ? 'on with ETA' : c.mapurl.state === 'original' ? 'off' : 'n/a') +
-        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'full page, no ETA' : c.showui.state === 'eta' ? 'with ETA' : c.showui.state === 'map' ? 'map' : c.showui.state === 'original' ? 'stock' : 'n/a') +
+        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'full page, with ETA' : c.showui.state === 'eta' ? 'no ETA' : c.showui.state === 'map' ? 'map' : c.showui.state === 'original' ? 'stock' : 'n/a') +
         ', max FPS ' + (c.fps.state === 'patched' ? locator.CLUSTER_FPS : c.fps.state === 'original' ? 'stock' : 'n/a') + '\n');
 }
 

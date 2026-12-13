@@ -261,8 +261,8 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
     loc = locator.locate(b);
     var leaNext = s.at.showCall + 10, toUrl = (loc.showui.url - 0x2800 + 0x1234000) - (leaNext + 0x7a000);
     ok('patched build: the same ShowUI URL sites, both patched, the lea at the URL', json(showSites(loc)) === json(showExpected(s.at)) &&
-        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster?showETA=no' &&
-        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0\0' &&
+        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster?showETA=yes' &&
+        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0' &&
         b.toString('hex', s.at.showCall, s.at.showCall + 6) === '4c89e7488d35' && b[s.at.showCall + 10] === 0x90 &&
         b.readInt32LE(s.at.showCall + 6) === toUrl, json(loc.showui));
     /* The form with ETA earlier releases wrote: the URL with `?showETA=yes`
@@ -272,8 +272,8 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
     var el = locator.locate(eb);
     ok('patched build, the ShowUI URL with ETA: the same sites, the log text eta, the call site patched',
         json(showSites(el)) === json(showExpected(s.at)) && showIs(el.showui) === 'eta/patched' &&
-        locator.SHOWUI_ETA_URL === 'maps:/car/instrumentcluster?showETA=yes' &&
-        eb.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_ETA_URL + '\0' &&
+        locator.SHOWUI_ETA_URL === 'maps:/car/instrumentcluster?showETA=no' &&
+        eb.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_ETA_URL + '\0\0' &&
         eb.slice(s.at.showCall, s.at.showCall + 11).equals(b.slice(s.at.showCall, s.at.showCall + 11)), json(el.showui));
     var eh = Buffer.from(s.buf);
     writeShowUi(eh, s.at, 'str', undefined, 'eta');
@@ -462,17 +462,17 @@ try {
 
     r = run(['apply', '--target', tgt, '--panel', 'high', '--sink', 'udp://127.0.0.1:20557?mime_type=video/H264', '--unproven', '--yes']);
     var b = fs.readFileSync(tgt), want = Buffer.from(orig);
-    writeMapUrl(want, at); writeShowUi(want, at, null, undefined, 'eta');
+    writeMapUrl(want, at); writeShowUi(want, at);
     ok('an earlier release\'s patch, high: every edit written where the locator finds its site', r.code === 0 &&
         b.readUInt32LE(at.slot) === at.high && b.toString('hex', at.call, at.call + 5) === at.callPatched && b.toString('latin1', at.sink, at.sink + 9) === 'udp://127' &&
         b.readUInt32LE(at.mm) === 138 && b.readUInt32LE(at.px) === 1088 &&
         b.slice(at.spare, at.spare + 55).equals(want.slice(at.spare, at.spare + 55)) && b.slice(at.urlLea, at.urlLea + 7).equals(want.slice(at.urlLea, at.urlLea + 7)) &&
         b.slice(at.showStr, at.showStr + 64).equals(want.slice(at.showStr, at.showStr + 64)) && b.slice(at.showCall, at.showCall + 11).equals(want.slice(at.showCall, at.showCall + 11)), r.out);
     r = run(['status', '--target', tgt]);
-    ok('status: the map URL PATCHED, the ShowUI URL PATCHED WITH ETA', /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
-        /^showui:\s+PATCHED WITH ETA \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes; the patch writes maps:\/car\/instrumentcluster\?showETA=no\)$/m.test(r.out), r.out);
+    ok('status: the map URL PATCHED, the ShowUI URL PATCHED', /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL with ETA, max FPS stock$/m.test(r.out), r.out);
+    ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL full page, with ETA, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('revert: byte-exact original', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
 
@@ -515,9 +515,9 @@ try {
     fs.writeFileSync(tgt, b);
     r = run(['status', '--target', tgt]);
     ok('the ShowUI URL, the map alone, in the file: PATCHED, known, restorable', /known:\s+yes, modified build/.test(r.out) && /^restorable:\s+yes$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=no, the full page without ETA\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL full page, no ETA, max FPS stock$/m.test(r.out), r.out);
+    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL full page, with ETA, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('the ShowUI URL, the map alone, in the file: revert restores the original byte-exact', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
     /* A plan asks for the map alone; its overlay reads so. */
@@ -529,14 +529,14 @@ try {
         fs.readFileSync(tgt).equals(orig), r.out);
     r = run(['overlay', '--target', tgt, '--plan', mapPlan]);
     ok('plan: its overlay reads the ShowUI URL PATCHED, the map alone, and the default safe area 8x368 at 534,72', /^overlay:\s+ok$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=no, the full page without ETA\)$/m.test(r.out) &&
-        /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 124x55mm, safe 880x408 at 104,64\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out) &&
+        /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 504x368 at 286,72\)$/m.test(r.out), r.out);
     /* The default safe area by advertised size and what the phone is asked
      * for, as patchd compares the status with it. */
     var dsk = require('../safe_area.js').defaultSafeKey;
     ok('defaultSafeKey: 8x368+534+72 for the map alone, 504x368+286+72 for the full cluster page, scaled for another size, none for no size',
-        dsk('1088x480', true) === '880x408+104+64' && dsk('1088x480', false) === '880x408+104+64' && dsk('800x360', true) === '648x306+76+48' &&
-        dsk('800x360', false) === '648x306+76+48' && dsk('16x16', true) === '12x14+2+2' && dsk(null, true) === null);
+        dsk('1088x480', true) === '504x368+286+72' && dsk('1088x480', false) === '504x368+286+72' && dsk('800x360', true) === '371x276+210+54' &&
+        dsk('800x360', false) === '371x276+210+54' && dsk('16x16', true) === '8x13+4+2' && dsk(null, true) === null);
 
     /* The patch 0.10.2-0.10.3 wrote (the initial URL with ETA, no ShowUI
      * URL edit), and the one 0.9.11-0.10.1 wrote (this initial URL, no
@@ -637,12 +637,12 @@ try {
         var nsPlan = path.join(dir, 'noshow.plan');
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', nsPlan]);
         var ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
-        ok('ShowUI URL ' + t[0] + ': the plan\'s default safe area 880x408 at 104,64, the ShowUI URL left alone',
-            /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 124x55mm, safe 880x408 at 104,64\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
+        ok('ShowUI URL ' + t[0] + ': the plan\'s default safe area 504x368 at 286,72, the ShowUI URL left alone',
+            /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 504x368 at 286,72\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
             fs.readFileSync(tgt).equals(noShow), ov);
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--safe', '8x368+534+72', '--out', nsPlan]);
         ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
-        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 124x55mm, safe 880x408 at 104,64\)$/m.test(ov), ov);
+        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
         try { fs.unlinkSync(nsPlan); } catch (e) {}
         r = run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);
         b = fs.readFileSync(tgt);

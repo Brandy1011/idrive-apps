@@ -788,15 +788,18 @@ function locateMapUrl(im, res, sp, r, rela, inits) {
  * with, the phone's arrival-time card on the map: 'eta', which the patch
  * replaces and a revert restores. */
 var ALT_URL = 'maps:/car/instrumentcluster';
-/* brandy fork: the phone's full cluster page (its own manoeuvre card)
- * without the arrival-time pill. The upstream map-alone form and the
- * older showETA=yes form are recognised below and replaced. */
-var SHOWUI_URL = ALT_URL + '?showETA=no';
-var SHOWUI_ETA_URL = ALT_URL + '?showETA=yes';
+/* brandy fork 0.16.207: back to the upstream-proven full cluster page
+ * with showETA=yes (releases 0.10.4-0.14.31). The fork's showETA=no
+ * form (0.16.203-206) is recognised below as 'eta' and replaced: on
+ * the car it brought no manoeuvre card at all from Gaode. The upstream
+ * map-alone form is recognised and replaced too. */
+var SHOWUI_URL = ALT_URL + '?showETA=yes';
+var SHOWUI_ETA_URL = ALT_URL + '?showETA=no';
 var SHOWUI_MAP_URL = MAP_URL;
 var SHOWUI_TEXT = 'mCinemoCarPlay->ShowUI(';
-var SHOWUI_ETA_FORM = Buffer.from(SHOWUI_TEXT + '\0' + SHOWUI_ETA_URL + '\0', 'latin1');
-var SHOWUI_LEN = SHOWUI_ETA_FORM.length, SHOWUI_AT = SHOWUI_TEXT.length + 1, SHOWUI_CALL = 11;
+var SHOWUI_ETA_FORM = Buffer.alloc(SHOWUI_TEXT.length + 1 + SHOWUI_URL.length + 1);
+SHOWUI_ETA_FORM.write(SHOWUI_TEXT + '\0' + SHOWUI_ETA_URL + '\0', 'latin1');
+var SHOWUI_LEN = SHOWUI_TEXT.length + 1 + SHOWUI_URL.length + 1, /* the longer (yes) form */ SHOWUI_AT = SHOWUI_TEXT.length + 1, SHOWUI_CALL = 11;
 var SHOWUI_FORM = Buffer.alloc(SHOWUI_LEN);
 SHOWUI_FORM.write(SHOWUI_TEXT + '\0' + SHOWUI_URL + '\0', 'latin1');
 var SHOWUI_MAP_FORM = Buffer.alloc(SHOWUI_LEN);
