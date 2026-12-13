@@ -170,7 +170,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 480, mmw: 207, mmh: 92 }; /* brandy fork 0.16.222: advertised 1088x480, physical size 207x92mm (1.5x stock 138x61), safe 504x368+292+56, showETA=yes kept; decode tex 1088x480 */
+var RES_DEFAULT = { w: 1088, h: 480, mmw: 217, mmh: 92 }; /* brandy fork 0.16.223: advertised 1088x480, physical size 217x92mm (width 1.574x stock 138, height 92), safe 504x368+292+56, showETA=yes kept; decode tex 1088x480 */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
