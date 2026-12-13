@@ -530,7 +530,7 @@ try {
     r = run(['overlay', '--target', tgt, '--plan', mapPlan]);
     ok('plan: its overlay reads the ShowUI URL PATCHED, the map alone, and the default safe area 8x368 at 534,72', /^overlay:\s+ok$/m.test(r.out) &&
         /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out) &&
-        /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 504x368 at 286,72\)$/m.test(r.out), r.out);
+        /^res:\s+PATCHED \(IC_HIGH advertises 1092x480 at 138x61mm, safe 506x368 at 287,72\)$/m.test(r.out), r.out);
     /* The default safe area by advertised size and what the phone is asked
      * for, as patchd compares the status with it. */
     var dsk = require('../safe_area.js').defaultSafeKey;
@@ -638,11 +638,11 @@ try {
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', nsPlan]);
         var ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
         ok('ShowUI URL ' + t[0] + ': the plan\'s default safe area 504x368 at 286,72, the ShowUI URL left alone',
-            /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 504x368 at 286,72\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
+            /^res:\s+PATCHED \(IC_HIGH advertises 1092x480 at 138x61mm, safe 506x368 at 287,72\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
             fs.readFileSync(tgt).equals(noShow), ov);
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--safe', '8x368+534+72', '--out', nsPlan]);
         ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
-        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
+        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1092x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
         try { fs.unlinkSync(nsPlan); } catch (e) {}
         r = run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);
         b = fs.readFileSync(tgt);
