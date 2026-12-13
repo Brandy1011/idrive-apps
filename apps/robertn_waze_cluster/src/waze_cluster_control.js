@@ -109,7 +109,7 @@ const TURN_CARD_EXAMPLE_MS = 10000;
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
-const SIZE = '1104x488'; /* brandy fork: matches waze-on-cluster 0.16.227 advertised res; older 1088x480 patch reads outdated */
+const SIZE = '1104x488'; /* brandy fork: matches waze-on-cluster 0.16.228 advertised res; older 1088x480 patch reads outdated */
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
