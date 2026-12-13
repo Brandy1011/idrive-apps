@@ -448,7 +448,7 @@ class FakePatch extends LineServer {
                 this.panel = msg.panel;
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
-                this.res = msg.panel === 'high' ? '1088x720' : null;
+                this.res = msg.panel === 'high' ? '1088x484' : null;
                 this.safe = null;   /* the default, or none on the mid panel */
                 if (this.mapurl !== undefined) this.mapurl = 'map';
                 this.reason = 'restarted';
