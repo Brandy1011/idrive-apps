@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.16.601",
+  "version": "0.16.602",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster",
   "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
@@ -400,17 +400,17 @@
     {
       "unit": "var-opt-ro.service",
       "name": "50-waze-on-cluster.conf",
-      "from": "systemd/var-opt-ro.service.d/50-waze-on-cluster.conf"
+      "from": "dropins/var-opt-ro.service/50-waze-on-cluster.conf"
     },
     {
       "unit": "carplay.service",
       "name": "50-waze-on-cluster.conf",
-      "from": "systemd/carplay.service.d/50-waze-on-cluster.conf"
+      "from": "dropins/carplay.service/50-waze-on-cluster.conf"
     },
     {
       "unit": "aapd.service",
       "name": "50-waze-on-cluster.conf",
-      "from": "systemd/aapd.service.d/50-waze-on-cluster.conf"
+      "from": "dropins/aapd.service/50-waze-on-cluster.conf"
     }
   ],
   "recmgr": [
