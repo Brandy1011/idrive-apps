@@ -5,11 +5,11 @@
       "id": "robertn_waze_cluster",
       "kind": "app",
       "title": "Maps on cluster",
-      "version": "0.7.124",
+      "version": "0.7.125",
       "path": "apps/robertn_waze_cluster",
       "build": "unit",
       "requires": {
-        "waze-on-cluster": "0.16.602"
+        "waze-on-cluster": "0.16.603"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -20,7 +20,7 @@
       "id": "waze-on-cluster",
       "kind": "tool",
       "title": "Maps on cluster",
-      "version": "0.16.602",
+      "version": "0.16.603",
       "path": "tools/waze-on-cluster",
       "requires": {
         "mgu-deploy": "0.8.35",
