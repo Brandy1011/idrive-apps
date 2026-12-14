@@ -108,6 +108,23 @@
     "Own settings for this driver": "このドライバー専用の設定",
     "Driver profile can't be read": "ドライバープロファイルを読み取れません",
     "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
-    "Instrument cluster › Central display area: Map view or Route preview": "メーターパネル › 中央表示領域：地図表示 または ルート情報"
+    "Instrument cluster › Central display area: Map view or Route preview": "メーターパネル › 中央表示領域：地図表示 または ルート情報",
+    "map — {0} frames/s ({1})": "地図 — {0} フレーム/秒（{1}）",
+    "{0}, {1} frames": "{0}、{1} フレーム",
+    "upload cap {0} KB/s": "アップロード上限 {0} KB/s",
+    "[{0} decode err, last: {1}]": "[デコードエラー {0} 件、最新: {1}]",
+    "receiving, not decoding ({0}) — {1}": "受信中、デコードなし（{0}）— {1}",
+    "waiting for CarPlay ({0})": "CarPlay を待っています（{0}）",
+    "Stream lost": "ストリームが切れました",
+    "Waiting for the phone's map": "スマートフォンの地図を待っています",
+    "hidden by the app it is shown in": "表示先のアプリで非表示",
+    "cluster renderer not reachable": "クラスターレンダラーに接続できません",
+    "waiting for the cluster renderer": "クラスターレンダラーを待っています",
+    "the phone's cluster stream froze": "スマートフォンのクラスターストリームが止まりました",
+    "under an alert on the cluster": "クラスターの警告の下",
+    "the stock map holds the slot": "純正地図が場所を占有",
+    "another app holds the slot": "別のアプリが場所を占有",
+    "the cluster renderer has no target {0}": "クラスターレンダラーにターゲット {0} がありません",
+    "{0} updates/s": "{0} 更新/秒"
   }
 }

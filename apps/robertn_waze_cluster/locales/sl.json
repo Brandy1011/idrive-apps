@@ -108,6 +108,23 @@
     "Own settings for this driver": "Lastne nastavitve za tega voznika",
     "Driver profile can't be read": "Profila voznika ni mogoče prebrati",
     "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Kombinirani zaslon › Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
+    "Instrument cluster › Central display area: Map view or Route preview": "Kombinirani zaslon › Osrednje prikazno območje: Pogled zemljevida ali Predogled poti",
+    "map — {0} frames/s ({1})": "zemljevid — {0} sličic/s ({1})",
+    "{0}, {1} frames": "{0}, {1} sličic",
+    "upload cap {0} KB/s": "omejitev nalaganja {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} napak dekodiranja, zadnja: {1}]",
+    "receiving, not decoding ({0}) — {1}": "sprejemanje, brez dekodiranja ({0}) — {1}",
+    "waiting for CarPlay ({0})": "čakanje na CarPlay ({0})",
+    "Stream lost": "Tok izgubljen",
+    "Waiting for the phone's map": "Čakanje na zemljevid telefona",
+    "hidden by the app it is shown in": "skrito z aplikacijo, v kateri je prikazano",
+    "cluster renderer not reachable": "upodabljalnik instrumentne plošče ni dosegljiv",
+    "waiting for the cluster renderer": "čakanje na upodabljalnik instrumentne plošče",
+    "the phone's cluster stream froze": "tok instrumentne plošče telefona je zamrznil",
+    "under an alert on the cluster": "pod opozorilom na instrumentni plošči",
+    "the stock map holds the slot": "originalni zemljevid zaseda mesto",
+    "another app holds the slot": "druga aplikacija zaseda mesto",
+    "the cluster renderer has no target {0}": "upodabljalnik instrumentne plošče nima cilja {0}",
+    "{0} updates/s": "{0} posodobitev/s"
   }
 }

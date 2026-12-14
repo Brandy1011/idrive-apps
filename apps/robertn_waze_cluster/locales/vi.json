@@ -108,6 +108,23 @@
     "Own settings for this driver": "Cài đặt riêng cho người lái này",
     "Driver profile can't be read": "Không thể đọc hồ sơ người lái",
     "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị › Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường"
+    "Instrument cluster › Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị › Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường",
+    "map — {0} frames/s ({1})": "bản đồ — {0} khung hình/giây ({1})",
+    "{0}, {1} frames": "{0}, {1} khung hình",
+    "upload cap {0} KB/s": "giới hạn tải lên {0} KB/giây",
+    "[{0} decode err, last: {1}]": "[{0} lỗi giải mã, gần nhất: {1}]",
+    "receiving, not decoding ({0}) — {1}": "đang nhận, không giải mã ({0}) — {1}",
+    "waiting for CarPlay ({0})": "đang chờ CarPlay ({0})",
+    "Stream lost": "Mất luồng",
+    "Waiting for the phone's map": "Đang chờ bản đồ của điện thoại",
+    "hidden by the app it is shown in": "bị ẩn bởi ứng dụng hiển thị nó",
+    "cluster renderer not reachable": "trình kết xuất cụm đồng hồ không truy cập được",
+    "waiting for the cluster renderer": "đang chờ trình kết xuất cụm đồng hồ",
+    "the phone's cluster stream froze": "luồng cụm đồng hồ của điện thoại bị đóng băng",
+    "under an alert on the cluster": "dưới cảnh báo trên cụm đồng hồ",
+    "the stock map holds the slot": "bản đồ gốc đang chiếm chỗ",
+    "another app holds the slot": "ứng dụng khác đang chiếm chỗ",
+    "the cluster renderer has no target {0}": "trình kết xuất cụm đồng hồ không có đích {0}",
+    "{0} updates/s": "{0} cập nhật/giây"
   }
 }

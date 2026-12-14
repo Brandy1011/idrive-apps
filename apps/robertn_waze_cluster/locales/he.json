@@ -108,6 +108,23 @@
     "Own settings for this driver": "הגדרות נפרדות לנהג זה",
     "Driver profile can't be read": "לא ניתן לקרוא את פרופיל הנהג",
     "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
+    "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה",
+    "map — {0} frames/s ({1})": "מפה — {0} פריימים/שנייה ({1})",
+    "{0}, {1} frames": "{0}, {1} פריימים",
+    "upload cap {0} KB/s": "מגבלת העלאה {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} שגיאות פענוח, אחרונה: {1}]",
+    "receiving, not decoding ({0}) — {1}": "קליטה, ללא פענוח ({0}) — {1}",
+    "waiting for CarPlay ({0})": "ממתין ל-CarPlay ({0})",
+    "Stream lost": "הזרם אבד",
+    "Waiting for the phone's map": "ממתין למפת הטלפון",
+    "hidden by the app it is shown in": "מוסתר על ידי האפליקציה שבה הוא מוצג",
+    "cluster renderer not reachable": "מעבד לוח המחוונים אינו נגיש",
+    "waiting for the cluster renderer": "ממתין למעבד לוח המחוונים",
+    "the phone's cluster stream froze": "זרם לוח המחוונים של הטלפון קפא",
+    "under an alert on the cluster": "מתחת להתראה בלוח המחוונים",
+    "the stock map holds the slot": "המפה המקורית תופסת את המקום",
+    "another app holds the slot": "אפליקציה אחרת תופסת את המקום",
+    "the cluster renderer has no target {0}": "למעבד לוח המחוונים אין יעד {0}",
+    "{0} updates/s": "{0} עדכונים/שנייה"
   }
 }

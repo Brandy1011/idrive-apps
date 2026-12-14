@@ -110,6 +110,23 @@
     "Own settings for this driver": "此驾驶员的专属设置",
     "Driver profile can't be read": "无法读取驾驶员档案",
     "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
-    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览"
+    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览",
+    "map — {0} frames/s ({1})": "地图 — {0} 帧/秒（{1}）",
+    "{0}, {1} frames": "{0}，{1} 帧",
+    "upload cap {0} KB/s": "上传上限 {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} 次解码错误，最近：{1}]",
+    "receiving, not decoding ({0}) — {1}": "正在接收，未解码（{0}）— {1}",
+    "waiting for CarPlay ({0})": "等待 CarPlay（{0}）",
+    "Stream lost": "推流中断",
+    "Waiting for the phone's map": "等待手机地图",
+    "hidden by the app it is shown in": "被所在应用隐藏",
+    "cluster renderer not reachable": "仪表渲染器不可达",
+    "waiting for the cluster renderer": "等待仪表渲染器",
+    "the phone's cluster stream froze": "手机仪表推流已冻结",
+    "under an alert on the cluster": "仪表警告覆盖中",
+    "the stock map holds the slot": "原厂地图占用显示位",
+    "another app holds the slot": "其他应用占用显示位",
+    "the cluster renderer has no target {0}": "仪表渲染器无目标 {0}",
+    "{0} updates/s": "{0} 次更新/秒"
   }
 }

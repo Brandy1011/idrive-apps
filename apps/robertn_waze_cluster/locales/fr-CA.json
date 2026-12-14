@@ -108,6 +108,23 @@
     "Own settings for this driver": "Réglages propres à ce conducteur",
     "Driver profile can't be read": "Impossible de lire le profil du conducteur",
     "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Combiné d'instruments › Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
+    "Instrument cluster › Central display area: Map view or Route preview": "Combiné d'instruments › Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire",
+    "map — {0} frames/s ({1})": "carte — {0} images/s ({1})",
+    "{0}, {1} frames": "{0}, {1} images",
+    "upload cap {0} KB/s": "plafond d’envoi {0} Ko/s",
+    "[{0} decode err, last: {1}]": "[{0} erreurs de décodage, dernière : {1}]",
+    "receiving, not decoding ({0}) — {1}": "réception, pas de décodage ({0}) — {1}",
+    "waiting for CarPlay ({0})": "en attente de CarPlay ({0})",
+    "Stream lost": "Flux perdu",
+    "Waiting for the phone's map": "En attente de la carte du téléphone",
+    "hidden by the app it is shown in": "masqué par l’application qui l’affiche",
+    "cluster renderer not reachable": "moteur de rendu du combiné injoignable",
+    "waiting for the cluster renderer": "en attente du moteur de rendu du combiné",
+    "the phone's cluster stream froze": "le flux du combiné du téléphone est figé",
+    "under an alert on the cluster": "sous une alerte du combiné",
+    "the stock map holds the slot": "la carte d’origine occupe l’emplacement",
+    "another app holds the slot": "une autre application occupe l’emplacement",
+    "the cluster renderer has no target {0}": "le moteur de rendu du combiné n’a pas de cible {0}",
+    "{0} updates/s": "{0} mises à jour/s"
   }
 }

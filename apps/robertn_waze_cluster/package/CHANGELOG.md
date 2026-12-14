@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The cluster map status line now shows in the display language: the render
+tool's known operator text (the map's frames/s and decoded-frame count, an
+upload cap, a lost stream, waiting for the phone's map, another app holding
+the slot) is translated; unknown diagnostic text still shows as sent.
+
 ## 0.7.1
 
 While the turn card is on and the navigation guides with the map on the

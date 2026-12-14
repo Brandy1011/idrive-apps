@@ -108,6 +108,23 @@
     "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
     "Driver profile can't be read": "Kuljettajaprofiilia ei voi lukea",
     "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
-    "Instrument cluster › Central display area: Map view or Route preview": "Mittaristo › Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
+    "Instrument cluster › Central display area: Map view or Route preview": "Mittaristo › Näytön keskiosa: Karttanäkymä tai Reitin esikatselu",
+    "map — {0} frames/s ({1})": "kartta — {0} kuvaa/s ({1})",
+    "{0}, {1} frames": "{0}, {1} kuvaa",
+    "upload cap {0} KB/s": "lähetysraja {0} kt/s",
+    "[{0} decode err, last: {1}]": "[{0} purkuvirhettä, viimeisin: {1}]",
+    "receiving, not decoding ({0}) — {1}": "vastaanotetaan, ei pureta ({0}) — {1}",
+    "waiting for CarPlay ({0})": "odotetaan CarPlayta ({0})",
+    "Stream lost": "Virta katkesi",
+    "Waiting for the phone's map": "Odotetaan puhelimen karttaa",
+    "hidden by the app it is shown in": "sovellus, jossa se näytetään, piilottaa sen",
+    "cluster renderer not reachable": "mittariston renderöijään ei saada yhteyttä",
+    "waiting for the cluster renderer": "odotetaan mittariston renderöijää",
+    "the phone's cluster stream froze": "puhelimen mittaristovirta jäätyi",
+    "under an alert on the cluster": "mittariston varoituksen alla",
+    "the stock map holds the slot": "alkuperäinen kartta vie paikan",
+    "another app holds the slot": "toinen sovellus vie paikan",
+    "the cluster renderer has no target {0}": "mittariston renderöijällä ei ole kohdetta {0}",
+    "{0} updates/s": "{0} päivitystä/s"
   }
 }

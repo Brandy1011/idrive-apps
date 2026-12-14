@@ -108,6 +108,23 @@
     "Own settings for this driver": "Eigene Einstellungen für diesen Fahrer",
     "Driver profile can't be read": "Fahrerprofil kann nicht gelesen werden",
     "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentenkombination › Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau"
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentenkombination › Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau",
+    "map — {0} frames/s ({1})": "Karte — {0} Bilder/s ({1})",
+    "{0}, {1} frames": "{0}, {1} Bilder",
+    "upload cap {0} KB/s": "Upload-Limit {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} Dekodierfehler, zuletzt: {1}]",
+    "receiving, not decoding ({0}) — {1}": "Empfang, keine Dekodierung ({0}) — {1}",
+    "waiting for CarPlay ({0})": "Warten auf CarPlay ({0})",
+    "Stream lost": "Stream verloren",
+    "Waiting for the phone's map": "Warten auf die Karte des Telefons",
+    "hidden by the app it is shown in": "von der App ausgeblendet, in der sie gezeigt wird",
+    "cluster renderer not reachable": "Cluster-Renderer nicht erreichbar",
+    "waiting for the cluster renderer": "Warten auf den Cluster-Renderer",
+    "the phone's cluster stream froze": "der Cluster-Stream des Telefons ist eingefroren",
+    "under an alert on the cluster": "unter einer Warnung im Cluster",
+    "the stock map holds the slot": "die Originalkarte belegt den Platz",
+    "another app holds the slot": "eine andere App belegt den Platz",
+    "the cluster renderer has no target {0}": "der Cluster-Renderer hat kein Ziel {0}",
+    "{0} updates/s": "{0} Aktualisierungen/s"
   }
 }

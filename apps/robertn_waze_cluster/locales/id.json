@@ -108,6 +108,23 @@
     "Own settings for this driver": "Pengaturan sendiri untuk pengemudi ini",
     "Driver profile can't be read": "Profil pengemudi tidak dapat dibaca",
     "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrument cluster › Area tampilan sentral: Tampilan peta atau Prediksi rute"
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrument cluster › Area tampilan sentral: Tampilan peta atau Prediksi rute",
+    "map — {0} frames/s ({1})": "peta — {0} bingkai/dtk ({1})",
+    "{0}, {1} frames": "{0}, {1} bingkai",
+    "upload cap {0} KB/s": "batas unggah {0} KB/dtk",
+    "[{0} decode err, last: {1}]": "[{0} kesalahan dekode, terakhir: {1}]",
+    "receiving, not decoding ({0}) — {1}": "menerima, tidak mendekode ({0}) — {1}",
+    "waiting for CarPlay ({0})": "menunggu CarPlay ({0})",
+    "Stream lost": "Aliran hilang",
+    "Waiting for the phone's map": "Menunggu peta ponsel",
+    "hidden by the app it is shown in": "disembunyikan oleh aplikasi tempatnya ditampilkan",
+    "cluster renderer not reachable": "perender kluster tidak terjangkau",
+    "waiting for the cluster renderer": "menunggu perender kluster",
+    "the phone's cluster stream froze": "aliran kluster ponsel membeku",
+    "under an alert on the cluster": "di bawah peringatan di kluster",
+    "the stock map holds the slot": "peta bawaan menempati tempat",
+    "another app holds the slot": "aplikasi lain menempati tempat",
+    "the cluster renderer has no target {0}": "perender kluster tidak memiliki target {0}",
+    "{0} updates/s": "{0} pembaruan/dtk"
   }
 }

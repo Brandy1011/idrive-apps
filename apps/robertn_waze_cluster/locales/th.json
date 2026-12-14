@@ -108,6 +108,23 @@
     "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
     "Driver profile can't be read": "ไม่สามารถอ่านโปรไฟล์ผู้ขับขี่ได้",
     "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
+    "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง",
+    "map — {0} frames/s ({1})": "แผนที่ — {0} เฟรม/วินาที ({1})",
+    "{0}, {1} frames": "{0}, {1} เฟรม",
+    "upload cap {0} KB/s": "ขีดจำกัดอัปโหลด {0} KB/วินาที",
+    "[{0} decode err, last: {1}]": "[ข้อผิดพลาดถอดรหัส {0} ครั้ง ล่าสุด: {1}]",
+    "receiving, not decoding ({0}) — {1}": "กำลังรับ ไม่ถอดรหัส ({0}) — {1}",
+    "waiting for CarPlay ({0})": "รอ CarPlay ({0})",
+    "Stream lost": "สตรีมขาดหาย",
+    "Waiting for the phone's map": "รอแผนที่ของโทรศัพท์",
+    "hidden by the app it is shown in": "ถูกซ่อนโดยแอปที่แสดงอยู่",
+    "cluster renderer not reachable": "ตัวเรนเดอร์หน้าปัดเข้าถึงไม่ได้",
+    "waiting for the cluster renderer": "รอตัวเรนเดอร์หน้าปัด",
+    "the phone's cluster stream froze": "สตรีมหน้าปัดของโทรศัพท์ค้าง",
+    "under an alert on the cluster": "อยู่ใต้คำเตือนบนหน้าปัด",
+    "the stock map holds the slot": "แผนที่เดิมใช้พื้นที่อยู่",
+    "another app holds the slot": "แอปอื่นใช้พื้นที่อยู่",
+    "the cluster renderer has no target {0}": "ตัวเรนเดอร์หน้าปัดไม่มีเป้าหมาย {0}",
+    "{0} updates/s": "{0} อัปเดต/วินาที"
   }
 }

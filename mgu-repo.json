@@ -5,7 +5,7 @@
       "id": "robertn_waze_cluster",
       "kind": "app",
       "title": "Maps on cluster",
-      "version": "0.7.125",
+      "version": "0.7.126",
       "path": "apps/robertn_waze_cluster",
       "build": "unit",
       "requires": {

@@ -108,6 +108,23 @@
     "Own settings for this driver": "Impostazioni proprie per questo conducente",
     "Driver profile can't be read": "Impossibile leggere il profilo del conducente",
     "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Quadro strumenti › Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso"
+    "Instrument cluster › Central display area: Map view or Route preview": "Quadro strumenti › Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso",
+    "map — {0} frames/s ({1})": "mappa — {0} fotogrammi/s ({1})",
+    "{0}, {1} frames": "{0}, {1} fotogrammi",
+    "upload cap {0} KB/s": "limite di upload {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} errori di decodifica, ultimo: {1}]",
+    "receiving, not decoding ({0}) — {1}": "ricezione, nessuna decodifica ({0}) — {1}",
+    "waiting for CarPlay ({0})": "in attesa di CarPlay ({0})",
+    "Stream lost": "Flusso perso",
+    "Waiting for the phone's map": "In attesa della mappa del telefono",
+    "hidden by the app it is shown in": "nascosto dall’app che lo mostra",
+    "cluster renderer not reachable": "renderer del quadro non raggiungibile",
+    "waiting for the cluster renderer": "in attesa del renderer del quadro",
+    "the phone's cluster stream froze": "il flusso del quadro del telefono si è bloccato",
+    "under an alert on the cluster": "sotto un avviso sul quadro",
+    "the stock map holds the slot": "la mappa di serie occupa lo spazio",
+    "another app holds the slot": "un’altra app occupa lo spazio",
+    "the cluster renderer has no target {0}": "il renderer del quadro non ha destinazione {0}",
+    "{0} updates/s": "{0} aggiornamenti/s"
   }
 }

@@ -108,6 +108,23 @@
     "Own settings for this driver": "Vlastní nastavení pro tohoto řidiče",
     "Driver profile can't be read": "Profil řidiče nelze načíst",
     "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Přístrojová deska › Střední část displeje: Režim mapy nebo Prohlídka trasy"
+    "Instrument cluster › Central display area: Map view or Route preview": "Přístrojová deska › Střední část displeje: Režim mapy nebo Prohlídka trasy",
+    "map — {0} frames/s ({1})": "mapa — {0} snímků/s ({1})",
+    "{0}, {1} frames": "{0}, {1} snímků",
+    "upload cap {0} KB/s": "limit odesílání {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} chyb dekódování, poslední: {1}]",
+    "receiving, not decoding ({0}) — {1}": "příjem, žádné dekódování ({0}) — {1}",
+    "waiting for CarPlay ({0})": "čekání na CarPlay ({0})",
+    "Stream lost": "Stream ztracen",
+    "Waiting for the phone's map": "Čekání na mapu telefonu",
+    "hidden by the app it is shown in": "skryto aplikací, ve které se zobrazuje",
+    "cluster renderer not reachable": "renderer přístrojového štítu nedostupný",
+    "waiting for the cluster renderer": "čekání na renderer přístrojového štítu",
+    "the phone's cluster stream froze": "stream přístrojového štítu telefonu zamrzl",
+    "under an alert on the cluster": "pod výstrahou na přístrojovém štítu",
+    "the stock map holds the slot": "původní mapa zabírá místo",
+    "another app holds the slot": "jiná aplikace zabírá místo",
+    "the cluster renderer has no target {0}": "renderer přístrojového štítu nemá cíl {0}",
+    "{0} updates/s": "{0} aktualizací/s"
   }
 }

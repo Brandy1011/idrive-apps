@@ -108,6 +108,23 @@
     "Own settings for this driver": "Egna inställningar för den här föraren",
     "Driver profile can't be read": "Förarprofilen kan inte läsas",
     "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv.",
+    "map — {0} frames/s ({1})": "karta — {0} bilder/s ({1})",
+    "{0}, {1} frames": "{0}, {1} bilder",
+    "upload cap {0} KB/s": "uppladdningsgräns {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} avkodningsfel, senaste: {1}]",
+    "receiving, not decoding ({0}) — {1}": "tar emot, avkodar inte ({0}) — {1}",
+    "waiting for CarPlay ({0})": "väntar på CarPlay ({0})",
+    "Stream lost": "Ström förlorad",
+    "Waiting for the phone's map": "Väntar på telefonens karta",
+    "hidden by the app it is shown in": "dold av appen den visas i",
+    "cluster renderer not reachable": "klusterrenderaren nås inte",
+    "waiting for the cluster renderer": "väntar på klusterrenderaren",
+    "the phone's cluster stream froze": "telefonens klusterström frös",
+    "under an alert on the cluster": "under en varning på klustret",
+    "the stock map holds the slot": "originalkartan upptar platsen",
+    "another app holds the slot": "en annan app upptar platsen",
+    "the cluster renderer has no target {0}": "klusterrenderaren har inget mål {0}",
+    "{0} updates/s": "{0} uppdateringar/s"
   }
 }

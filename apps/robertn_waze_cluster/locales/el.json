@@ -108,6 +108,23 @@
     "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
     "Driver profile can't be read": "Δεν είναι δυνατή η ανάγνωση του προφίλ οδηγού",
     "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
+    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής",
+    "map — {0} frames/s ({1})": "χάρτης — {0} καρέ/s ({1})",
+    "{0}, {1} frames": "{0}, {1} καρέ",
+    "upload cap {0} KB/s": "όριο αποστολής {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} σφάλματα αποκωδικοποίησης, τελευταίο: {1}]",
+    "receiving, not decoding ({0}) — {1}": "λήψη, χωρίς αποκωδικοποίηση ({0}) — {1}",
+    "waiting for CarPlay ({0})": "αναμονή για CarPlay ({0})",
+    "Stream lost": "Η ροή χάθηκε",
+    "Waiting for the phone's map": "Αναμονή για τον χάρτη του τηλεφώνου",
+    "hidden by the app it is shown in": "κρυμμένο από την εφαρμογή στην οποία εμφανίζεται",
+    "cluster renderer not reachable": "ο αποδότης του πίνακα οργάνων δεν είναι προσβάσιμος",
+    "waiting for the cluster renderer": "αναμονή για τον αποδότη του πίνακα οργάνων",
+    "the phone's cluster stream froze": "η ροή πίνακα οργάνων του τηλεφώνου πάγωσε",
+    "under an alert on the cluster": "κάτω από ειδοποίηση στον πίνακα οργάνων",
+    "the stock map holds the slot": "ο εργοστασιακός χάρτης καταλαμβάνει τη θέση",
+    "another app holds the slot": "άλλη εφαρμογή καταλαμβάνει τη θέση",
+    "the cluster renderer has no target {0}": "ο αποδότης του πίνακα οργάνων δεν έχει στόχο {0}",
+    "{0} updates/s": "{0} ενημερώσεις/s"
   }
 }

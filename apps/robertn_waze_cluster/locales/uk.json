@@ -108,6 +108,23 @@
     "Own settings for this driver": "Власні налаштування для цього водія",
     "Driver profile can't be read": "Не вдається прочитати профіль водія",
     "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Панель приладів › Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
+    "Instrument cluster › Central display area: Map view or Route preview": "Панель приладів › Центральна зона індикації: Вигляд мапи або Передпоказ маршр.",
+    "map — {0} frames/s ({1})": "карта — {0} кадрів/с ({1})",
+    "{0}, {1} frames": "{0}, {1} кадрів",
+    "upload cap {0} KB/s": "ліміт надсилання {0} КБ/с",
+    "[{0} decode err, last: {1}]": "[{0} помилок декодування, остання: {1}]",
+    "receiving, not decoding ({0}) — {1}": "прийом, немає декодування ({0}) — {1}",
+    "waiting for CarPlay ({0})": "очікування CarPlay ({0})",
+    "Stream lost": "Потік втрачено",
+    "Waiting for the phone's map": "Очікування карти телефона",
+    "hidden by the app it is shown in": "приховано застосунком, у якому показується",
+    "cluster renderer not reachable": "рендерер панелі приладів недоступний",
+    "waiting for the cluster renderer": "очікування рендерера панелі приладів",
+    "the phone's cluster stream froze": "потік панелі приладів телефона завис",
+    "under an alert on the cluster": "під попередженням на панелі приладів",
+    "the stock map holds the slot": "штатна карта займає місце",
+    "another app holds the slot": "інший застосунок займає місце",
+    "the cluster renderer has no target {0}": "рендерер панелі приладів не має цілі {0}",
+    "{0} updates/s": "{0} оновлень/с"
   }
 }

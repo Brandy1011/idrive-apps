@@ -108,6 +108,23 @@
     "Own settings for this driver": "Saját beállítások ennek a vezetőnek",
     "Driver profile can't be read": "A vezetői profil nem olvasható",
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
-    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
+    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
+    "map — {0} frames/s ({1})": "térkép — {0} képkocka/s ({1})",
+    "{0}, {1} frames": "{0}, {1} képkocka",
+    "upload cap {0} KB/s": "feltöltési korlát {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} dekódolási hiba, utolsó: {1}]",
+    "receiving, not decoding ({0}) — {1}": "fogadás, nincs dekódolás ({0}) — {1}",
+    "waiting for CarPlay ({0})": "várakozás a CarPlayre ({0})",
+    "Stream lost": "Adatfolyam elveszett",
+    "Waiting for the phone's map": "Várakozás a telefon térképére",
+    "hidden by the app it is shown in": "az alkalmazás rejti el, amelyben megjelenik",
+    "cluster renderer not reachable": "a műszeregység-renderelő nem érhető el",
+    "waiting for the cluster renderer": "várakozás a műszeregység-renderelőre",
+    "the phone's cluster stream froze": "a telefon műszeregység-adatfolyama lefagyott",
+    "under an alert on the cluster": "figyelmeztetés alatt a műszeregységen",
+    "the stock map holds the slot": "a gyári térkép foglalja a helyet",
+    "another app holds the slot": "egy másik alkalmazás foglalja a helyet",
+    "the cluster renderer has no target {0}": "a műszeregység-renderelőnek nincs célja: {0}",
+    "{0} updates/s": "{0} frissítés/s"
   }
 }

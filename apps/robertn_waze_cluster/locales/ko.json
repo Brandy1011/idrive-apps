@@ -108,6 +108,23 @@
     "Own settings for this driver": "이 운전자 전용 설정",
     "Driver profile can't be read": "운전자 프로필을 읽을 수 없습니다",
     "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
-    "Instrument cluster › Central display area: Map view or Route preview": "계기판 › 중심 표시 영역: 지도 모드 또는 경로 미리보기"
+    "Instrument cluster › Central display area: Map view or Route preview": "계기판 › 중심 표시 영역: 지도 모드 또는 경로 미리보기",
+    "map — {0} frames/s ({1})": "지도 — {0}프레임/초 ({1})",
+    "{0}, {1} frames": "{0}, {1}프레임",
+    "upload cap {0} KB/s": "업로드 한도 {0}KB/초",
+    "[{0} decode err, last: {1}]": "[디코딩 오류 {0}건, 최근: {1}]",
+    "receiving, not decoding ({0}) — {1}": "수신 중, 디코딩 안 됨 ({0}) — {1}",
+    "waiting for CarPlay ({0})": "CarPlay 대기 중 ({0})",
+    "Stream lost": "스트림 끊김",
+    "Waiting for the phone's map": "휴대폰 지도 대기 중",
+    "hidden by the app it is shown in": "표시되는 앱에서 숨김",
+    "cluster renderer not reachable": "클러스터 렌더러에 연결할 수 없음",
+    "waiting for the cluster renderer": "클러스터 렌더러 대기 중",
+    "the phone's cluster stream froze": "휴대폰 클러스터 스트림이 멈춤",
+    "under an alert on the cluster": "클러스터 경고 아래",
+    "the stock map holds the slot": "순정 지도가 자리를 차지함",
+    "another app holds the slot": "다른 앱이 자리를 차지함",
+    "the cluster renderer has no target {0}": "클러스터 렌더러에 대상 {0} 없음",
+    "{0} updates/s": "{0}회 업데이트/초"
   }
 }

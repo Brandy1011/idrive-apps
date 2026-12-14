@@ -339,6 +339,68 @@ function failedText(st, product, canPatch) {
     return canPatch ? t('Failed — press Patch to try again') : t('Failed');
 }
 
+/* The render tool's status page and reason, in the display language where
+ * they are the tool's known operator text (map_feed.cpp, stream_health.cpp,
+ * video_producer.cpp); anything else is diagnostic data and shows as sent. */
+function decodeText(s) {
+    let m = /^(.+), (\d+) frames(?: \[(\d+) decode err, last: (.*)\])?$/.exec(s);
+    if (m) {
+        return t('{0}, {1} frames', m[1], m[2]) +
+            (m[3] ? ' ' + t('[{0} decode err, last: {1}]', m[3], m[4]) : '');
+    }
+    if ((m = /^receiving, not decoding \((.+)\) — (.*)$/.exec(s))) {
+        return t('receiving, not decoding ({0}) — {1}', m[1], m[2]);
+    }
+    if ((m = /^waiting for CarPlay \((.+)\)$/.exec(s))) {
+        return t('waiting for CarPlay ({0})', m[1]);
+    }
+    return s;
+}
+
+function pageText(page) {
+    if (!page || page === 'map') {
+        return t('map');
+    }
+    const m = /^map — (\d+) frames\/s \((.*)\)$/.exec(page);
+    if (!m) {
+        return page;
+    }
+    let inner = m[2], cap = null;
+    const c = /^(.*), upload cap (\d+) KB\/s$/.exec(inner);
+    if (c) {
+        inner = c[1];
+        cap = t('upload cap {0} KB/s', c[2]);
+    }
+    const decoded = decodeText(inner);
+    return t('map — {0} frames/s ({1})', m[1], cap ? t('{0}, {1}', decoded, cap) : decoded);
+}
+
+function reasonText(reason) {
+    if (!reason) {
+        return '';
+    }
+    const m = /^(\d+) updates\/s$/.exec(reason);
+    if (m) {
+        return t('{0} updates/s', m[1]);
+    }
+    const target = /^the cluster renderer has no target (.+)$/.exec(reason);
+    if (target) {
+        return t('the cluster renderer has no target {0}', target[1]);
+    }
+    switch (reason) {
+    case 'Stream lost': return t('Stream lost');
+    case "Waiting for the phone's map": return t("Waiting for the phone's map");
+    case 'hidden by the app it is shown in': return t('hidden by the app it is shown in');
+    case 'cluster renderer not reachable': return t('cluster renderer not reachable');
+    case 'waiting for the cluster renderer': return t('waiting for the cluster renderer');
+    case "the phone's cluster stream froze": return t("the phone's cluster stream froze");
+    case 'under an alert on the cluster': return t('under an alert on the cluster');
+    case 'the stock map holds the slot': return t('the stock map holds the slot');
+    case 'another app holds the slot': return t('another app holds the slot');
+    default: return reason;
+    }
+}
+
 /* Where a render status shows the map: 'cluster', 'hud', 'both', 'off'
  * (neither), or null while it has not said. */
 function shownOnOf(rs) {
@@ -896,7 +958,7 @@ class WazeClusterControl extends EventEmitter {
         case 'starting':
             return t('Starting…');
         case 'showing':
-            return t('Showing {0}', rs.page || t('map')) + (rs.reason ? ` — ${rs.reason}` : '');
+            return t('Showing {0}', pageText(rs.page)) + (rs.reason ? ` — ${reasonText(rs.reason)}` : '');
         case 'error':
             return t('Error');
         case 'frozen':
@@ -904,7 +966,7 @@ class WazeClusterControl extends EventEmitter {
         case 'unsupported':
             return t('Unavailable');
         default:
-            return (rs && rs.reason) || t('Waiting for the phone');
+            return reasonText(rs && rs.reason) || t('Waiting for the phone');
         }
     }
 

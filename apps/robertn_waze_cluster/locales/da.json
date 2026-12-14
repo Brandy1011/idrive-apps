@@ -108,6 +108,23 @@
     "Own settings for this driver": "Egne indstillinger for denne fører",
     "Driver profile can't be read": "Førerprofilen kan ikke læses",
     "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt visningsområde: Kortvisning eller Rute-preview"
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt visningsområde: Kortvisning eller Rute-preview",
+    "map — {0} frames/s ({1})": "kort — {0} billeder/s ({1})",
+    "{0}, {1} frames": "{0}, {1} billeder",
+    "upload cap {0} KB/s": "uploadgrænse {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} dekodningsfejl, seneste: {1}]",
+    "receiving, not decoding ({0}) — {1}": "modtager, dekoder ikke ({0}) — {1}",
+    "waiting for CarPlay ({0})": "venter på CarPlay ({0})",
+    "Stream lost": "Stream mistet",
+    "Waiting for the phone's map": "Venter på telefonens kort",
+    "hidden by the app it is shown in": "skjult af appen, den vises i",
+    "cluster renderer not reachable": "klyngerenderer ikke tilgængelig",
+    "waiting for the cluster renderer": "venter på klyngerendereren",
+    "the phone's cluster stream froze": "telefonens klyngestream frøs",
+    "under an alert on the cluster": "under en advarsel på klyngen",
+    "the stock map holds the slot": "det originale kort optager pladsen",
+    "another app holds the slot": "en anden app optager pladsen",
+    "the cluster renderer has no target {0}": "klyngerendereren har intet mål {0}",
+    "{0} updates/s": "{0} opdateringer/s"
   }
 }

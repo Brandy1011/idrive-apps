@@ -108,6 +108,23 @@
     "Own settings for this driver": "Setări proprii pentru acest șofer",
     "Driver profile can't be read": "Profilul șoferului nu poate fi citit",
     "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută"
+    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută",
+    "map — {0} frames/s ({1})": "hartă — {0} cadre/s ({1})",
+    "{0}, {1} frames": "{0}, {1} cadre",
+    "upload cap {0} KB/s": "limită de încărcare {0} KB/s",
+    "[{0} decode err, last: {1}]": "[{0} erori de decodare, ultima: {1}]",
+    "receiving, not decoding ({0}) — {1}": "recepție, fără decodare ({0}) — {1}",
+    "waiting for CarPlay ({0})": "în așteptarea CarPlay ({0})",
+    "Stream lost": "Flux pierdut",
+    "Waiting for the phone's map": "În așteptarea hărții telefonului",
+    "hidden by the app it is shown in": "ascuns de aplicația în care este afișat",
+    "cluster renderer not reachable": "rendererul tabloului de bord inaccesibil",
+    "waiting for the cluster renderer": "în așteptarea rendererului tabloului de bord",
+    "the phone's cluster stream froze": "fluxul tabloului de bord al telefonului a înghețat",
+    "under an alert on the cluster": "sub o alertă pe tabloul de bord",
+    "the stock map holds the slot": "harta originală ocupă locul",
+    "another app holds the slot": "o altă aplicație ocupă locul",
+    "the cluster renderer has no target {0}": "rendererul tabloului de bord nu are ținta {0}",
+    "{0} updates/s": "{0} actualizări/s"
   }
 }
