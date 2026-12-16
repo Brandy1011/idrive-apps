@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.8
+
 Save logs adds wifi-power.txt: connman's lines about powering the car's
 Wi-Fi and P2P on and off, and the Internet uplink's about taking and giving
 back the car's Wi-Fi, over the current boot. They show when the car switched
