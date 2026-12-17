@@ -252,9 +252,18 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   cluster). On a removal, and when the display service goes away while a
   target is shown, the 30 s before it second by second: KB written, budget
   holds, offer-to-flush time and the deepest TCP send queue on the head
-  unit with its peer; once a minute, a summary of the same. In the car
-  logs none of these rose reliably before a removal, so none steers the
-  cap.
+  unit with its peer; once a minute, a summary of the same. With them, on
+  iDrive 7:
+  - The TCP connection the writes go over (the one whose send queue held
+    the most in a second of writes), read from `/proc/net/tcp` every
+    100 ms while writes go (`src/link_probe.h`): how low its queue came,
+    how long it went without draining to 16 KB, its retransmission
+    timeouts in a row, time with a window probe pending, and its
+    congestion window.
+  - The head unit's TCP segments retransmitted (`/proc/net/snmp`).
+  - The slowest reply to a DCSM heartbeat.
+
+  None of these steers the cap yet.
 - Within the cap the top layers write first. A video frame whose exact
   write the budget cannot cover (on the HUD: while the cluster's writes
   wait, below) goes as packed 4x4 blocks (with `pan_blocks`), the exact

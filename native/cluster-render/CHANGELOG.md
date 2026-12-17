@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The log records, second by second, how the connection to the cluster keeps up
+with the map's upload and how fast the cluster answers.
+
 ## 0.9.9
 
 A cluster that stops answering also lowers the upload for later drives when
