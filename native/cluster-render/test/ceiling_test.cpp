@@ -29,7 +29,16 @@
 
 #include "../src/ceiling_memory.h"
 #include "../src/governor.h"
+#include "../src/link_probe.h"
 #include "../src/link_trace.h"
+
+#include <arpa/inet.h>
+#include <linux/inet_diag.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <linux/sock_diag.h>
+#include <linux/tcp.h>
+#include <vector>
 
 using namespace crs;
 
@@ -458,6 +467,110 @@ static void trace()
                                        t.recent_text().find(" -") != std::string::npos);
 }
 
+/* One sock_diag message for a connection to dst:dport from sport, with its
+ * tcp_info. */
+static void diag_msg(std::vector<char> *buf, const char *dst, uint16_t dport, uint16_t sport, uint8_t state,
+                     const tcp_info &ti)
+{
+    const size_t attr = RTA_LENGTH(sizeof ti);
+    const size_t len = NLMSG_LENGTH(sizeof(inet_diag_msg) + RTA_ALIGN(attr));
+    std::vector<char> m(NLMSG_ALIGN(len), 0);
+    nlmsghdr *h = reinterpret_cast<nlmsghdr *>(m.data());
+    h->nlmsg_len = (uint32_t)len;
+    h->nlmsg_type = SOCK_DIAG_BY_FAMILY;
+    inet_diag_msg *d = static_cast<inet_diag_msg *>(NLMSG_DATA(h));
+    d->idiag_family = AF_INET;
+    d->idiag_state = state;
+    inet_pton(AF_INET, dst, d->id.idiag_dst);
+    d->id.idiag_dport = htons(dport);
+    d->id.idiag_sport = htons(sport);
+    rtattr *a = reinterpret_cast<rtattr *>(d + 1);
+    a->rta_type = INET_DIAG_INFO;
+    a->rta_len = (unsigned short)attr;
+    std::memcpy(RTA_DATA(a), &ti, sizeof ti);
+    buf->insert(buf->end(), m.begin(), m.end());
+}
+
+/* The connection read from the kernel's answer, and in the log. */
+static void probe()
+{
+    tcp_info ti;
+    std::memset(&ti, 0, sizeof ti);
+    ti.tcpi_rtt = 850;
+    ti.tcpi_unacked = 120;
+    ti.tcpi_snd_mss = 1424;
+    ti.tcpi_total_retrans = 3;
+    ti.tcpi_bytes_acked = 1000000;
+    ti.tcpi_delivery_rate = 5200 * 1024;
+    ti.tcpi_rwnd_limited = 4000;
+    std::vector<char> buf;
+    diag_msg(&buf, "160.48.199.96", 32505, 40001, 1, ti);
+    diag_msg(&buf, "127.0.0.1", 80, 40002, 1, ti);       /* loopback */
+    diag_msg(&buf, "160.48.199.97", 30501, 40003, 6, ti); /* not established */
+    nlmsghdr done;
+    std::memset(&done, 0, sizeof done);
+    done.nlmsg_len = NLMSG_LENGTH(0);
+    done.nlmsg_type = NLMSG_DONE;
+    const char *dp = reinterpret_cast<const char *>(&done);
+    buf.insert(buf.end(), dp, dp + sizeof done);
+    std::vector<TcpState> got;
+    bool fin = false;
+    parse_diag(buf.data(), buf.size(), &got, &fin);
+    ok("sock_diag: the established, non-loopback connection with its tcp_info, then done",
+       fin && got.size() == 1 && got[0].peer == "160.48.199.96:32505/40001" && got[0].rtt_us == 850 &&
+           got[0].unacked == 120 && got[0].mss == 1424 && got[0].total_retrans == 3 &&
+           got[0].delivery_rate == 5200u * 1024 && got[0].rwnd_limited_us == 4000);
+
+    /* The writes' connection: the one whose acknowledged bytes grew most in
+     * a second, by half the bytes written at least. */
+    LinkProbe p;
+    auto conn = [](const char *peer, uint64_t acked, uint32_t rtt) {
+        TcpState t;
+        t.peer = peer;
+        t.bytes_acked = acked;
+        t.rtt_us = rtt;
+        return t;
+    };
+    TcpState out;
+    const bool none = !p.take({conn("10.0.2.2:22/1", 0, 5), conn("160.48.199.96:32505/2", 0, 700)}, &out);
+    p.take({conn("10.0.2.2:22/1", 30000, 5), conn("160.48.199.96:32505/2", 4000000, 700)}, &out);
+    p.second(5000000);
+    const bool kombi = p.take({conn("10.0.2.2:22/1", 31000, 5), conn("160.48.199.96:32505/2", 4100000, 800)}, &out) &&
+                       out.peer == "160.48.199.96:32505" && out.rtt_us == 800;
+    ok("the connection that carried the writes: none before a second, then the one acknowledging most of them",
+       none && kombi);
+    LinkProbe q;
+    q.take({conn("10.0.2.2:22/1", 0, 5)}, &out);
+    q.take({conn("10.0.2.2:22/1", 30000, 5)}, &out);
+    q.second(5000000);
+    ok("one that carried less than half of them: not taken", !q.take({conn("10.0.2.2:22/1", 60000, 5)}, &out) &&
+                                                                q.connection().empty());
+    p.take({conn("10.0.2.2:22/1", 32000, 5)}, &out);
+    ok("the connection gone: none until another carries the writes", p.connection().empty());
+
+    LinkTrace t;
+    for (int i = 0; i < 3; i++) {
+        LinkTrace::Second s;
+        s.kb = 5000;
+        s.queue_kb = 100;
+        s.peer = "160.48.199.96:32505";
+        if (i) {
+            s.rtt_us = 800 + i * 100;
+            s.inflight_kb = 160 + i;
+            s.retrans = i - 1;
+            s.rwnd_ms = 5 * i;
+            s.rate_kb = 5100;
+        }
+        t.add(s);
+    }
+    const std::string r = t.recent_text();
+    ok("the connection in the 30 s line, a second not read as -",
+       r.find("; rtt us - 900 1000; in flight KB - 161 162; retransmitted - 0 1; receiver-limited ms - 5 10; "
+              "delivery KB/s - 5100 5100") != std::string::npos);
+    ok("and in the minute's summary",
+       t.minute_text().find("; rtt 900-1000 us, 1 retransmitted, receiver-limited 15 ms in 2 s") != std::string::npos);
+}
+
 static void governor_level()
 {
     Governor g{GovernorConfig()};
@@ -502,6 +615,7 @@ int main()
     readers();
     send_queue();
     trace();
+    probe();
     governor_level();
     std::string rm = "rm -rf " + dir;
     if (std::system(rm.c_str()) != 0)

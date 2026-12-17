@@ -128,6 +128,8 @@ void Service::after_poll(const std::vector<pollfd> &fds, size_t first, int64_t n
     server_->tick(now_ms);
     comp_->render(now_ms);
     server_->report(now_ms);
+    if (cfg_.link_probe && now_ms - probe_ms_ >= kProbeMs && comp_->governor().active(now_ms))
+        probe(now_ms);
     if (second_ms_ < 0)
         second_ms_ = now_ms;
     else if (now_ms - second_ms_ >= 1000)
@@ -214,6 +216,27 @@ std::string read_table(const std::string &path)
 
 }  // namespace
 
+void Service::probe(int64_t now_ms)
+{
+    probe_ms_ = now_ms;
+    TcpState t;
+    if (!probe_.read(&t))
+        return;
+    LinkTrace::Second &s = probe_second_;
+    s.rtt_us = std::max<int64_t>(s.rtt_us, t.rtt_us);
+    s.inflight_kb = std::max<int64_t>(s.inflight_kb, (int64_t)t.unacked * t.mss / 1024);
+    s.rate_kb = (int64_t)(t.delivery_rate / 1024);
+    if (have_probed_ && probed_.peer == t.peer) {
+        s.retrans = std::max<int64_t>(s.retrans, 0) +
+                    (t.total_retrans >= probed_.total_retrans ? t.total_retrans - probed_.total_retrans : 0);
+        s.rwnd_ms = std::max<int64_t>(s.rwnd_ms, 0) +
+                    (int64_t)(t.rwnd_limited_us >= probed_.rwnd_limited_us ? t.rwnd_limited_us - probed_.rwnd_limited_us
+                                                                           : 0) / 1000;
+    }
+    probed_ = t;
+    have_probed_ = true;
+}
+
 void Service::sample(int64_t now_ms)
 {
     /* A layer gone since takes its counts with it: that second counts 0. */
@@ -245,6 +268,14 @@ void Service::sample(int64_t now_ms)
                 s.peer = peer;
             }
         }
+    if (cfg_.link_probe)
+        probe_.second(since(w.bytes, written_.bytes));
+    s.rtt_us = probe_second_.rtt_us;
+    s.inflight_kb = probe_second_.inflight_kb;
+    s.retrans = probe_second_.retrans;
+    s.rwnd_ms = probe_second_.rwnd_ms;
+    s.rate_kb = probe_second_.rate_kb;
+    probe_second_ = LinkTrace::Second();
     trace_.add(s);
     const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
     uploaded_.bytes += since(w.bytes, written_.bytes);

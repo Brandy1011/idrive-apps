@@ -5,7 +5,11 @@
  * average time from a frame's offer to its flush, and the deepest TCP send
  * queue among the head unit's connections with the peer it goes to. On a
  * removal, and when the display service goes away with a target shown, the
- * last kSeconds go to the log in one line; once a minute, a summary.
+ * last kSeconds go to the log in one line; once a minute, a summary. With
+ * them, the TCP connection the writes go over (link_probe.h), read every
+ * 100 ms while writes go: its round-trip time and data in flight at most,
+ * its retransmissions and time limited by the receiver's window, and its
+ * delivery rate.
  * Nothing here steers the cap: on the car none of these rose reliably
  * before a removal (README.md). */
 #ifndef CRS_LINK_TRACE_H
@@ -34,6 +38,12 @@ public:
         int64_t flush_ms = -1;    /* offer to flush on average; -1: no frame */
         int64_t queue_kb = -1;    /* the deepest send queue; -1: not read */
         std::string peer;
+        /* The connection, -1: not read */
+        int64_t rtt_us = -1;      /* round-trip time, the most read */
+        int64_t inflight_kb = -1; /* unacknowledged, the most read */
+        int64_t retrans = -1;     /* segments retransmitted */
+        int64_t rwnd_ms = -1;     /* time limited by the receiver's window */
+        int64_t rate_kb = -1;     /* delivery rate the last read, KB/s */
     };
 
     void add(const Second &s);

@@ -134,6 +134,16 @@ std::string LinkTrace::recent_text() const
             deepest = &x;
     if (deepest)
         s += " (deepest to " + deepest->peer + ")";
+    bool probed = false;
+    for (const Second &x : recent_)
+        probed = probed || x.rtt_us >= 0;
+    if (!probed)
+        return s;
+    series(&s, "; rtt us", recent_, [](const Second &x) { return x.rtt_us; });
+    series(&s, "; in flight KB", recent_, [](const Second &x) { return x.inflight_kb; });
+    series(&s, "; retransmitted", recent_, [](const Second &x) { return x.retrans; });
+    series(&s, "; receiver-limited ms", recent_, [](const Second &x) { return x.rwnd_ms; });
+    series(&s, "; delivery KB/s", recent_, [](const Second &x) { return x.rate_kb; });
     return s;
 }
 
@@ -141,8 +151,16 @@ std::string LinkTrace::minute_text()
 {
     uint64_t kb = 0, top = 0, holds = 0;
     int64_t queue = -1, queue_sum = 0, queue_n = 0;
+    int64_t rtt_lo = -1, rtt_hi = -1, retrans = 0, rwnd = 0, probed = 0;
     std::string peer;
     for (const Second &x : minute_) {
+        if (x.rtt_us >= 0) {
+            probed++;
+            rtt_lo = rtt_lo < 0 || x.rtt_us < rtt_lo ? x.rtt_us : rtt_lo;
+            rtt_hi = x.rtt_us > rtt_hi ? x.rtt_us : rtt_hi;
+            retrans += x.retrans > 0 ? x.retrans : 0;
+            rwnd += x.rwnd_ms > 0 ? x.rwnd_ms : 0;
+        }
         kb += x.kb;
         top = x.kb > top ? x.kb : top;
         holds += x.holds;
@@ -165,9 +183,16 @@ std::string LinkTrace::minute_text()
                   n, (unsigned long long)(kb / n), (unsigned long long)top, (unsigned long long)holds);
     std::string s = b;
     if (queue < 0)
-        return s + "not read";
-    std::snprintf(b, sizeof b, "%lld KB at most (to %s), %lld on average", (long long)queue, peer.c_str(),
-                  (long long)(queue_sum / queue_n));
+        s += "not read";
+    else {
+        std::snprintf(b, sizeof b, "%lld KB at most (to %s), %lld on average", (long long)queue, peer.c_str(),
+                      (long long)(queue_sum / queue_n));
+        s += b;
+    }
+    if (!probed)
+        return s;
+    std::snprintf(b, sizeof b, "; rtt %lld-%lld us, %lld retransmitted, receiver-limited %lld ms in %lld s",
+                  (long long)rtt_lo, (long long)rtt_hi, (long long)retrans, (long long)rwnd, (long long)probed);
     return s + b;
 }
 

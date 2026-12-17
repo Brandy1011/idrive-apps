@@ -28,6 +28,7 @@
 #include "ceiling_memory.h"
 #include "compositor.h"
 #include "governor.h"
+#include "link_probe.h"
 #include "link_trace.h"
 #include "server.h"
 #include "slots.h"
@@ -59,6 +60,9 @@ struct ServiceConfig {
     /* The TCP tables the send queue is read from (link_trace.h); empty:
      * not read. */
     std::vector<std::string> tcp_tables;
+    /* The connection the writes go over read every kProbeMs while writes
+     * go (link_probe.h). */
+    bool link_probe = false;
     /* The loss guard (loss_guard.h). */
     LossGuardConfig loss_guard;
     /* Shader pacing (Compositor::set_shader_pace_ms); pace 0: none. */
@@ -135,6 +139,13 @@ private:
     bool counters_written_ = false;
     void sample(int64_t now_ms);
     void write_counters();
+    static const int64_t kProbeMs = 100;
+    LinkProbe probe_;
+    int64_t probe_ms_ = -1;
+    TcpState probed_;          /* the last read */
+    bool have_probed_ = false;
+    LinkTrace::Second probe_second_;   /* this second's reads, its connection fields only */
+    void probe(int64_t now_ms);
 };
 
 }  // namespace crs

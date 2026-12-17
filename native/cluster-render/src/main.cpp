@@ -112,6 +112,7 @@ bool crs::service_config(const cld::Config &cfg, int generation, ServiceConfig *
     sc.ceiling.user_set = ceiling_set;
     sc.ceiling.firmware = firmware_id("/etc");
     sc.tcp_tables = {"/proc/net/tcp", "/proc/net/tcp6"};
+    sc.link_probe = true;
     return true;
 }
 

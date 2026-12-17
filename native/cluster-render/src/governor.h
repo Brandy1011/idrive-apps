@@ -100,6 +100,8 @@ public:
     void evidence(Evidence e, int64_t now_ms, const std::string &detail = "");
     /* Bytes went to the display at now_ms. */
     void activity(int64_t now_ms);
+    /* Writes went within kActiveMs of now_ms. */
+    bool active(int64_t now_ms) const { return last_active_ms_ >= 0 && now_ms - last_active_ms_ <= kActiveMs; }
     /* The display service went away with a target shown. */
     void display_gone(int64_t now_ms);
     /* The display service is back. */
