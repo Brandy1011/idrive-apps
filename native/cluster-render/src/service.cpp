@@ -253,6 +253,11 @@ void Service::sample(int64_t now_ms)
     written_ = w;
     if (more || !counters_written_)
         write_counters();
+    /* CLOCK_BOOTTIME went on further than the loop's clock: a suspend. */
+    const int64_t boot = server_->boot_clock ? server_->boot_clock() : -1;
+    if (boot >= 0 && second_boot_ms_ >= 0 && (boot - second_boot_ms_) - (now_ms - second_ms_) > 1000)
+        comp_->governor().slept();
+    second_boot_ms_ = boot;
     memory_->update(shown ? now_ms - second_ms_ : 0, comp_->governor().removal_level() / 1024);
     second_ms_ = now_ms;
 }

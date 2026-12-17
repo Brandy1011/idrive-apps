@@ -13,7 +13,8 @@
  * the evidence; evidence of one kind every frame is logged once every 10 s,
  * saying how many were not, and still counted each time; the display link
  * lost (the display service gone just after a heartbeat silence with writes
- * going, and away a minute) is a removal, nothing else around a loss is. */
+ * going, and away 2 min of the head unit awake) is a removal, nothing else
+ * around a loss is. */
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -320,18 +321,18 @@ static void idle_link()
 }
 
 /* The display service gone with a target shown within 5 s of a counted
- * heartbeat silence, and not back within a minute: the link lost, a
- * removal. */
+ * heartbeat silence, and not back within 2 min of the head unit awake: the
+ * link lost, a removal. */
 static void link_lost()
 {
     Rig r;
     r.g.evidence(Evidence::LinkStall, r.now);
     r.run(700, true);
     r.g.display_gone(r.now);
-    r.run(59000, false);
+    r.run(119000, false);
     const bool waited = r.kb() == 5500;
     r.run(1100, false);
-    ok("a link loss: nothing for a minute, then a removal at 5500: cap and run's ceiling 5000",
+    ok("a link loss: nothing for 2 min, then a removal at 5500: cap and run's ceiling 5000",
        waited && r.kb() == 5000 && r.g.ceiling() / KB == 5000 && r.g.removal_level() / KB == 5500 &&
            r.g.reason().find("1 x display link lost") != std::string::npos &&
            r.g.reason().find("held 10 min") != std::string::npos);
@@ -339,34 +340,43 @@ static void link_lost()
     r.run(100, true);
     ok("the display back after it: still counted", r.kb() == 5000);
 
-    Rig b;   /* back within the minute: a KOMBI restart */
+    Rig b;   /* back within 2 min: a KOMBI restart */
     b.g.evidence(Evidence::LinkStall, b.now);
     b.run(700, true);
     b.g.display_gone(b.now);
-    b.run(30000, false);
+    b.run(90000, false);
     b.g.display_back(b.now);
-    b.run(60000, false);
-    ok("back within a minute: not counted", b.kb() == 5500 && b.g.removal_level() == 0);
+    b.run(120000, false);
+    ok("back within 2 min: not counted", b.kb() == 5500 && b.g.removal_level() == 0);
+
+    Rig z;   /* the head unit asleep while it waits */
+    z.g.evidence(Evidence::LinkStall, z.now);
+    z.run(700, true);
+    z.g.display_gone(z.now);
+    z.run(40000, false);
+    z.g.slept();
+    z.run(180000, false);
+    ok("the head unit slept with the display away: not counted", z.kb() == 5500 && z.g.removal_level() == 0);
 
     Rig o;   /* heartbeats silent with no writes going: a switch-off */
     o.run(2000, false);
     o.g.evidence(Evidence::LinkStall, o.now);
     o.run(300, false);
     o.g.display_gone(o.now);
-    o.run(120000, false);
+    o.run(180000, false);
     ok("heartbeats silent with no writes going, then gone: not counted", o.kb() == 5500 && o.g.removal_level() == 0);
 
     Rig n;   /* heartbeats answered up to the loss */
     n.run(2000, true);
     n.g.display_gone(n.now);
-    n.run(120000, false);
+    n.run(180000, false);
     ok("gone with heartbeats answered: not counted", n.kb() == 5500 && n.g.removal_level() == 0);
 
     Rig e;   /* the silence too long before */
     e.g.evidence(Evidence::LinkStall, e.now);
     e.run(6000, true);
     e.g.display_gone(e.now);
-    e.run(120000, false);
+    e.run(180000, false);
     ok("gone 6 s after the silence: not counted", e.kb() == 5500 && e.g.removal_level() == 0);
 
     Rig f;   /* a stall that stepped the cap down still marks the silence */
@@ -374,8 +384,8 @@ static void link_lost()
     f.run(500, true);
     const bool stepped = f.kb() == 5000;
     f.g.display_gone(f.now);
-    f.run(61000, false);
-    ok("a silence whose stalls stepped the cap down, then gone a minute: a removal at 5000",
+    f.run(121000, false);
+    ok("a silence whose stalls stepped the cap down, then gone 2 min: a removal at 5000",
        stepped && f.kb() == 4500 && f.g.removal_level() / KB == 5000);
 }
 

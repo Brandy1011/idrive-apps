@@ -84,7 +84,7 @@ void Governor::evidence(Evidence e, int64_t now_ms, const std::string &detail)
 
 void Governor::display_gone(int64_t now_ms)
 {
-    if (stall_ms_ < 0 || now_ms - stall_ms_ > kLostStallMs)
+    if (!cfg_.max_bps || stall_ms_ < 0 || now_ms - stall_ms_ > kLostStallMs)
         return;
     lost_ms_ = now_ms;
     log_info("upload: the display service gone %lld ms after heartbeat replies went silent with writes going, at %s: "
@@ -97,6 +97,15 @@ void Governor::display_back(int64_t now_ms)
     if (lost_ms_ < 0)
         return;
     log_info("upload: the display service back after %lld ms: not a link loss", (long long)(now_ms - lost_ms_));
+    lost_ms_ = -1;
+}
+
+void Governor::slept()
+{
+    stall_ms_ = -1;
+    if (lost_ms_ < 0)
+        return;
+    log_info("upload: the head unit slept with the display service away: not a link loss");
     lost_ms_ = -1;
 }
 

@@ -42,12 +42,13 @@
  *
  * A link loss counts as a removal: the display service gone with a target
  * shown (display_gone()) within kLostStallMs of a counted heartbeat silence
- * (writes going), and not back (display_back()) within kLostMs. On the car
- * the KOMBI then stopped answering the head unit altogether, with the map's
- * writes at the cap up to that second, and came back only with the next
- * drive. A switch-off is not one: its heartbeat silence comes with no
- * writes going, so it is not counted. A KOMBI that restarts is back within
- * kLostMs.
+ * (writes going), and not back (display_back()) within kLostMs of the
+ * head unit awake. On the car the KOMBI then stopped answering the head
+ * unit altogether, with the map's writes at the cap up to that second, and
+ * came back only with the next drive. A switch-off is not one: its
+ * heartbeat silence comes with no writes going, and a head unit that
+ * sleeps (slept()) ends the wait. A KOMBI that restarts is back within
+ * kLostMs, the loss guard's ignition cycle.
  *
  * A run may start below upload_kb_per_s (GovernorConfig::start_bps): the
  * ceiling remembered from earlier runs (ceiling_memory.h).
@@ -92,7 +93,7 @@ public:
     /* A link loss: the display service gone within kLostStallMs of a
      * counted heartbeat silence, and away kLostMs. */
     static const int64_t kLostStallMs = 5000;
-    static const int64_t kLostMs = 60000;
+    static const int64_t kLostMs = 120000;
 
     explicit Governor(const GovernorConfig &cfg);
 
@@ -103,6 +104,8 @@ public:
     void display_gone(int64_t now_ms);
     /* The display service is back. */
     void display_back(int64_t now_ms);
+    /* The head unit slept since the last call. */
+    void slept();
     /* Applies the rules; true when the cap changed. */
     bool tick(int64_t now_ms);
 

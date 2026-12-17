@@ -126,6 +126,7 @@ private:
     std::unique_ptr<CeilingMemory> memory_;
     LinkTrace trace_;
     int64_t second_ms_ = -1;
+    int64_t second_boot_ms_ = -1;   /* CLOCK_BOOTTIME at second_ms_; -1: none */
     WriteStats written_;   /* every target's, at the last sample */
     /* Every layer's writes since the start, gone layers' included, as
      * counters.txt beside status.txt has them; counters_written_: whether

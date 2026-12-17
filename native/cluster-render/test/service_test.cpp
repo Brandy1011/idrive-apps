@@ -5376,8 +5376,9 @@ int main()
 
     {
         /* The display service gone with a target shown, heartbeat replies
-         * silent just before while writes went, and away a minute: the link
-         * lost, a removal at the cap, remembered. */
+         * silent just before while writes went, and away 2 min: the link
+         * lost, a removal at the cap, remembered; the head unit asleep
+         * while it waits: not counted. */
         char tmpl[] = "/tmp/crs-ceiling.XXXXXX";
         const std::string dir = mkdtemp(tmpl) ? tmpl : "/tmp";
         const std::string file = dir + "/upload-ceiling";
@@ -5392,16 +5393,30 @@ int main()
         gov.evidence(Evidence::LinkStall, lr.now);
         lr.pump(700);
         lr.svc->slots().on_display_gone(lr.now);
-        lr.pump(30000);
+        lr.pump(60000);
         std::string first;
         std::ifstream in(file);
         std::getline(in, first);
         const bool waited = gov.cap() == 5000u * 1024 && first == "ceiling_kb 5000";
-        lr.pump(31000);
+        lr.pump(61000);
         std::ifstream in2(file);
         std::getline(in2, first);
-        ok("the display link lost at 5000: not counted for a minute, then the cap 4500 and 4500 remembered",
+        ok("the display link lost at 5000: not counted for 2 min, then the cap 4500 and 4500 remembered",
            waited && gov.cap() == 4500u * 1024 && gov.ceiling() == 4500u * 1024 && first == "ceiling_kb 4500");
+        int64_t boot = 1000000;
+        lr.svc->server().boot_clock = [&] { return boot + lr.now; };
+        lr.pump(2000);
+        gov.activity(lr.now);
+        gov.evidence(Evidence::LinkStall, lr.now);
+        lr.pump(700);
+        lr.svc->slots().on_display_gone(lr.now);
+        lr.pump(40000);
+        boot += 4 * 3600 * 1000;
+        lr.pump(180000);
+        std::ifstream in3(file);
+        std::getline(in3, first);
+        ok("the head unit asleep while the display is away: not counted",
+           gov.cap() == 4500u * 1024 && first == "ceiling_kb 4500");
         lr.svc.reset();
         if (std::system(("rm -rf " + dir).c_str()) != 0)
             std::printf("cleanup failed\n");
