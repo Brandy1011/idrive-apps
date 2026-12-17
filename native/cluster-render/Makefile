@@ -64,7 +64,7 @@ CORE_SRC = src/slots.cpp src/governor.cpp src/stack.cpp src/recv_buffer.cpp src/
            src/video_composite.cpp src/mesh_layer.cpp src/occlusion.cpp src/asset.cpp src/canvas.cpp src/curves.cpp src/compositor.cpp src/scene_file.cpp \
            src/scene_edit.cpp src/text_layer.cpp \
            src/server.cpp src/service.cpp src/dcsm2_port.cpp src/dcsm27_port.cpp src/ramses_console.cpp \
-           src/ceiling_memory.cpp src/link_trace.cpp src/loss_guard.cpp client/protocol.cpp src/log.cpp
+           src/ceiling_memory.cpp src/link_trace.cpp src/link_probe.cpp src/loss_guard.cpp client/protocol.cpp src/log.cpp
 CORE_H   = $(wildcard src/*.h kit/*.h include/cluster_render/*.h)
 UNIT_SRC = src/main.cpp src/settings.cpp src/head_unit.cpp src/refused.cpp src/holds.cpp src/unit_idrive7.cpp src/ramses_dlt.cpp src/graph_ramses19.cpp src/dcsm2_link.cpp src/config.cpp dcsm/dcsm_client.cpp
 UNIT8_SRC = src/main.cpp src/settings.cpp src/head_unit.cpp src/refused.cpp src/holds.cpp src/unit_idrive8.cpp src/graph_ramses27.cpp src/config.cpp
@@ -182,7 +182,7 @@ $(H)/ramses_dlt_test: $(O)/test/ramses_dlt_test.o $(O)/src/ramses_dlt.o $(O)/src
 $(H)/governor_test: $(O)/test/governor_test.o $(O)/src/governor.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
-$(H)/ceiling_test: $(O)/test/ceiling_test.o $(O)/src/ceiling_memory.o $(O)/src/link_trace.o $(O)/src/governor.o \
+$(H)/ceiling_test: $(O)/test/ceiling_test.o $(O)/src/ceiling_memory.o $(O)/src/link_trace.o $(O)/src/link_probe.o $(O)/src/governor.o \
 		$(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 

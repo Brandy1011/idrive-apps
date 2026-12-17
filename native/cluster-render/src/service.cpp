@@ -128,6 +128,8 @@ void Service::after_poll(const std::vector<pollfd> &fds, size_t first, int64_t n
     server_->tick(now_ms);
     comp_->render(now_ms);
     server_->report(now_ms);
+    if (cfg_.link_probe && now_ms - probe_ms_ >= kProbeMs && comp_->governor().active(now_ms))
+        probe(now_ms);
     if (second_ms_ < 0)
         second_ms_ = now_ms;
     else if (now_ms - second_ms_ >= 1000)
@@ -214,6 +216,15 @@ std::string read_table(const std::string &path)
 
 }  // namespace
 
+void Service::probe(int64_t now_ms)
+{
+    probe_ms_ = now_ms;
+    std::vector<TcpRow> rows;
+    for (const std::string &path : cfg_.tcp_tables)
+        parse_tcp_rows(read_table(path), &rows);
+    probe_.read(rows, now_ms, &probe_second_);
+}
+
 void Service::sample(int64_t now_ms)
 {
     /* A layer gone since takes its counts with it: that second counts 0. */
@@ -245,6 +256,22 @@ void Service::sample(int64_t now_ms)
                 s.peer = peer;
             }
         }
+    if (cfg_.link_probe)
+        probe_.second(since(w.bytes, written_.bytes));
+    s.low_kb = probe_second_.low_kb;
+    s.undrained_ms = probe_second_.undrained_ms;
+    s.timeouts = probe_second_.timeouts;
+    s.probe_ms = probe_second_.probe_ms;
+    s.cwnd = probe_second_.cwnd;
+    probe_second_ = LinkTrace::Second();
+    if (!cfg_.snmp_path.empty()) {
+        const int64_t segs = retrans_segs(read_table(cfg_.snmp_path));
+        if (segs >= 0 && retrans_segs_ >= 0 && segs >= retrans_segs_)
+            s.retrans = segs - retrans_segs_;
+        retrans_segs_ = segs;
+    }
+    if (heartbeat_reply_ms)
+        s.heartbeat_ms = heartbeat_reply_ms();
     trace_.add(s);
     const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
     uploaded_.bytes += since(w.bytes, written_.bytes);

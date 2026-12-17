@@ -29,7 +29,10 @@
 
 #include "../src/ceiling_memory.h"
 #include "../src/governor.h"
+#include "../src/link_probe.h"
 #include "../src/link_trace.h"
+
+#include <vector>
 
 using namespace crs;
 
@@ -458,6 +461,107 @@ static void trace()
                                        t.recent_text().find(" -") != std::string::npos);
 }
 
+/* The connection the writes go over, read from /proc/net/tcp, and in the
+ * log. */
+static void probe()
+{
+    const std::string head =
+        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+    /* 160.48.199.99:40001 to .96:32505, 300 KB waiting, retransmission timer, 2 timeouts in a row, cwnd 10 */
+    const std::string kombi = "   0: 63C730A0:9C41 60C730A0:7EF9 01 0004B000:00000000 01:00000014 00000002  5000        0 "
+                              "4242 2 0000000000000000 20 4 30 10 -1\n";
+    const std::string ssh = "   1: 0F02000A:0016 0202000A:C6B6 01 00000100:00000000 00:00000000 00000000     0        0 "
+                            "777 1 0000000000000000 20 4 30 10 -1\n";
+    const std::string lo = "   2: 0100007F:E5A8 0100007F:1093 01 00100000:00000000 00:00000000 00000000     0        0 "
+                           "555 1 0000000000000000 20 4 30 10 -1\n";
+    const std::string listen = "   3: 00000000:1093 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        "
+                               "0 556 1 0000000000000000 100 0 0 10 0\n";
+    std::vector<TcpRow> rows;
+    parse_tcp_rows(head + kombi + ssh + lo + listen, &rows);
+    ok("/proc/net/tcp: the established, non-loopback rows with their queue, timer, timeouts and cwnd",
+       rows.size() == 2 && rows[0].peer == "160.48.199.96:32505" && rows[0].queue == 300 * 1024 &&
+           rows[0].timer == 1 && rows[0].timeouts == 2 && rows[0].cwnd == 10 && rows[1].peer == "10.0.2.2:50870");
+
+    LinkProbe p;
+    TcpRow out;
+    const bool none = !p.take(rows, &out);
+    p.second(5000 * 1024);
+    const bool kombi_taken = p.take(rows, &out) && out.peer == "160.48.199.96:32505" && p.peer() == out.peer;
+    ok("the connection whose queue held the most in a second of writes: none before, then that one",
+       none && kombi_taken);
+    LinkProbe q;
+    q.take(rows, &out);
+    q.second(10 * 1024);
+    ok("a second with under 64 KB written: no connection taken", !q.take(rows, &out) && q.peer().empty());
+    std::vector<TcpRow> gone;
+    parse_tcp_rows(head + ssh, &gone);
+    ok("the connection gone: none until another carries the writes", !p.take(gone, &out) && p.peer().empty());
+
+    LinkProbe little;
+    std::vector<TcpRow> only_ssh;
+    parse_tcp_rows(head + ssh, &only_ssh);
+    little.take(only_ssh, &out);
+    little.second(5000 * 1024);
+    ok("a connection whose queue held under 64 KB in the second: not taken", little.peer().empty());
+
+    /* reads every 100 ms: how low the queue came, how long it stayed above 16 KB, window probe time */
+    auto row = [&](uint64_t queue_kb, unsigned timer) {
+        std::vector<TcpRow> v;
+        parse_tcp_rows(head + kombi, &v);
+        v[0].queue = queue_kb * 1024;
+        v[0].timer = timer;
+        return v;
+    };
+    LinkProbe d;
+    d.take(row(300, 0), &out);
+    d.second(5000 * 1024);
+    LinkTrace::Second s1;
+    int64_t at = 1000;
+    for (uint64_t q : {300u, 200u, 8u, 250u, 250u})
+        d.read(row(q, 0), at += 100, &s1);
+    ok("a second's reads: lowest 8 KB, the longest above 16 KB 100 ms",
+       s1.low_kb == 8 && s1.undrained_ms == 100 && s1.probe_ms == 0 && s1.timeouts == 2 && s1.cwnd == 10);
+    LinkTrace::Second s2;
+    d.read(row(250, 4), at += 150, &s2);
+    d.read(row(250, 4), at += 150, &s2);
+    ok("not drained carried into the next second; window probe time from the reads' spacing",
+       s2.undrained_ms == 400 && s2.probe_ms == 300);
+    LinkTrace::Second s3;
+    d.read(row(250, 0), at += 60000, &s3);
+    ok("after a pause in the reads: not drained counts from the first read again", s3.undrained_ms == 0 &&
+                                                                                    s3.probe_ms == 0);
+
+    ok("RetransSegs from /proc/net/snmp",
+       retrans_segs("Ip: Forwarding DefaultTTL\nIp: 1 64\nTcp: RtoAlgorithm RtoMin OutSegs RetransSegs InErrs\n"
+                    "Tcp: 1 200 90000 37 0\nUdp: InDatagrams\nUdp: 5\n") == 37 &&
+           retrans_segs("Ip: 1\n") == -1);
+
+    LinkTrace t;
+    for (int i = 0; i < 3; i++) {
+        LinkTrace::Second s;
+        s.kb = 5000;
+        s.queue_kb = 300;
+        s.peer = "160.48.199.96:32505";
+        if (i) {
+            s.low_kb = 4 * i;
+            s.undrained_ms = 100 * i;
+            s.timeouts = i - 1;
+            s.probe_ms = 0;
+            s.cwnd = 10 + i;
+            s.retrans = i - 1;
+            s.heartbeat_ms = 3 + i;
+        }
+        t.add(s);
+    }
+    const std::string r = t.recent_text();
+    ok("the connection in the 30 s line, a second not read as -",
+       r.find("; queue low KB - 4 8; not drained ms - 100 200; timeouts - 0 1; window probe ms - 0 0; cwnd - 11 12; "
+              "retransmitted - 0 1; heartbeat ms - 4 5") != std::string::npos);
+    ok("and in the minute's summary",
+       t.minute_text().find("; its queue not drained 200 ms at most, 1 timeouts in a row at most, window probes 0 ms; "
+                            "1 segments retransmitted; heartbeat replies 5 ms at most") != std::string::npos);
+}
+
 static void governor_level()
 {
     Governor g{GovernorConfig()};
@@ -502,6 +606,7 @@ int main()
     readers();
     send_queue();
     trace();
+    probe();
     governor_level();
     std::string rm = "rm -rf " + dir;
     if (std::system(rm.c_str()) != 0)
