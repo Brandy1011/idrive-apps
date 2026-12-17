@@ -286,6 +286,7 @@ static int64_t fake_wall() { return fake_now; }
  * later, with the clock behind it, or once the wait ends. */
 static void lost_kept()
 {
+    CeilingRecord cr;
     CeilingSettings s = settings("lost");
     s.wall_s = fake_wall;
     {
@@ -315,8 +316,34 @@ static void lost_kept()
         CeilingMemory m(s);
         m.lost(5000);
     }
-    fake_now -= 3600;
-    ok("with the clock behind it: dropped", run(s, 0) == 5000 && !exists(s.path + ".lost"));
+    const int64_t at = fake_now;
+    fake_now = at - 3 * 365 * 86400;   /* the clock not set yet after a restart */
+    {
+        CeilingMemory m(s);
+        const bool waits = m.start_kb() == 5000 && exists(s.path + ".lost");
+        m.update(kMin, 0);
+        const bool still = exists(s.path + ".lost");
+        fake_now = at + 120;
+        m.update(kMin, 0);
+        CeilingRecord r;
+        ok("with the clock behind it: it waits, then counted once the clock passes it (2 min after)",
+           waits && still && parse_ceiling(slurp(s.path), &r) && r.ceiling_kb == 4500 && r.clean == 0 &&
+               !exists(s.path + ".lost"));
+        for (int i = 0; i < 12; i++)
+            m.update(kMin, 0);
+    }
+    ok("and that run is no clean run", run(s, 0) == 4500 && parse_ceiling(slurp(s.path), &cr) && cr.clean == 0);
+    {
+        CeilingMemory m(s);
+        m.lost(4500);
+    }
+    fake_now -= 3 * 365 * 86400;
+    {
+        CeilingMemory m(s);
+        fake_now += 3 * 365 * 86400 + 11 * 60;
+        m.update(kMin, 0);
+        ok("the clock set 11 min after it: dropped", !exists(s.path + ".lost") && run(s, 0) == 4500);
+    }
 
     CeilingSettings p = settings("lost-probe");
     p.wall_s = fake_wall;

@@ -33,8 +33,9 @@
  *     file is written when the wait starts and removed when it ends. A run
  *     that starts within kLostKeptS of it counts it as a removal at that
  *     level: owners restart the head unit while the cluster hangs, before
- *     the governor counts it. Older, or with the clock behind it, it is
- *     dropped.
+ *     the governor counts it; older, it is dropped. With the wall clock
+ *     behind its time (not yet set after a restart) it waits for the clock
+ *     to pass it, then is counted or dropped the same way.
  *
  * The file is read once at start and written (a temporary file renamed
  * over it, opened, written and closed at once) only when its values
@@ -116,6 +117,9 @@ private:
     /* A failed write's warning, once a run. */
     void report(int err, const std::string &path, const char *why);
     int64_t wall() const;
+    /* The link loss the last run left, counted or dropped once the wall
+     * clock has passed its time; running: decided after the start. */
+    void settle_left(bool running);
 
     CeilingSettings s_;
     CeilingRecord rec_;
@@ -127,6 +131,8 @@ private:
     bool counted_ = false;   /* this run's outcome is in rec_ */
     bool warned_ = false;
     uint64_t lost_kb_ = 0;
+    uint64_t left_kb_ = 0;    /* the last run's link loss, not yet decided */
+    int64_t left_at_s_ = -1;
     uint64_t gen_ = 0;
 };
 

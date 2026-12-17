@@ -81,6 +81,9 @@ int write_text(const std::string &path, const std::string &text)
     errno = 0;
     if (c.write_file(fd, text.data(), text.size()) != (ssize_t)text.size())
         err = errno ? errno : EIO;
+    /* on flash before the rename: a reset soon after keeps it */
+    if (!err && ::fsync(fd) != 0)
+        err = errno;
     if (c.close_file(fd) != 0 && !err)
         err = errno;
     if (!err && c.rename_file(tmp.c_str(), path.c_str()) != 0)
@@ -201,18 +204,14 @@ CeilingMemory::CeilingMemory(const CeilingSettings &s) : s_(s), start_kb_(s.max_
     const std::string lost_path = s_.path + ".lost";
     std::string lost_text;
     if (read_small(lost_path, &lost_text)) {
-        uint64_t kb = 0;
-        int64_t at = -1;
-        const int64_t now = wall();
-        ceiling_file_calls.unlink_file(lost_path.c_str());
-        if (!parse_lost(lost_text, &kb, &at))
+        if (!parse_lost(lost_text, &left_kb_, &left_at_s_)) {
             log_info("upload: %s is malformed: dropped", lost_path.c_str());
-        else if (now < at || now - at > kLostKeptS)
-            log_info("upload: a link loss the last run left at %llu KB/s, %lld s before this start: dropped",
-                     (unsigned long long)kb, (long long)(now - at));
-        else
-            lower(kb, "a link loss the last run left at " + std::to_string((unsigned long long)kb) + ", " +
-                          std::to_string((long long)(now - at)) + " s before this start");
+            ceiling_file_calls.unlink_file(lost_path.c_str());
+        } else if (wall() < left_at_s_) {
+            log_info("upload: a link loss the last run left at %llu KB/s waits for the clock to pass its time",
+                     (unsigned long long)left_kb_);
+        }
+        settle_left(false);
     }
     if (!rec_.ceiling_kb) {
         log_info("upload: no remembered ceiling (firmware %s)", or_unknown(s_.firmware));
@@ -230,10 +229,34 @@ CeilingMemory::CeilingMemory(const CeilingSettings &s) : s_(s), start_kb_(s.max_
              (unsigned long long)start_kb_, or_unknown(s_.firmware));
 }
 
+void CeilingMemory::settle_left(bool running)
+{
+    const int64_t now = wall();
+    if (!left_kb_ || now < left_at_s_)
+        return;
+    const uint64_t kb = left_kb_;
+    left_kb_ = 0;
+    if (!lost_kb_)
+        ceiling_file_calls.unlink_file((s_.path + ".lost").c_str());
+    const std::string when = std::to_string((long long)(now - left_at_s_)) + " s ago";
+    if (now - left_at_s_ > kLostKeptS) {
+        log_info("upload: a link loss the last run left at %llu KB/s, %s: dropped", (unsigned long long)kb,
+                 when.c_str());
+        return;
+    }
+    if (running) {
+        /* this run's outcome no longer counts: no clean run, no probe kept */
+        counted_ = true;
+        gen_++;
+    }
+    lower(kb, "a link loss the last run left at " + std::to_string((unsigned long long)kb) + ", " + when);
+}
+
 void CeilingMemory::update(int64_t shown_ms, uint64_t removal_kb)
 {
     if (!active_)
         return;
+    settle_left(true);
     if (shown_ms > 0)
         shown_ms_ += shown_ms;
     if (removal_kb && (!removal_kb_ || removal_kb < removal_kb_)) {
