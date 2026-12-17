@@ -81,7 +81,8 @@ int write_text(const std::string &path, const std::string &text)
     errno = 0;
     if (c.write_file(fd, text.data(), text.size()) != (ssize_t)text.size())
         err = errno ? errno : EIO;
-    /* on flash before the rename: a reset soon after keeps it */
+    /* the data on flash before the rename: a reset after it finds the whole
+     * file or the one before it, never an empty one */
     if (!err && ::fsync(fd) != 0)
         err = errno;
     if (c.close_file(fd) != 0 && !err)
@@ -205,6 +206,7 @@ CeilingMemory::CeilingMemory(const CeilingSettings &s) : s_(s), start_kb_(s.max_
     std::string lost_text;
     if (read_small(lost_path, &lost_text)) {
         if (!parse_lost(lost_text, &left_kb_, &left_at_s_)) {
+            left_kb_ = 0;
             log_info("upload: %s is malformed: dropped", lost_path.c_str());
             ceiling_file_calls.unlink_file(lost_path.c_str());
         } else if (wall() < left_at_s_) {

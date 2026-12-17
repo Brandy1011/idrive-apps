@@ -283,7 +283,8 @@ static int64_t fake_wall() { return fake_now; }
 
 /* A link loss waiting to be counted when the run ends (the head unit
  * restarted by hand): counted at the next start within 10 min, dropped
- * later, with the clock behind it, or once the wait ends. */
+ * later or once the wait ends; with the clock behind it, decided once the
+ * clock passes its time. */
 static void lost_kept()
 {
     CeilingRecord cr;
@@ -364,6 +365,11 @@ static void lost_kept()
         m.lost(5500);
     }
     ok("upload_kb_per_s set: nothing written", !exists(u.path + ".lost"));
+
+    CeilingSettings h = settings("lost-half");
+    h.wall_s = fake_wall;
+    put(h.path + ".lost", "level_kb 5500\n");
+    ok("a .lost without its time: dropped, the file gone", run(h, 0) == 5500 && !exists(h.path + ".lost"));
 }
 
 static void status()
