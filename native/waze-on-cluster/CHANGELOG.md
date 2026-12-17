@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Save logs' wifi-power.txt also holds connman's errors when the car's P2P
+(wireless CarPlay and Android Auto) fails to start, and the Wi-Fi chip's
+failures: a hung or crashed chip, firmware that did not load, commands that
+timed out.
+
 ## 0.16.8
 
 Save logs adds wifi-power.txt: connman's lines about powering the car's
