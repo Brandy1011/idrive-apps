@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The map's upload slows down when the cluster answers late or stops taking
+data for a moment, and speeds up again once it keeps up.
+
 ## 0.9.10
 
 The log records, second by second, how the connection to the cluster keeps up

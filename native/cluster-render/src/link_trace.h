@@ -11,7 +11,7 @@
  * draining, its retransmission timeouts, window probes and congestion
  * window; the head unit's TCP segments retransmitted; and the slowest
  * reply to a heartbeat.
- * Nothing here steers the cap. */
+ * link_slow() reads a second for the governor. */
 #ifndef CRS_LINK_TRACE_H
 #define CRS_LINK_TRACE_H
 
@@ -65,6 +65,16 @@ private:
     std::deque<Second> recent_;
     std::vector<Second> minute_;
 };
+
+/* Why the second s shows the link to the display falling behind, for the
+ * governor (Evidence::LinkSlow); "" when it does not. Each sign is one a
+ * healthy link does not show: a heartbeat reply kSlowReplyMs or slower
+ * (14-23 ms on a test unit), a retransmission timeout on the writes'
+ * connection (a wired link loses nothing), or a window probe pending
+ * kSlowProbeMs or longer (the display not taking data for that long). */
+const int64_t kSlowReplyMs = 500;
+const int64_t kSlowProbeMs = 500;
+std::string link_slow(const LinkTrace::Second &s);
 
 }  // namespace crs
 

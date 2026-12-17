@@ -531,6 +531,20 @@ static void probe()
     ok("after a pause in the reads: not drained counts from the first read again", s3.undrained_ms == 0 &&
                                                                                     s3.probe_ms == 0);
 
+    LinkTrace::Second fine;
+    fine.heartbeat_ms = 120;
+    fine.timeouts = 0;
+    fine.probe_ms = 300;
+    LinkTrace::Second slow_reply = fine, timeout = fine, probing = fine, unread;
+    slow_reply.heartbeat_ms = 500;
+    timeout.timeouts = 1;
+    probing.probe_ms = 500;
+    ok("the link slow: a heartbeat reply of 500 ms, a retransmission timeout, 500 ms of window probes",
+       link_slow(fine).empty() && link_slow(unread).empty() &&
+           link_slow(slow_reply) == "a heartbeat reply took 500 ms" &&
+           link_slow(timeout) == "a retransmission timeout on the writes' connection" &&
+           link_slow(probing) == "window probes for 500 ms");
+
     ok("RetransSegs from /proc/net/snmp",
        retrans_segs("Ip: Forwarding DefaultTTL\nIp: 1 64\nTcp: RtoAlgorithm RtoMin OutSegs RetransSegs InErrs\n"
                     "Tcp: 1 200 90000 37 0\nUdp: InDatagrams\nUdp: 5\n") == 37 &&

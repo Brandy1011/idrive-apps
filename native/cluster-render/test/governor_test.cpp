@@ -390,6 +390,29 @@ static void link_lost()
        stepped && f.kb() == 4500 && f.g.removal_level() / KB == 5000);
 }
 
+/* A second of the link slow is 3 points: one never steps the cap down, two
+ * within the window do, and nothing is barred or held. */
+static void link_slow()
+{
+    Rig r;
+    r.g.evidence(Evidence::LinkSlow, r.now, "a heartbeat reply took 700 ms");
+    r.run(20000, true);
+    const bool one = r.kb() == 5500;
+    r.g.evidence(Evidence::LinkSlow, r.now, "window probes for 600 ms");
+    r.run(100, true);
+    const bool two = r.kb() == 5000 && r.g.reason().find("2 x display link slow") != std::string::npos &&
+                     r.g.ceiling() / KB == 5500 && r.g.removal_level() == 0;
+    r.run(61000, true);
+    ok("the link slow: one second does nothing, two within 30 s step down, back up after a healthy minute",
+       one && two && r.kb() == 5500);
+    Rig i;
+    i.run(2000, false);
+    i.g.evidence(Evidence::LinkSlow, i.now);
+    i.g.evidence(Evidence::LinkSlow, i.now);
+    i.run(100, false);
+    ok("the link slow with no writes going: not counted", i.kb() == 5500);
+}
+
 static void unlimited()
 {
     GovernorConfig c;
@@ -448,6 +471,7 @@ int main()
     barred();
     idle_link();
     link_lost();
+    link_slow();
     unlimited();
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;

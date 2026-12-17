@@ -15,6 +15,7 @@
  *   a flush or a setData refused                                   2
  *   a flush that took longer than slow_flush_ms                    1
  *   the link lost (below), counted when it is known                6
+ *   a second of the link slow (link_slow(), link_trace.h)          3
  *
  * A slot request refused or not answered is arbitration, not bandwidth: the
  * slot manager retries it and the cap does not move.
@@ -65,7 +66,7 @@
 
 namespace crs {
 
-enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush, LinkLost };
+enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush, LinkLost, LinkSlow };
 const char *evidence_name(Evidence e);
 
 struct GovernorConfig {
@@ -133,7 +134,7 @@ private:
      * kEvidenceLogMs: a flush that keeps failing would otherwise log every
      * frame. */
     static const int64_t kEvidenceLogMs = 10000;
-    cld::LogEvery logged_[6];
+    cld::LogEvery logged_[7];
     struct Event {
         int64_t at;
         Evidence kind;

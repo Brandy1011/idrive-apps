@@ -263,7 +263,11 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   - The head unit's TCP segments retransmitted (`/proc/net/snmp`).
   - The slowest reply to a DCSM heartbeat.
 
-  None of these steers the cap.
+  A second with a sign a healthy link does not show is evidence that the
+  link to the display falls behind (3 points, as a heartbeat silence; two
+  within 30 s step the cap down): a heartbeat reply of 500 ms or more
+  (14-23 ms on a test unit), a retransmission timeout on that connection,
+  or window probes pending 500 ms or more in the second.
 - Within the cap the top layers write first. A video frame whose exact
   write the budget cannot cover (on the HUD: while the cluster's writes
   wait, below) goes as packed 4x4 blocks (with `pan_blocks`), the exact
