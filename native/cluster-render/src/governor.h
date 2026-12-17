@@ -15,6 +15,7 @@
  *   a flush or a setData refused                                   2
  *   a flush that took longer than slow_flush_ms                    1
  *   the link lost (below), counted when it is known                6
+ *   a second of the link slow (link_slow(), link_trace.h)          3
  *
  * A slot request refused or not answered is arbitration, not bandwidth: the
  * slot manager retries it and the cap does not move.
@@ -24,7 +25,8 @@
  * starts empty. A removal reaches the threshold alone: on the car the
  * KOMBI dropped a shown scene, with healthy heartbeats and no lock, after
  * the busiest minute of upload. No other single event does, so one
- * transient error never lowers the cap. After a step down, kCooldownMs pass
+ * transient error never lowers the cap; a heartbeat silence with the link
+ * slow beside it (two kinds of evidence) does. After a step down, kCooldownMs pass
  * before the next one. The cap steps back up one step at a time, each after
  * recover_ms of healthy upload (nothing in the window while writes go;
  * idle time neither counts nor resets). A step down within kProbationMs
@@ -48,7 +50,9 @@
  * came back only with the next drive. A switch-off is not one: its
  * heartbeat silence comes with no writes going, and a head unit that
  * sleeps (slept()) ends the wait. A KOMBI that restarts is back within
- * kLostMs.
+ * kLostMs. The loss counts at the cap before a step down taken in the
+ * kWindowMs before it with no removal: the link slowing as the KOMBI
+ * stops is the same loss, and steps the cap down once in all.
  *
  * A run may start below upload_kb_per_s (GovernorConfig::start_bps): the
  * ceiling remembered from earlier runs (ceiling_memory.h).
@@ -65,7 +69,7 @@
 
 namespace crs {
 
-enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush, LinkLost };
+enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush, LinkLost, LinkSlow };
 const char *evidence_name(Evidence e);
 
 struct GovernorConfig {
@@ -133,7 +137,7 @@ private:
      * kEvidenceLogMs: a flush that keeps failing would otherwise log every
      * frame. */
     static const int64_t kEvidenceLogMs = 10000;
-    cld::LogEvery logged_[6];
+    cld::LogEvery logged_[7];
     struct Event {
         int64_t at;
         Evidence kind;
@@ -158,6 +162,9 @@ private:
     int64_t stall_ms_ = -1;        /* the last heartbeat silence counted; -1: none */
     int64_t lost_ms_ = -1;         /* a possible link loss since; -1: none */
     uint64_t lost_cap_ = 0;        /* the cap it came at */
+    uint64_t lost_from_ = 0;       /* lost_cap_ of a LinkLost in the window; 0: none */
+    uint64_t down_from_ = 0;       /* the cap the last step down came from */
+    bool down_removal_ = false;    /* that step had a removal in its window */
     uint64_t removal_level_ = 0;
     uint64_t gen_ = 0;
     void note_removal(uint64_t level);

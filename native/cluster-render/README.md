@@ -224,14 +224,17 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
 
 - The cap starts at the ceiling: `upload_kb_per_s` (5500 KB/s), or the
   remembered ceiling below it. When the link shows congestion (a shown
-  scene removed, heartbeat replies stalling, refused or slow flushes) it
+  scene removed, heartbeat replies stalling or slow, the display not
+  taking data, refused or slow flushes) it
   steps down by 500 KB/s, to 2000 KB/s at the least, and recovers slowly, up
   to the ceiling. A shown scene the KOMBI removes while the cap is above
   4000 KB/s lowers the ceiling for the rest of the drive. Clients get a
   `budget` event when the cap changes.
 - **Link loss.** The display service gone with a target shown, within 5 s
   of heartbeat replies going silent while writes went, and not back within
-  2 min of the head unit awake, counts as a removal at the cap. On the car
+  2 min of the head unit awake, counts as a removal at the cap (the cap
+  before a step down with no removal in the 30 s before the loss: the
+  link slowing as the KOMBI stops is the same loss). On the car
   the KOMBI then stopped answering the head unit until the next drive. A
   switch-off (heartbeats silent with nothing being written, or the head
   unit asleep) and a KOMBI that restarts (back within 2 min) are not
@@ -263,7 +266,12 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   - The head unit's TCP segments retransmitted (`/proc/net/snmp`).
   - The slowest reply to a DCSM heartbeat.
 
-  None of these steers the cap.
+  A second with a sign a healthy link does not show is evidence that the
+  link to the display falls behind (3 points, as a heartbeat silence; two
+  within 30 s step the cap down): a heartbeat reply of 500 ms to 1.5 s
+  (14-40 ms on a test unit at full upload; slower ones are left to the
+  heartbeat silence), a retransmission timeout on that
+  connection, or window probes pending 500 ms or more in the second.
 - Within the cap the top layers write first. A video frame whose exact
   write the budget cannot cover (on the HUD: while the cluster's writes
   wait, below) goes as packed 4x4 blocks (with `pan_blocks`), the exact

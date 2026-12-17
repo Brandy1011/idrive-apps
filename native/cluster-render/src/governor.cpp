@@ -17,7 +17,8 @@ int weight(Evidence e)
     switch (e) {
     case Evidence::Removal:
     case Evidence::LinkLost: return Governor::kThreshold;
-    case Evidence::LinkStall: return 3;
+    case Evidence::LinkStall:
+    case Evidence::LinkSlow: return 3;
     case Evidence::FlushFailure:
     case Evidence::WriteRefused: return 2;
     default: return 1;
@@ -39,6 +40,7 @@ const char *evidence_name(Evidence e)
     case Evidence::FlushFailure: return "flush refused";
     case Evidence::WriteRefused: return "setData refused";
     case Evidence::LinkLost: return "display link lost";
+    case Evidence::LinkSlow: return "display link slow";
     default: return "slow flush";
     }
 }
@@ -87,10 +89,12 @@ void Governor::display_gone(int64_t now_ms)
     if (!cfg_.max_bps || stall_ms_ < 0 || now_ms - stall_ms_ > kLostStallMs)
         return;
     lost_ms_ = now_ms;
-    lost_cap_ = cap_;
+    lost_cap_ = last_down_ms_ >= 0 && now_ms - last_down_ms_ <= kWindowMs && !down_removal_
+                    ? std::max(cap_, down_from_)
+                    : cap_;
     log_info("upload: the display service gone %lld ms after heartbeat replies went silent with writes going, at %s: "
              "the link lost if it is not back within %lld s",
-             (long long)(now_ms - stall_ms_), kb(cap_).c_str(), (long long)(kLostMs / 1000));
+             (long long)(now_ms - stall_ms_), kb(lost_cap_).c_str(), (long long)(kLostMs / 1000));
 }
 
 void Governor::display_back(int64_t now_ms)
@@ -167,6 +171,7 @@ bool Governor::tick(int64_t now_ms)
         /* Counted with no writes going: they stopped with the link. */
         const std::string detail = "away " + std::to_string((long long)((now_ms - lost_ms_) / 1000)) + " s";
         lost_ms_ = -1;
+        lost_from_ = lost_cap_;
         events_.push_back(Event{now_ms, Evidence::LinkLost, detail});
         healthy_ms_ = 0;
         log_info("upload: %s: %s (window %d of %d points)", evidence_name(Evidence::LinkLost), detail.c_str(),
@@ -185,9 +190,16 @@ bool Governor::tick(int64_t now_ms)
             cooldown_until_ms_ = now_ms + kCooldownMs;
             return false;
         }
-        const uint64_t was = cap_;
+        /* a link loss steps from the cap it came at, once in all */
+        bool lost = false;
+        for (const Event &e : events_)
+            lost = lost || e.kind == Evidence::LinkLost;
+        const uint64_t was = lost ? std::max(cap_, lost_from_) : cap_;
+        lost_from_ = 0;
         note_removal(was);
-        cap_ = cap_ > cfg_.floor_bps + cfg_.step_bps ? cap_ - cfg_.step_bps : cfg_.floor_bps;
+        cap_ = std::min(cap_, was > cfg_.floor_bps + cfg_.step_bps ? was - cfg_.step_bps : cfg_.floor_bps);
+        down_from_ = was;
+        down_removal_ = removal();
         if (last_up_ms_ >= 0 && now_ms - last_up_ms_ < kProbationMs)
             recover_ms_ = std::min(recover_ms_ * 2, kRecoverMaxMs);
         const bool bar = was > kBarAboveBps && removal();

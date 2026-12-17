@@ -45,6 +45,8 @@ public:
     static const uint64_t kMinHeld = 64 * 1024;
     /* Reads further apart than this were not continuous (writes paused). */
     static const int64_t kGapMs = 500;
+    /* One read stands for this long at most of a window probe pending. */
+    static const int64_t kProbeReadMs = 200;
     /* The writes' connection among rows, into *out; false while none is
      * known or it is not listed. */
     bool take(const std::vector<TcpRow> &rows, TcpRow *out);

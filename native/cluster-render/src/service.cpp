@@ -272,6 +272,9 @@ void Service::sample(int64_t now_ms)
     }
     if (heartbeat_reply_ms)
         s.heartbeat_ms = heartbeat_reply_ms();
+    const std::string slow = link_slow(s);
+    if (!slow.empty())
+        comp_->governor().evidence(Evidence::LinkSlow, now_ms, slow);
     trace_.add(s);
     const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
     uploaded_.bytes += since(w.bytes, written_.bytes);

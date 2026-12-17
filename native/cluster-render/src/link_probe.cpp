@@ -2,6 +2,8 @@
  * Copyright (C) 2026 Robert Nisipeanu */
 #include "link_probe.h"
 
+#include <algorithm>
+
 #include "log.h"
 
 namespace crs {
@@ -49,7 +51,7 @@ void LinkProbe::read(const std::vector<TcpRow> &rows, int64_t now_ms, LinkTrace:
     const int64_t undrained = undrained_since_ms_ < 0 ? 0 : now_ms - undrained_since_ms_;
     s->undrained_ms = undrained > s->undrained_ms ? undrained : s->undrained_ms;
     s->timeouts = (int64_t)r.timeouts > s->timeouts ? (int64_t)r.timeouts : s->timeouts;
-    s->probe_ms = (s->probe_ms > 0 ? s->probe_ms : 0) + (r.timer == 4 && gap > 0 ? gap : 0);
+    s->probe_ms = (s->probe_ms > 0 ? s->probe_ms : 0) + (r.timer == 4 && gap > 0 ? std::min(gap, kProbeReadMs) : 0);
     if (r.cwnd >= 0)
         s->cwnd = s->cwnd < 0 || r.cwnd < s->cwnd ? r.cwnd : s->cwnd;
 }
