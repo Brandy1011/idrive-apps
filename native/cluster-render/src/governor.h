@@ -14,6 +14,7 @@
  *   heartbeat replies silent (the link stalled)                    3
  *   a flush or a setData refused                                   2
  *   a flush that took longer than slow_flush_ms                    1
+ *   the link lost (below), counted when it is known                6
  *
  * A slot request refused or not answered is arbitration, not bandwidth: the
  * slot manager retries it and the cap does not move.
@@ -39,6 +40,16 @@
  * sat at 5000. At or below kBarAboveBps nothing is barred in the run.
  * Down is quick and up is slow, so the cap does not oscillate.
  *
+ * A link loss counts as a removal: the display service gone with a target
+ * shown (display_gone()) within kLostStallMs of a counted heartbeat silence
+ * (writes going), and not back (display_back()) within kLostMs of the
+ * head unit awake. On the car the KOMBI then stopped answering the head
+ * unit altogether, with the map's writes at the cap up to that second, and
+ * came back only with the next drive. A switch-off is not one: its
+ * heartbeat silence comes with no writes going, and a head unit that
+ * sleeps (slept()) ends the wait. A KOMBI that restarts is back within
+ * kLostMs.
+ *
  * A run may start below upload_kb_per_s (GovernorConfig::start_bps): the
  * ceiling remembered from earlier runs (ceiling_memory.h).
  * removal_level() is the lowest cap a removal stepped down from, or held
@@ -54,7 +65,7 @@
 
 namespace crs {
 
-enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush };
+enum class Evidence { Removal, LinkStall, FlushFailure, WriteRefused, SlowFlush, LinkLost };
 const char *evidence_name(Evidence e);
 
 struct GovernorConfig {
@@ -79,12 +90,22 @@ public:
     static const uint64_t kBarAboveBps = 4000 * 1024;
     /* Writes within this long count as the link being used. */
     static const int64_t kActiveMs = 1000;
+    /* A link loss: the display service gone within kLostStallMs of a
+     * counted heartbeat silence, and away kLostMs. */
+    static const int64_t kLostStallMs = 5000;
+    static const int64_t kLostMs = 120000;
 
     explicit Governor(const GovernorConfig &cfg);
 
     void evidence(Evidence e, int64_t now_ms, const std::string &detail = "");
     /* Bytes went to the display at now_ms. */
     void activity(int64_t now_ms);
+    /* The display service went away with a target shown. */
+    void display_gone(int64_t now_ms);
+    /* The display service is back. */
+    void display_back(int64_t now_ms);
+    /* The head unit slept since the last call. */
+    void slept();
     /* Applies the rules; true when the cap changed. */
     bool tick(int64_t now_ms);
 
@@ -108,7 +129,7 @@ private:
      * kEvidenceLogMs: a flush that keeps failing would otherwise log every
      * frame. */
     static const int64_t kEvidenceLogMs = 10000;
-    cld::LogEvery logged_[5];
+    cld::LogEvery logged_[6];
     struct Event {
         int64_t at;
         Evidence kind;
@@ -130,6 +151,8 @@ private:
     int64_t healthy_ms_ = 0;
     int64_t recover_ms_ = kRecoverMs;
     int64_t hold_until_ms_ = -1;   /* no step up before this: the last removal's hold */
+    int64_t stall_ms_ = -1;        /* the last heartbeat silence counted; -1: none */
+    int64_t lost_ms_ = -1;         /* a possible link loss since; -1: none */
     uint64_t removal_level_ = 0;
     uint64_t gen_ = 0;
     void note_removal(uint64_t level);

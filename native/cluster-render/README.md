@@ -229,6 +229,13 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   to the ceiling. A shown scene the KOMBI removes while the cap is above
   4000 KB/s lowers the ceiling for the rest of the drive. Clients get a
   `budget` event when the cap changes.
+- **Link loss.** The display service gone with a target shown, within 5 s
+  of heartbeat replies going silent while writes went, and not back within
+  2 min of the head unit awake, counts as a removal at the cap. On the car
+  the KOMBI then stopped answering the head unit until the next drive. A
+  switch-off (heartbeats silent with nothing being written, or the head
+  unit asleep) and a KOMBI that restarts (back within 2 min) are not
+  counted.
 - **Remembered ceiling.** A removal also lowers the ceiling for later
   drives to one step below the level it came at, kept in
   `/var/opt/cluster-render/state/upload-ceiling`. After 3 clean drives at

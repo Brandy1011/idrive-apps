@@ -5374,6 +5374,54 @@ int main()
             std::printf("cleanup failed\n");
     }
 
+    {
+        /* The display service gone with a target shown, heartbeat replies
+         * silent just before while writes went, and away 2 min: the link
+         * lost, a removal at the cap, remembered; the head unit asleep
+         * while it waits: not counted. */
+        char tmpl[] = "/tmp/crs-ceiling.XXXXXX";
+        const std::string dir = mkdtemp(tmpl) ? tmpl : "/tmp";
+        const std::string file = dir + "/upload-ceiling";
+        { std::ofstream(file) << "ceiling_kb 5000\nclean_runs 1\n"; }
+        Rig lr(5500 * 1024);
+        lr.sc.ceiling.path = file;
+        lr.svc.reset();
+        lr.start();
+        lr.pump(2000);
+        Governor &gov = lr.svc->compositor().governor();
+        gov.activity(lr.now);
+        gov.evidence(Evidence::LinkStall, lr.now);
+        lr.pump(700);
+        lr.svc->slots().on_display_gone(lr.now);
+        lr.pump(60000);
+        std::string first;
+        std::ifstream in(file);
+        std::getline(in, first);
+        const bool waited = gov.cap() == 5000u * 1024 && first == "ceiling_kb 5000";
+        lr.pump(61000);
+        std::ifstream in2(file);
+        std::getline(in2, first);
+        ok("the display link lost at 5000: not counted for 2 min, then the cap 4500 and 4500 remembered",
+           waited && gov.cap() == 4500u * 1024 && gov.ceiling() == 4500u * 1024 && first == "ceiling_kb 4500");
+        int64_t boot = 1000000;
+        lr.svc->server().boot_clock = [&] { return boot + lr.now; };
+        lr.pump(2000);
+        gov.activity(lr.now);
+        gov.evidence(Evidence::LinkStall, lr.now);
+        lr.pump(700);
+        lr.svc->slots().on_display_gone(lr.now);
+        lr.pump(40000);
+        boot += 4 * 3600 * 1000;
+        lr.pump(180000);
+        std::ifstream in3(file);
+        std::getline(in3, first);
+        ok("the head unit asleep while the display is away: not counted",
+           gov.cap() == 4500u * 1024 && first == "ceiling_kb 4500");
+        lr.svc.reset();
+        if (std::system(("rm -rf " + dir).c_str()) != 0)
+            std::printf("cleanup failed\n");
+    }
+
     std::string text = r.svc->server().status_text(r.now);
     ok("the status names the targets and the layers",
        text.find("target map") != std::string::npos && text.find("image of overlay") != std::string::npos);

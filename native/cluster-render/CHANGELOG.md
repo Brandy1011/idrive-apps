@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+When the cluster stops answering mid-drive while the map uploads, later
+drives upload a step slower, so a cluster that cannot keep up stops losing
+the map.
+
 ## 0.9.7
 
 Maps on cluster can send just the changed parts of a moving map, share
