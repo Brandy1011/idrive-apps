@@ -190,7 +190,7 @@ void CeilingMemory::update(int64_t shown_ms, uint64_t removal_kb)
             std::min(was, removal_kb > s_.floor_kb + s_.step_kb ? removal_kb - s_.step_kb : s_.floor_kb);
         if (to == rec_.ceiling_kb && rec_.clean == 0)
             return;
-        log_warn("upload: remembered ceiling %llu KB/s (was %llu), clean runs 0 of %d: the display removed a "
+        log_warn("upload: remembered ceiling %llu KB/s (was %llu), clean runs 0 of %d: the display lost a "
                  "shown scene at %llu",
                  (unsigned long long)to, (unsigned long long)was, kCleanRuns, (unsigned long long)removal_kb);
         rec_.ceiling_kb = to;

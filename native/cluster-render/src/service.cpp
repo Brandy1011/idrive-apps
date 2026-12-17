@@ -39,7 +39,10 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
             log_info("%s", trace_.recent_text().c_str());
         gov->evidence(e, now_ms, detail);
     };
-    slots_.on_display_gone = [this](int64_t) { log_info("%s", trace_.recent_text().c_str()); };
+    slots_.on_display_gone = [this, gov](int64_t now_ms) {
+        log_info("%s", trace_.recent_text().c_str());
+        gov->display_gone(now_ms);
+    };
     /* A target moved to its alternate slot and size (the F Series HUD): its
      * clients connect again, with that size in their hello. */
     slots_.on_retarget = [this](int target, int64_t) { server_->close_clients_on(target); };
@@ -63,8 +66,10 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
     comp_->on_admitted = [server](uint64_t owner, int target, int64_t now_ms) {
         server->admitted(owner, target, now_ms);
     };
-    slots_.on_display = [server, comp, slots](bool up, int64_t now_ms) {
+    slots_.on_display = [server, comp, slots, gov](bool up, int64_t now_ms) {
         server->on_display(up, now_ms);
+        if (up)
+            gov->display_back(now_ms);
         if (!up && comp->paces_shaders()) {
             comp->forget_shaders();
             slots->unpublish_all();
