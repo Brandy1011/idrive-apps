@@ -259,6 +259,7 @@ void Service::sample(int64_t now_ms)
         comp_->governor().slept();
     second_boot_ms_ = boot;
     memory_->update(shown ? now_ms - second_ms_ : 0, comp_->governor().removal_level() / 1024);
+    memory_->lost(comp_->governor().lost_level() / 1024);
     second_ms_ = now_ms;
 }
 
