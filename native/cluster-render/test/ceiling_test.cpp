@@ -535,12 +535,14 @@ static void probe()
     fine.heartbeat_ms = 120;
     fine.timeouts = 0;
     fine.probe_ms = 300;
-    LinkTrace::Second slow_reply = fine, timeout = fine, probing = fine, unread;
+    LinkTrace::Second slow_reply = fine, timeout = fine, probing = fine, unread, silence = fine;
     slow_reply.heartbeat_ms = 500;
+    silence.heartbeat_ms = 2000;
     timeout.timeouts = 1;
     probing.probe_ms = 500;
-    ok("the link slow: a heartbeat reply of 500 ms, a retransmission timeout, 500 ms of window probes",
-       link_slow(fine).empty() && link_slow(unread).empty() &&
+    ok("the link slow: a heartbeat reply of 500 ms (not one ending a 2 s silence), a retransmission timeout, 500 ms "
+       "of window probes",
+       link_slow(fine).empty() && link_slow(unread).empty() && link_slow(silence).empty() &&
            link_slow(slow_reply) == "a heartbeat reply took 500 ms" &&
            link_slow(timeout) == "a retransmission timeout on the writes' connection" &&
            link_slow(probing) == "window probes for 500 ms");

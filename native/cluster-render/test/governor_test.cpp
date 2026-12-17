@@ -386,8 +386,8 @@ static void link_lost()
     const bool stepped = f.kb() == 5000;
     f.g.display_gone(f.now);
     f.run(121000, false);
-    ok("a silence whose stalls stepped the cap down, then gone 2 min: a removal at 5000",
-       stepped && f.kb() == 4500 && f.g.removal_level() / KB == 5000);
+    ok("a silence whose stalls stepped the cap down, then gone 2 min: the loss counted at 5500, one step in all",
+       stepped && f.kb() == 5000 && f.g.ceiling() / KB == 5000 && f.g.removal_level() / KB == 5500);
 }
 
 /* A second of the link slow is 3 points: one never steps the cap down, two
@@ -405,6 +405,16 @@ static void link_slow()
     r.run(61000, true);
     ok("the link slow: one second does nothing, two within 30 s step down, back up after a healthy minute",
        one && two && r.kb() == 5500);
+    Rig h;   /* the link slow as the KOMBI stops, then the link lost: one step in all, counted at 5500 */
+    h.g.evidence(Evidence::LinkSlow, h.now);
+    h.run(500, true);
+    h.g.evidence(Evidence::LinkStall, h.now);
+    h.run(500, true);
+    const bool slowed = h.kb() == 5000;
+    h.g.display_gone(h.now);
+    h.run(121000, false);
+    ok("the link slow, a silence, then the link lost: 5000 in all, the loss counted at 5500, 5000 the ceiling",
+       slowed && h.kb() == 5000 && h.g.ceiling() / KB == 5000 && h.g.removal_level() / KB == 5500);
     Rig i;
     i.run(2000, false);
     i.g.evidence(Evidence::LinkSlow, i.now);

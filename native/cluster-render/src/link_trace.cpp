@@ -181,7 +181,7 @@ void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out)
 
 std::string link_slow(const LinkTrace::Second &s)
 {
-    if (s.heartbeat_ms >= kSlowReplyMs)
+    if (s.heartbeat_ms >= kSlowReplyMs && s.heartbeat_ms < kSilentReplyMs)
         return "a heartbeat reply took " + std::to_string((long long)s.heartbeat_ms) + " ms";
     if (s.timeouts >= 1)
         return "a retransmission timeout on the writes' connection";

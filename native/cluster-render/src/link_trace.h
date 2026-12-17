@@ -69,10 +69,13 @@ private:
 /* Why the second s shows the link to the display falling behind, for the
  * governor (Evidence::LinkSlow); "" when it does not. Each sign is one a
  * healthy link does not show: a heartbeat reply kSlowReplyMs or slower
- * (14-23 ms on a test unit), a retransmission timeout on the writes'
+ * (14-40 ms on a test unit at full upload) but under kSilentReplyMs (a
+ * slower one ends a heartbeat silence, counted as that), a retransmission
+ * timeout on the writes'
  * connection (a wired link loses nothing), or a window probe pending
  * kSlowProbeMs or longer (the display not taking data for that long). */
 const int64_t kSlowReplyMs = 500;
+const int64_t kSilentReplyMs = 2000;
 const int64_t kSlowProbeMs = 500;
 std::string link_slow(const LinkTrace::Second &s);
 

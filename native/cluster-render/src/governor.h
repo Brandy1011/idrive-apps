@@ -25,7 +25,8 @@
  * starts empty. A removal reaches the threshold alone: on the car the
  * KOMBI dropped a shown scene, with healthy heartbeats and no lock, after
  * the busiest minute of upload. No other single event does, so one
- * transient error never lowers the cap. After a step down, kCooldownMs pass
+ * transient error never lowers the cap; a heartbeat silence with the link
+ * slow beside it (two kinds of evidence) does. After a step down, kCooldownMs pass
  * before the next one. The cap steps back up one step at a time, each after
  * recover_ms of healthy upload (nothing in the window while writes go;
  * idle time neither counts nor resets). A step down within kProbationMs
@@ -49,7 +50,9 @@
  * came back only with the next drive. A switch-off is not one: its
  * heartbeat silence comes with no writes going, and a head unit that
  * sleeps (slept()) ends the wait. A KOMBI that restarts is back within
- * kLostMs.
+ * kLostMs. The loss counts at the cap before a step down taken in the
+ * kWindowMs before it: the link slowing as the KOMBI stops is the same
+ * loss, and steps the cap down once in all.
  *
  * A run may start below upload_kb_per_s (GovernorConfig::start_bps): the
  * ceiling remembered from earlier runs (ceiling_memory.h).
@@ -159,6 +162,8 @@ private:
     int64_t stall_ms_ = -1;        /* the last heartbeat silence counted; -1: none */
     int64_t lost_ms_ = -1;         /* a possible link loss since; -1: none */
     uint64_t lost_cap_ = 0;        /* the cap it came at */
+    uint64_t lost_from_ = 0;       /* lost_cap_ of a LinkLost in the window; 0: none */
+    uint64_t down_from_ = 0;       /* the cap the last step down came from */
     uint64_t removal_level_ = 0;
     uint64_t gen_ = 0;
     void note_removal(uint64_t level);
