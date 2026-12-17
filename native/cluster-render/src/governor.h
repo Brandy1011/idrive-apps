@@ -122,6 +122,8 @@ public:
     /* The lowest cap a removal stepped down from or held at the floor in
      * this run; 0: none. */
     uint64_t removal_level() const { return removal_level_; }
+    /* The cap a link loss waiting to be counted came at; 0: none. */
+    uint64_t lost_level() const { return lost_ms_ >= 0 ? lost_cap_ : 0; }
     uint64_t generation() const { return gen_; }
 
 private:
@@ -153,6 +155,7 @@ private:
     int64_t hold_until_ms_ = -1;   /* no step up before this: the last removal's hold */
     int64_t stall_ms_ = -1;        /* the last heartbeat silence counted; -1: none */
     int64_t lost_ms_ = -1;         /* a possible link loss since; -1: none */
+    uint64_t lost_cap_ = 0;        /* the cap it came at */
     uint64_t removal_level_ = 0;
     uint64_t gen_ = 0;
     void note_removal(uint64_t level);

@@ -330,7 +330,7 @@ static void link_lost()
     r.run(700, true);
     r.g.display_gone(r.now);
     r.run(119000, false);
-    const bool waited = r.kb() == 5500;
+    const bool waited = r.kb() == 5500 && r.g.lost_level() / KB == 5500;
     r.run(1100, false);
     ok("a link loss: nothing for 2 min, then a removal at 5500: cap and run's ceiling 5000",
        waited && r.kb() == 5000 && r.g.ceiling() / KB == 5000 && r.g.removal_level() / KB == 5500 &&
@@ -338,7 +338,7 @@ static void link_lost()
            r.g.reason().find("held 10 min") != std::string::npos);
     r.g.display_back(r.now);
     r.run(100, true);
-    ok("the display back after it: still counted", r.kb() == 5000);
+    ok("the display back after it: still counted, nothing waiting", r.kb() == 5000 && r.g.lost_level() == 0);
 
     Rig b;   /* back within 2 min: a KOMBI restart */
     b.g.evidence(Evidence::LinkStall, b.now);
@@ -347,7 +347,8 @@ static void link_lost()
     b.run(90000, false);
     b.g.display_back(b.now);
     b.run(120000, false);
-    ok("back within 2 min: not counted", b.kb() == 5500 && b.g.removal_level() == 0);
+    ok("back within 2 min: not counted, nothing waiting", b.kb() == 5500 && b.g.removal_level() == 0 &&
+                                                              b.g.lost_level() == 0);
 
     Rig z;   /* the head unit asleep while it waits */
     z.g.evidence(Evidence::LinkStall, z.now);

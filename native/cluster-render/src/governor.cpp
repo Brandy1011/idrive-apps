@@ -87,6 +87,7 @@ void Governor::display_gone(int64_t now_ms)
     if (!cfg_.max_bps || stall_ms_ < 0 || now_ms - stall_ms_ > kLostStallMs)
         return;
     lost_ms_ = now_ms;
+    lost_cap_ = cap_;
     log_info("upload: the display service gone %lld ms after heartbeat replies went silent with writes going, at %s: "
              "the link lost if it is not back within %lld s",
              (long long)(now_ms - stall_ms_), kb(cap_).c_str(), (long long)(kLostMs / 1000));

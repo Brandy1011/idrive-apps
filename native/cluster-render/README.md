@@ -235,7 +235,9 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   the KOMBI then stopped answering the head unit until the next drive. A
   switch-off (heartbeats silent with nothing being written, or the head
   unit asleep) and a KOMBI that restarts (back within 2 min) are not
-  counted.
+  counted. A loss still waiting when the service stops (the head unit
+  restarted by hand) is kept in `upload-ceiling.lost` beside the remembered
+  ceiling and counted at the next start within 10 min.
 - **Remembered ceiling.** A removal also lowers the ceiling for later
   drives to one step below the level it came at, kept in
   `/var/opt/cluster-render/state/upload-ceiling`. After 3 clean drives at

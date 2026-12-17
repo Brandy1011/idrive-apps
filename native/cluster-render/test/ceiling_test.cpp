@@ -278,6 +278,103 @@ static void file_safety()
     ok("no path: nothing remembered", m.start_kb() == 5500 && m.status_text().empty() && !exists(dir + "/off"));
 }
 
+static int64_t fake_now = 1000000;
+static int64_t fake_wall() { return fake_now; }
+
+/* A link loss waiting to be counted when the run ends (the head unit
+ * restarted by hand): counted at the next start within 10 min, dropped
+ * later or once the wait ends; with the clock behind it, decided once the
+ * clock passes its time. */
+static void lost_kept()
+{
+    CeilingRecord cr;
+    CeilingSettings s = settings("lost");
+    s.wall_s = fake_wall;
+    {
+        CeilingMemory m(s);
+        m.lost(5500);
+        ok("a link loss waiting: its file written", exists(s.path + ".lost"));
+    }
+    fake_now += 90;
+    {
+        CeilingMemory m(s);
+        CeilingRecord r;
+        ok("the next start 90 s later: counted at 5500, 5000 remembered, the file gone",
+           m.start_kb() == 5000 && parse_ceiling(slurp(s.path), &r) && r.ceiling_kb == 5000 && r.clean == 0 &&
+               !exists(s.path + ".lost"));
+        m.lost(5000);
+        m.lost(0);
+        ok("a wait that ends: the file gone", !exists(s.path + ".lost"));
+    }
+    ok("so the next start keeps 5000", run(s, 0) == 5000);
+    {
+        CeilingMemory m(s);
+        m.lost(5000);
+    }
+    fake_now += 11 * 60;
+    ok("a link loss 11 min before the start: dropped", run(s, 0) == 5000 && !exists(s.path + ".lost"));
+    {
+        CeilingMemory m(s);
+        m.lost(5000);
+    }
+    const int64_t at = fake_now;
+    fake_now = at - 3 * 365 * 86400;   /* the clock not set yet after a restart */
+    {
+        CeilingMemory m(s);
+        const bool waits = m.start_kb() == 5000 && exists(s.path + ".lost");
+        m.update(kMin, 0);
+        const bool still = exists(s.path + ".lost");
+        fake_now = at + 120;
+        m.update(kMin, 0);
+        CeilingRecord r;
+        ok("with the clock behind it: it waits, then counted once the clock passes it (2 min after)",
+           waits && still && parse_ceiling(slurp(s.path), &r) && r.ceiling_kb == 4500 && r.clean == 0 &&
+               !exists(s.path + ".lost"));
+        for (int i = 0; i < 12; i++)
+            m.update(kMin, 0);
+    }
+    ok("and that run is no clean run", run(s, 0) == 4500 && parse_ceiling(slurp(s.path), &cr) && cr.clean == 0);
+    {
+        CeilingMemory m(s);
+        m.lost(4500);
+    }
+    fake_now -= 3 * 365 * 86400;
+    {
+        CeilingMemory m(s);
+        fake_now += 3 * 365 * 86400 + 11 * 60;
+        m.update(kMin, 0);
+        ok("the clock set 11 min after it: dropped", !exists(s.path + ".lost") && run(s, 0) == 4500);
+    }
+
+    CeilingSettings p = settings("lost-probe");
+    p.wall_s = fake_wall;
+    put(p.path, "ceiling_kb 5000\nclean_runs 3\n");
+    {
+        CeilingMemory m(p);
+        m.lost(5500);
+    }
+    fake_now += 60;
+    CeilingRecord r;
+    ok("a link loss at the probe: no probe next, 5000 kept, the count over",
+       run(p, 0) == 5000 && parse_ceiling(slurp(p.path), &r) && r.ceiling_kb == 5000 && r.clean == 0);
+
+    CeilingSettings u = settings("lost-user");
+    u.user_set = true;
+    {
+        CeilingMemory m(u);
+        m.lost(5500);
+    }
+    ok("upload_kb_per_s set: nothing written", !exists(u.path + ".lost"));
+
+    CeilingSettings h = settings("lost-half");
+    h.wall_s = fake_wall;
+    put(h.path + ".lost", "level_kb 5500\n");
+    const int64_t was = fake_now;
+    fake_now = 300;   /* a time read as -1 would be within 10 min of this */
+    ok("a .lost without its time: dropped, the file gone", run(h, 0) == 5500 && !exists(h.path + ".lost"));
+    fake_now = was;
+}
+
 static void status()
 {
     const CeilingSettings s = settings("status");
@@ -400,6 +497,7 @@ int main()
     malformed();
     user_set();
     file_safety();
+    lost_kept();
     status();
     readers();
     send_queue();
