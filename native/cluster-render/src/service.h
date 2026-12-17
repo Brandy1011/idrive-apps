@@ -60,9 +60,11 @@ struct ServiceConfig {
     /* The TCP tables the send queue is read from (link_trace.h); empty:
      * not read. */
     std::vector<std::string> tcp_tables;
-    /* The connection the writes go over read every kProbeMs while writes
-     * go (link_probe.h). */
+    /* The connection the writes go over read from tcp_tables every
+     * kProbeMs while writes go (link_probe.h). */
     bool link_probe = false;
+    /* /proc/net/snmp, for the TCP segments retransmitted; empty: not read. */
+    std::string snmp_path;
     /* The loss guard (loss_guard.h). */
     LossGuardConfig loss_guard;
     /* Shader pacing (Compositor::set_shader_pace_ms); pace 0: none. */
@@ -93,6 +95,9 @@ public:
      * clean exit. */
     void shutdown(int64_t now_ms);
 
+    /* The slowest heartbeat reply since the last call, in ms; -1: none.
+     * Unset: not read. */
+    std::function<int64_t()> heartbeat_reply_ms;
     /* Called kTrimMs after the last requested target was released: gives
      * the heap's free pages back to the system (malloc_trim with glibc), so
      * what a session freed does not stay resident while the service idles. */
@@ -142,9 +147,9 @@ private:
     static const int64_t kProbeMs = 100;
     LinkProbe probe_;
     int64_t probe_ms_ = -1;
-    TcpState probed_;          /* the last read */
-    bool have_probed_ = false;
+    int64_t undrained_since_ms_ = -1;   /* the connection's queue above LinkTrace::kDrainedKb since; -1: not */
     LinkTrace::Second probe_second_;   /* this second's reads, its connection fields only */
+    int64_t retrans_segs_ = -1;        /* RetransSegs at the last second; -1: not read */
     void probe(int64_t now_ms);
 };
 

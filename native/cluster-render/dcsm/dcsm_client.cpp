@@ -313,6 +313,11 @@ void Client::heartbeatLoop() {
     }
 }
 
+int64_t Client::takeSlowestHeartbeatReplyMs() {
+    std::lock_guard<std::mutex> l(hbMutex_);
+    return hb_.takeSlowestReplyMs();
+}
+
 HeartbeatStats Client::heartbeatStats() const {
     std::lock_guard<std::mutex> l(hbMutex_);
     return hb_.stats(steady_ms());
@@ -344,6 +349,15 @@ void Client::checkHeartbeatSilence() {
 void HeartbeatTracker::sent(int64_t nowMs) {
     if (firstSentMs_ < 0) firstSentMs_ = nowMs;
     sent_++;
+    // unanswered for kHeartbeatSilence: no reply will match it
+    while (!pending_.empty() && nowMs - pending_.front() > kHeartbeatSilence.count()) pending_.pop_front();
+    if (pending_.size() < 64) pending_.push_back(nowMs);
+}
+
+int64_t HeartbeatTracker::takeSlowestReplyMs() {
+    const int64_t v = slowestMs_;
+    slowestMs_ = -1;
+    return v;
 }
 
 HeartbeatStats HeartbeatTracker::stats(int64_t nowMs) const {
@@ -363,6 +377,11 @@ bool HeartbeatTracker::reply(int64_t nowMs, uint8_t messageType, uint8_t returnC
     int64_t previous = lastReplyMs_;
     lastReplyMs_ = nowMs;
     replies_++;
+    if (!pending_.empty()) {
+        const int64_t took = nowMs - pending_.front();
+        pending_.pop_front();
+        if (took > slowestMs_) slowestMs_ = took;
+    }
     bool resumed = silent_;
     silent_ = false;
     bool taken = messageType == uint8_t(vsomeip::message_type_e::MT_RESPONSE) &&

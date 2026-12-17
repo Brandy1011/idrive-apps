@@ -113,6 +113,7 @@ bool crs::service_config(const cld::Config &cfg, int generation, ServiceConfig *
     sc.ceiling.firmware = firmware_id("/etc");
     sc.tcp_tables = {"/proc/net/tcp", "/proc/net/tcp6"};
     sc.link_probe = true;
+    sc.snmp_path = "/proc/net/snmp";
     return true;
 }
 

@@ -1,18 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Robert Nisipeanu */
-/* The TCP connection that carries the upload to the display, as the kernel
- * sees it (sock_diag with tcp_info, no privileges needed): round-trip time,
- * data in flight, retransmissions, time limited by the receiver's window,
- * delivery rate. LinkTrace (link_trace.h) puts it in the log beside the
- * bytes written, second by second. The connection is the established one,
- * loopback left out, whose acknowledged bytes in a second grew most and by
- * at least half of what the writes sent in it: the one they go over (on
- * the head unit, vsomeipd's connection to the cluster). Until one has,
- * nothing is read. */
+/* The TCP connection that carries the upload to the display, as the head
+ * unit's kernel lists it in /proc/net/tcp and tcp6 (Linux 4.14 on iDrive 7
+ * has no TCP sock_diag): the bytes waiting to be acknowledged, its timer
+ * (retransmission or window probe), its retransmission timeouts in a row
+ * and its congestion window. Read every 100 ms while writes go, it shows
+ * whether the queue drains between the writes; LinkTrace (link_trace.h)
+ * puts it in the log beside the bytes written, second by second.
+ *
+ * The connection is the established one, loopback left out, whose send
+ * queue held the most over a second in which the writes sent 64 KB or
+ * more: on the head unit, vsomeipd's connection to the cluster. It is kept
+ * while it is listed. Until one is found, nothing is read. */
 #ifndef CRS_LINK_PROBE_H
 #define CRS_LINK_PROBE_H
 
-#include <stddef.h>
 #include <stdint.h>
 
 #include <map>
@@ -21,44 +23,34 @@
 
 namespace crs {
 
-struct TcpState {
-    std::string peer;               /* "a.b.c.d:port", or the IPv6 address in hex */
-    uint64_t bytes_acked = 0;
-    uint32_t rtt_us = 0, min_rtt_us = 0;
-    uint32_t unacked = 0, mss = 0;  /* segments in flight, their size */
-    uint32_t total_retrans = 0;
-    uint32_t notsent = 0;           /* bytes written, not sent yet */
-    uint64_t delivery_rate = 0;     /* bytes a second */
-    uint64_t busy_us = 0, rwnd_limited_us = 0;
+struct TcpRow {
+    std::string key;       /* local and remote address with ports, and the inode */
+    std::string peer;      /* "a.b.c.d:port", or the IPv6 address in hex */
+    uint64_t queue = 0;    /* bytes sent or waiting, not yet acknowledged */
+    unsigned timer = 0;    /* 1 retransmission or loss probe, 2 keepalive, 4 window probe */
+    unsigned timeouts = 0; /* retransmission timeouts in a row */
+    int cwnd = -1;         /* congestion window, segments */
 };
 
-/* The established, non-loopback connections of a sock_diag answer (netlink
- * messages, INET_DIAG_INFO asked for) added to out; *done: the answer's
- * last message was in buf. */
-void parse_diag(const char *buf, size_t len, std::vector<TcpState> *out, bool *done);
+/* The established, non-loopback rows of a /proc/net/tcp or tcp6 table
+ * added to out. */
+void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out);
 
 class LinkProbe {
 public:
-    ~LinkProbe();
-    /* Reads every TCP connection: the writes' one into *out; false while
-     * none is known, or the kernel cannot be asked. */
-    bool read(TcpState *out);
-    /* read() with the connections given: all of them, as parse_diag gives
-     * them. */
-    bool take(const std::vector<TcpState> &all, TcpState *out);
-    /* A second ended in which the writes sent written bytes: the
-     * connection whose acknowledged bytes grew most in it, by at least
-     * half of them, is the writes' one from now. */
+    static const uint64_t kMinWritten = 64 * 1024;
+    /* The writes' connection among rows, into *out; false while none is
+     * known or it is not listed. */
+    bool take(const std::vector<TcpRow> &rows, TcpRow *out);
+    /* A second ended in which the writes sent written bytes. */
     void second(uint64_t written);
-    /* The writes' connection, "" while none is known. */
-    const std::string &connection() const { return locked_; }
+    /* The writes' connection's peer, "" while none is known. */
+    const std::string &peer() const { return peer_; }
 
 private:
-    int fd_ = -1;
-    bool failed_ = false;
-    std::map<std::string, uint64_t> acked_;   /* each connection's bytes_acked at the last read */
-    std::map<std::string, uint64_t> grew_;    /* each one's growth in this second */
-    std::string locked_;
+    std::map<std::string, uint64_t> held_;   /* each connection's summed queue in this second */
+    std::map<std::string, std::string> peers_;
+    std::string locked_, peer_;
 };
 
 }  // namespace crs

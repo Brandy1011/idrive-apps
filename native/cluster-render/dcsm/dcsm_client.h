@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -92,8 +93,14 @@ public:
     bool check(int64_t nowMs, HeartbeatReport *r);
     bool refused() const { return refused_; }
     HeartbeatStats stats(int64_t nowMs) const;
+    // The slowest reply since the last call, in ms: each reply goes with
+    // the oldest request not yet answered (replies come in order); -1:
+    // none.
+    int64_t takeSlowestReplyMs();
 
 private:
+    std::deque<int64_t> pending_;  // send times of requests not answered yet
+    int64_t slowestMs_ = -1;
     uint32_t sent_ = 0, replies_ = 0, badReplies_ = 0;
     int64_t firstSentMs_ = -1, lastReplyMs_ = -1;
     bool answered_ = false;     // an empty E_OK reply came
@@ -218,6 +225,8 @@ public:
     // Heartbeat requests and replies since Dcsm2 became available (all zero
     // with HeartbeatMode::kFireAndForget). Any thread.
     HeartbeatStats heartbeatStats() const;
+    // HeartbeatTracker::takeSlowestReplyMs(). Any thread.
+    int64_t takeSlowestHeartbeatReplyMs();
 
     void start();
     void stop();

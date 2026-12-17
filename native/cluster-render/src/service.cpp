@@ -219,22 +219,26 @@ std::string read_table(const std::string &path)
 void Service::probe(int64_t now_ms)
 {
     probe_ms_ = now_ms;
-    TcpState t;
-    if (!probe_.read(&t))
+    std::vector<TcpRow> rows;
+    for (const std::string &path : cfg_.tcp_tables)
+        parse_tcp_rows(read_table(path), &rows);
+    TcpRow r;
+    if (!probe_.take(rows, &r)) {
+        undrained_since_ms_ = -1;
         return;
-    LinkTrace::Second &s = probe_second_;
-    s.rtt_us = std::max<int64_t>(s.rtt_us, t.rtt_us);
-    s.inflight_kb = std::max<int64_t>(s.inflight_kb, (int64_t)t.unacked * t.mss / 1024);
-    s.rate_kb = (int64_t)(t.delivery_rate / 1024);
-    if (have_probed_ && probed_.peer == t.peer) {
-        s.retrans = std::max<int64_t>(s.retrans, 0) +
-                    (t.total_retrans >= probed_.total_retrans ? t.total_retrans - probed_.total_retrans : 0);
-        s.rwnd_ms = std::max<int64_t>(s.rwnd_ms, 0) +
-                    (int64_t)(t.rwnd_limited_us >= probed_.rwnd_limited_us ? t.rwnd_limited_us - probed_.rwnd_limited_us
-                                                                           : 0) / 1000;
     }
-    probed_ = t;
-    have_probed_ = true;
+    LinkTrace::Second &s = probe_second_;
+    const int64_t kb = (int64_t)(r.queue / 1024);
+    s.low_kb = s.low_kb < 0 || kb < s.low_kb ? kb : s.low_kb;
+    if (kb <= LinkTrace::kDrainedKb)
+        undrained_since_ms_ = -1;
+    else if (undrained_since_ms_ < 0)
+        undrained_since_ms_ = now_ms;
+    s.undrained_ms = std::max<int64_t>(s.undrained_ms, undrained_since_ms_ < 0 ? 0 : now_ms - undrained_since_ms_);
+    s.timeouts = std::max<int64_t>(s.timeouts, r.timeouts);
+    s.probe_ms = std::max<int64_t>(s.probe_ms, 0) + (r.timer == 4 ? kProbeMs : 0);
+    if (r.cwnd >= 0)
+        s.cwnd = s.cwnd < 0 || r.cwnd < s.cwnd ? r.cwnd : s.cwnd;
 }
 
 void Service::sample(int64_t now_ms)
@@ -270,12 +274,20 @@ void Service::sample(int64_t now_ms)
         }
     if (cfg_.link_probe)
         probe_.second(since(w.bytes, written_.bytes));
-    s.rtt_us = probe_second_.rtt_us;
-    s.inflight_kb = probe_second_.inflight_kb;
-    s.retrans = probe_second_.retrans;
-    s.rwnd_ms = probe_second_.rwnd_ms;
-    s.rate_kb = probe_second_.rate_kb;
+    s.low_kb = probe_second_.low_kb;
+    s.undrained_ms = probe_second_.undrained_ms;
+    s.timeouts = probe_second_.timeouts;
+    s.probe_ms = probe_second_.probe_ms;
+    s.cwnd = probe_second_.cwnd;
     probe_second_ = LinkTrace::Second();
+    if (!cfg_.snmp_path.empty()) {
+        const int64_t segs = retrans_segs(read_table(cfg_.snmp_path));
+        if (segs >= 0 && retrans_segs_ >= 0 && segs >= retrans_segs_)
+            s.retrans = segs - retrans_segs_;
+        retrans_segs_ = segs;
+    }
+    if (heartbeat_reply_ms)
+        s.heartbeat_ms = heartbeat_reply_ms();
     trace_.add(s);
     const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
     uploaded_.bytes += since(w.bytes, written_.bytes);
