@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.10
+
 The log records, second by second, how the connection to the cluster keeps up
 with the map's upload and how fast the cluster answers.
 
