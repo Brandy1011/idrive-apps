@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.8
+
 When the cluster stops answering mid-drive while the map uploads, later
 drives upload a step slower, so a cluster that cannot keep up stops losing
 the map.
