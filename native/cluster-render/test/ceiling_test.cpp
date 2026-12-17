@@ -369,7 +369,10 @@ static void lost_kept()
     CeilingSettings h = settings("lost-half");
     h.wall_s = fake_wall;
     put(h.path + ".lost", "level_kb 5500\n");
+    const int64_t was = fake_now;
+    fake_now = 300;   /* a time read as -1 would be within 10 min of this */
     ok("a .lost without its time: dropped, the file gone", run(h, 0) == 5500 && !exists(h.path + ".lost"));
+    fake_now = was;
 }
 
 static void status()
