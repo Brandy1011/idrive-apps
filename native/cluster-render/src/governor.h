@@ -48,7 +48,7 @@
  * came back only with the next drive. A switch-off is not one: its
  * heartbeat silence comes with no writes going, and a head unit that
  * sleeps (slept()) ends the wait. A KOMBI that restarts is back within
- * kLostMs, the loss guard's ignition cycle.
+ * kLostMs.
  *
  * A run may start below upload_kb_per_s (GovernorConfig::start_bps): the
  * ceiling remembered from earlier runs (ceiling_memory.h).
