@@ -367,10 +367,10 @@ void HeartbeatTracker::took(int64_t ms) {
 }
 
 void HeartbeatTracker::session(uint16_t session, int64_t sentMs) {
-    // kept as long as a silence takes to be reported; sessions wrap after 65535
+    // a reply slower than kReplyKeptMs is not timed; sessions wrap after 65535
     for (auto *m : {&pending_, &early_})
         for (auto it = m->begin(); it != m->end();)
-            it = sentMs - it->second > kHeartbeatSilence.count() ? m->erase(it) : std::next(it);
+            it = sentMs - it->second > kReplyKeptMs ? m->erase(it) : std::next(it);
     auto e = early_.find(session);
     if (e != early_.end()) {
         took(e->second - sentMs);

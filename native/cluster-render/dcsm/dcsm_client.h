@@ -90,7 +90,9 @@ public:
     bool reply(int64_t nowMs, uint8_t messageType, uint8_t returnCode, size_t length,
                HeartbeatReport *r);
     // The request sent at sentMs went with this SOME/IP session. Its reply
-    // (reply() with the same session) may come before this call.
+    // (replied() with the same session) may come before this call; either
+    // is kept kReplyKeptMs.
+    static constexpr int64_t kReplyKeptMs = 10000;
     void session(uint16_t session, int64_t sentMs);
     void replied(uint16_t session, int64_t nowMs);
     // true, once per silence, if no reply came for kHeartbeatSilence.

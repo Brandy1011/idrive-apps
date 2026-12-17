@@ -522,10 +522,10 @@ static void probe()
     ok("a second's reads: lowest 8 KB, the longest above 16 KB 100 ms",
        s1.low_kb == 8 && s1.undrained_ms == 100 && s1.probe_ms == 0 && s1.timeouts == 2 && s1.cwnd == 10);
     LinkTrace::Second s2;
-    d.read(row(250, 4), at += 100, &s2);
-    d.read(row(250, 4), at += 100, &s2);
+    d.read(row(250, 4), at += 150, &s2);
+    d.read(row(250, 4), at += 150, &s2);
     ok("not drained carried into the next second; window probe time from the reads' spacing",
-       s2.undrained_ms == 300 && s2.probe_ms == 200);
+       s2.undrained_ms == 400 && s2.probe_ms == 300);
     LinkTrace::Second s3;
     d.read(row(250, 0), at += 60000, &s3);
     ok("after a pause in the reads: not drained counts from the first read again", s3.undrained_ms == 0 &&
