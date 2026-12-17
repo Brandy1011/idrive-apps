@@ -170,19 +170,25 @@ P2P_LINES='(802_1X|DHCP)\[p2p-'
 # uplink lines that never name a network, each matched from the start of
 # the message: connman's other lines may carry the car's hotspot name.
 CONNMAN_LINES='^[^]]*\]: (src/technology\.c:(technology_(get|enable|disable)|__connman_technology_(enabled|disabled)|powered_changed|[a-z_]*rfkill[a-z_]*)\(\)|gsupplicant/supplicant\.c:[a-z_]*p2p[a-z_]*\(\) (P2P group add failure|Unable to start p2p group|Unable to set P2P Device configuration))'
-# The failures of the Broadcom (bcmdhd) and NXP (moal) drivers, from their
-# messages: the chip hung or crashed (HANG, TRAP, a firmware dump), its
-# firmware did not load, or it stopped answering. Each is matched right
-# after the kernel's prefix and the reporting function's name, if any.
-DRIVER_LINES='(kernel:|^\[[^]]*\]) (\[[^]]*\] *)?([A-Za-z0-9_]+( ?[:,])? *)?(Event HANG sen[dt] up|HANG was sent up earlier|TRAP occurred|FW TRAP has occurred|dongle is not up|bus is down|resumed on timeout|dhd_bus_init failed|failed to download firmware|p2p_ifdel failed|Set P2P in firmware failed|fail when driver hang|EVENT_FW_HANG_REPORT|==== FW DUMP|request_firmware(_nowait)?(\(\))? failed|FW download failure|Timeout cmd id|IOCTL timeout)'
+# The failure messages of the Broadcom (bcmdhd) and NXP (moal) drivers,
+# matched at the start of the message (after the journal's or dmesg's
+# prefix and the reporting function's name, if any). Once the chip is down
+# bcmdhd repeats a line for every command, so the first lines, which say
+# why, are kept with the last.
+DRIVER_LINES='^([^ ]+ +[0-9]+ [0-9:.]+ [^ ]+ kernel:|\[[^]]*\]) ([A-Za-z0-9_]+( ?[:,])? *)?(Event HANG sen[dt] up|HANG was sent up earlier|TRAP occurred|FW TRAP has occurred|dongle is not up|(bus|BUS) is (down|DOWN)|'"'"'?[Rr]esumed on timeout|dhd_bus_init failed|failed to download firmware|p2p_ifdel failed|Set P2P in firmware failed|fail when driver hang|EVENT_FW_HANG_REPORT|==== FW DUMP|request_firmware(_nowait)?(\(\))? failed|FW download failure|Timeout cmd id|IOCTL timeout)'
+# ends N: the first N lines and the last N, with how many were left out
+ends() {
+    awk -v n="$1" 'NR <= n { print; next } { r[NR % n] = $0 }
+        END { s = n + 1; if (NR > 2 * n) { print "(" NR - 2 * n " lines left out)"; s = NR - n + 1 } for (i = s; i <= NR; i++) print r[i % n] }'
+}
 UPLINK_LINES='^[^]]*\]: wifi: (the unit woke|taking |giving |keeping |unblocked |waiting for the car|(wlan[0-9a-z]*|switched) (on|off)$|using the car|the car.s wpa_supplicant started again |the car.s Wi-Fi is off$|preparing for sleep)'
 {
     echo "-- connman: Wi-Fi and P2P powered on and off, P2P failures (the last 300)"
     LINES=$(journalctl -b -o short-precise --no-pager -u connman 2>/dev/null | grep -E "$CONNMAN_LINES" | tail -n 300)
     if [ -n "$LINES" ]; then echo "$LINES"; else echo "(none)"; fi
-    echo "-- kernel: Wi-Fi driver failures (the last 100)"
-    LINES=$(journalctl -k -b -o short-precise --no-pager 2>/dev/null | grep -E "$DRIVER_LINES" | tail -n 100)
-    [ -n "$LINES" ] || LINES=$(dmesg 2>/dev/null | grep -E "$DRIVER_LINES" | tail -n 100)
+    echo "-- kernel: Wi-Fi driver failures (the first 50 and the last 50)"
+    LINES=$(journalctl -k -b -o short-precise --no-pager 2>/dev/null | grep -E "$DRIVER_LINES" | ends 50)
+    [ -n "$LINES" ] || LINES=$(dmesg 2>/dev/null | grep -E "$DRIVER_LINES" | ends 50)
     if [ -n "$LINES" ]; then echo "$LINES"; else echo "(none)"; fi
     echo "-- mgu-uplink: the car's Wi-Fi taken and given back (the last 200)"
     LINES=$(journalctl -b -o short-precise --no-pager -u mgu-uplink 2>/dev/null | grep -E "$UPLINK_LINES" | tail -n 200)

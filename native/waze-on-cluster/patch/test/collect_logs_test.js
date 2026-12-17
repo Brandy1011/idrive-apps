@@ -71,7 +71,7 @@ console.log('ok   wifi.txt: patchd\'s band, the P2P interfaces\' counters, their
 
 fs.writeFileSync(KERNEL, '');
 assert.strictEqual(collect('wifi-power.txt'), '-- connman: Wi-Fi and P2P powered on and off, P2P failures (the last 300)\n(none)\n' +
-    '-- kernel: Wi-Fi driver failures (the last 100)\n(none)\n' +
+    '-- kernel: Wi-Fi driver failures (the first 50 and the last 50)\n(none)\n' +
     '-- mgu-uplink: the car\'s Wi-Fi taken and given back (the last 200)\n(none)\n');
 var cm = [];
 for (i = 0; i < 310; i++) cm.push('Dec 16 07:10:00.' + String(i).padStart(6, '0') + ' mgu connmand[808]: src/technology.c:technology_enable() technology 0x1 enable ' + i);
@@ -98,9 +98,11 @@ var drv = ['dhd_os_send_hang_message: Event HANG sent up', 'dhdpcie_bus_isr: Eve
     'p2p_ifdel failed, error -110, sent HANG event to wlan0', 'Set P2P in firmware failed, ret=-23',
     'woal_request_ioctl fail when driver hang', 'EVENT: EVENT_FW_HANG_REPORT reasoncode=3', '==== FW DUMP END: 4096 bytes ====',
     'WLAN: request_firmware() failed, error code = -2', 'FW download failure @ 2, over max retry count',
-    'Timeout cmd id = 0xa1, act = 0x1', 'wlan: IOCTL timeout 00000000a1b2c3d4 id=0x20001, sub_id=0x20004, wait_option=2, action=1'];
+    'Timeout cmd id = 0xa1, act = 0x1', 'wlan: IOCTL timeout 00000000a1b2c3d4 id=0x20001, sub_id=0x20004, wait_option=2, action=1',
+    'dhd_bus_rxctl: Resumed on timeout for previous IOVAR, cannot proceed', 'dhdpcie_bus_isr: BUS is down, not processing the interrupt'];
 var drvDropped = ['wl_cfg80211_connect: SSID Home Net', 'dhd_bus_start: firmware path=/lib/firmware/bcm/4359/rtecdc.bin',
-    'DHCP[p2p-wlan0-1] - REQUEST [TX] 1', 'wlan: SSID Home Net HANG'];
+    'DHCP[p2p-wlan0-1] - REQUEST [TX] 1', 'wlan: SSID Home Net HANG', 'wl_cfg80211: SSID Home Net kernel: dongle is not up',
+    '[dhd] Home Net dongle is not up'];
 fs.writeFileSync(KERNEL, drv.concat(drvDropped).map(function (m, n) {
     return 'Dec 16 07:10:' + String(n).padStart(2, '0') + '.000000 mgu kernel: ' + m;
 }).join('\n') + '\n');
@@ -141,9 +143,13 @@ for (i = 0; i < 105; i++) kl.push('[ ' + (100 + i) + '.000000] dhd_wl_ioctl: don
 fs.writeFileSync(KERNEL, '');
 fs.writeFileSync(DMESG, kl.join('\n') + '\n');
 var dk = collect('wifi-power.txt').split(/^-- /m)[2].split('\n').slice(1, -1);
-assert(dk.length === 100 && / 5$/.test(dk[0]) && / 104$/.test(dk[99]), 'dmesg\'s last 100 when the journal has none');
+assert.strictEqual(dk.length, 101, 'the first 50, a count, the last 50');
+assert(/ up 0$/.test(dk[0]) && / up 49$/.test(dk[49]) && dk[50] === '(5 lines left out)' && / up 55$/.test(dk[51]) && / up 104$/.test(dk[100]), dk.slice(48, 52).join('|'));
+fs.writeFileSync(DMESG, kl.slice(0, 80).join('\n') + '\n');
+dk = collect('wifi-power.txt').split(/^-- /m)[2].split('\n').slice(1, -1);
+assert(dk.length === 80 && / up 0$/.test(dk[0]) && / up 79$/.test(dk[79]), 'up to 100: every line, in order');
 fs.writeFileSync(DMESG, '');
-console.log('ok   wifi-power.txt: connman\'s technology names, power lines and P2P failures, the Wi-Fi driver\'s failures (from the journal, else dmesg), the uplink\'s take and give-back lines, each the last 300, 100 or 200, matched from the message\'s start, no network names');
+console.log('ok   wifi-power.txt: connman\'s technology names, power lines and P2P failures, the Wi-Fi driver\'s failures (from the journal, else dmesg), the uplink\'s take and give-back lines, the driver\'s first 50 and last 50, connman\'s and the uplink\'s last 300 and 200, matched from the message\'s start, no network names');
 
 fs.writeFileSync(KERNEL, '');
 fs.writeFileSync(DMESG, '[   29.966111] ETHER_TYPE_802_1X[p2p-wfd0-1] [TX]: ver 2, type 3, replay 1\n[   30.111144] DHCP[p2p-wfd0-1] - REQUEST [TX]\n');
