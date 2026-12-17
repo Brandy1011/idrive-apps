@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Robert Nisipeanu */
 #include "link_trace.h"
 
-#include "link_probe.h"
+#include "link_probe.h"   /* parse_tcp_rows */
 
 #include <cstdio>
 #include <cstdlib>

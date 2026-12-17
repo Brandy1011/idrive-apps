@@ -497,6 +497,40 @@ static void probe()
     parse_tcp_rows(head + ssh, &gone);
     ok("the connection gone: none until another carries the writes", !p.take(gone, &out) && p.peer().empty());
 
+    LinkProbe little;
+    std::vector<TcpRow> only_ssh;
+    parse_tcp_rows(head + ssh, &only_ssh);
+    little.take(only_ssh, &out);
+    little.second(5000 * 1024);
+    ok("a connection whose queue held under 64 KB in the second: not taken", little.peer().empty());
+
+    /* reads every 100 ms: how low the queue came, how long it stayed above 16 KB, window probe time */
+    auto row = [&](uint64_t queue_kb, unsigned timer) {
+        std::vector<TcpRow> v;
+        parse_tcp_rows(head + kombi, &v);
+        v[0].queue = queue_kb * 1024;
+        v[0].timer = timer;
+        return v;
+    };
+    LinkProbe d;
+    d.take(row(300, 0), &out);
+    d.second(5000 * 1024);
+    LinkTrace::Second s1;
+    int64_t at = 1000;
+    for (uint64_t q : {300u, 200u, 8u, 250u, 250u})
+        d.read(row(q, 0), at += 100, &s1);
+    ok("a second's reads: lowest 8 KB, the longest above 16 KB 100 ms",
+       s1.low_kb == 8 && s1.undrained_ms == 100 && s1.probe_ms == 0 && s1.timeouts == 2 && s1.cwnd == 10);
+    LinkTrace::Second s2;
+    d.read(row(250, 4), at += 100, &s2);
+    d.read(row(250, 4), at += 100, &s2);
+    ok("not drained carried into the next second; window probe time from the reads' spacing",
+       s2.undrained_ms == 300 && s2.probe_ms == 200);
+    LinkTrace::Second s3;
+    d.read(row(250, 0), at += 60000, &s3);
+    ok("after a pause in the reads: not drained counts from the first read again", s3.undrained_ms == 0 &&
+                                                                                    s3.probe_ms == 0);
+
     ok("RetransSegs from /proc/net/snmp",
        retrans_segs("Ip: Forwarding DefaultTTL\nIp: 1 64\nTcp: RtoAlgorithm RtoMin OutSegs RetransSegs InErrs\n"
                     "Tcp: 1 200 90000 37 0\nUdp: InDatagrams\nUdp: 5\n") == 37 &&

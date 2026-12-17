@@ -222,23 +222,7 @@ void Service::probe(int64_t now_ms)
     std::vector<TcpRow> rows;
     for (const std::string &path : cfg_.tcp_tables)
         parse_tcp_rows(read_table(path), &rows);
-    TcpRow r;
-    if (!probe_.take(rows, &r)) {
-        undrained_since_ms_ = -1;
-        return;
-    }
-    LinkTrace::Second &s = probe_second_;
-    const int64_t kb = (int64_t)(r.queue / 1024);
-    s.low_kb = s.low_kb < 0 || kb < s.low_kb ? kb : s.low_kb;
-    if (kb <= LinkTrace::kDrainedKb)
-        undrained_since_ms_ = -1;
-    else if (undrained_since_ms_ < 0)
-        undrained_since_ms_ = now_ms;
-    s.undrained_ms = std::max<int64_t>(s.undrained_ms, undrained_since_ms_ < 0 ? 0 : now_ms - undrained_since_ms_);
-    s.timeouts = std::max<int64_t>(s.timeouts, r.timeouts);
-    s.probe_ms = std::max<int64_t>(s.probe_ms, 0) + (r.timer == 4 ? kProbeMs : 0);
-    if (r.cwnd >= 0)
-        s.cwnd = s.cwnd < 0 || r.cwnd < s.cwnd ? r.cwnd : s.cwnd;
+    probe_.read(rows, now_ms, &probe_second_);
 }
 
 void Service::sample(int64_t now_ms)

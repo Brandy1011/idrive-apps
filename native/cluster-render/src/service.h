@@ -147,7 +147,6 @@ private:
     static const int64_t kProbeMs = 100;
     LinkProbe probe_;
     int64_t probe_ms_ = -1;
-    int64_t undrained_since_ms_ = -1;   /* the connection's queue above LinkTrace::kDrainedKb since; -1: not */
     LinkTrace::Second probe_second_;   /* this second's reads, its connection fields only */
     int64_t retrans_segs_ = -1;        /* RetransSegs at the last second; -1: not read */
     void probe(int64_t now_ms);

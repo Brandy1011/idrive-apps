@@ -10,8 +10,9 @@
  *
  * The connection is the established one, loopback left out, whose send
  * queue held the most over a second in which the writes sent 64 KB or
- * more: on the head unit, vsomeipd's connection to the cluster. It is kept
- * while it is listed. Until one is found, nothing is read. */
+ * more, its reads in that second adding up to kMinHeld or more: on the
+ * head unit, vsomeipd's connection to the cluster. It is kept while it is
+ * listed. Until one is found, take() reports none. */
 #ifndef CRS_LINK_PROBE_H
 #define CRS_LINK_PROBE_H
 
@@ -20,6 +21,8 @@
 #include <map>
 #include <string>
 #include <vector>
+
+#include "link_trace.h"
 
 namespace crs {
 
@@ -39,9 +42,15 @@ void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out);
 class LinkProbe {
 public:
     static const uint64_t kMinWritten = 64 * 1024;
+    static const uint64_t kMinHeld = 64 * 1024;
+    /* Reads further apart than this were not continuous (writes paused). */
+    static const int64_t kGapMs = 500;
     /* The writes' connection among rows, into *out; false while none is
      * known or it is not listed. */
     bool take(const std::vector<TcpRow> &rows, TcpRow *out);
+    /* A read at now_ms: the writes' connection among rows added to s's
+     * connection fields (low_kb, undrained_ms, timeouts, probe_ms, cwnd). */
+    void read(const std::vector<TcpRow> &rows, int64_t now_ms, LinkTrace::Second *s);
     /* A second ended in which the writes sent written bytes. */
     void second(uint64_t written);
     /* The writes' connection's peer, "" while none is known. */
@@ -51,6 +60,8 @@ private:
     std::map<std::string, uint64_t> held_;   /* each connection's summed queue in this second */
     std::map<std::string, std::string> peers_;
     std::string locked_, peer_;
+    int64_t read_ms_ = -1;
+    int64_t undrained_since_ms_ = -1;   /* its queue above LinkTrace::kDrainedKb since; -1: not */
 };
 
 }  // namespace crs

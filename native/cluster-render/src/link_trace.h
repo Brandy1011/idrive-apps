@@ -11,8 +11,7 @@
  * draining, its retransmission timeouts, window probes and congestion
  * window; the head unit's TCP segments retransmitted; and the slowest
  * reply to a heartbeat.
- * Nothing here steers the cap: on the car none of these rose reliably
- * before a removal (README.md). */
+ * Nothing here steers the cap. */
 #ifndef CRS_LINK_TRACE_H
 #define CRS_LINK_TRACE_H
 

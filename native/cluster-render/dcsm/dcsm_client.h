@@ -8,8 +8,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -89,17 +89,22 @@ public:
     // A reply came; true if *r is to be reported.
     bool reply(int64_t nowMs, uint8_t messageType, uint8_t returnCode, size_t length,
                HeartbeatReport *r);
+    // The request sent at sentMs went with this SOME/IP session. Its reply
+    // (reply() with the same session) may come before this call.
+    void session(uint16_t session, int64_t sentMs);
+    void replied(uint16_t session, int64_t nowMs);
     // true, once per silence, if no reply came for kHeartbeatSilence.
     bool check(int64_t nowMs, HeartbeatReport *r);
     bool refused() const { return refused_; }
     HeartbeatStats stats(int64_t nowMs) const;
-    // The slowest reply since the last call, in ms: each reply goes with
-    // the oldest request not yet answered (replies come in order); -1:
-    // none.
+    // The slowest reply since the last call, in ms, a reply matched to
+    // its request by session; -1: none.
     int64_t takeSlowestReplyMs();
 
 private:
-    std::deque<int64_t> pending_;  // send times of requests not answered yet
+    void took(int64_t ms);
+    std::map<uint16_t, int64_t> pending_;  // session: sent at, not answered yet
+    std::map<uint16_t, int64_t> early_;    // session: answered at, before session() was called
     int64_t slowestMs_ = -1;
     uint32_t sent_ = 0, replies_ = 0, badReplies_ = 0;
     int64_t firstSentMs_ = -1, lastReplyMs_ = -1;
@@ -244,7 +249,7 @@ public:
     void requestSlotStatus();
 
 private:
-    void send(vsomeip::method_t method, const uint8_t *data, size_t len, bool expectReply);
+    uint16_t send(vsomeip::method_t method, const uint8_t *data, size_t len, bool expectReply);
     void send(vsomeip::method_t method, const std::vector<uint8_t> &payload, bool expectReply);
     void onMessage(const std::shared_ptr<vsomeip::message> &m);
     void onAvailable(bool available);
