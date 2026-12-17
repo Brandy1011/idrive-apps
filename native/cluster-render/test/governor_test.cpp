@@ -415,6 +415,15 @@ static void link_slow()
     h.run(121000, false);
     ok("the link slow, a silence, then the link lost: 5000 in all, the loss counted at 5500, 5000 the ceiling",
        slowed && h.kb() == 5000 && h.g.ceiling() / KB == 5000 && h.g.removal_level() / KB == 5500);
+    Rig v;   /* a removal's step before the loss: the loss counts at the cap it came at */
+    v.g.evidence(Evidence::Removal, v.now);
+    v.run(500, true);
+    v.g.evidence(Evidence::LinkStall, v.now);
+    v.run(500, true);
+    v.g.display_gone(v.now);
+    v.run(121000, false);
+    ok("a removal's step, then the link lost: the loss counted at 5000, the cap 4500",
+       v.kb() == 4500 && v.g.removal_level() / KB == 5000);
     Rig i;
     i.run(2000, false);
     i.g.evidence(Evidence::LinkSlow, i.now);

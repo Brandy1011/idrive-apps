@@ -89,10 +89,12 @@ void Governor::display_gone(int64_t now_ms)
     if (!cfg_.max_bps || stall_ms_ < 0 || now_ms - stall_ms_ > kLostStallMs)
         return;
     lost_ms_ = now_ms;
-    lost_cap_ = last_down_ms_ >= 0 && now_ms - last_down_ms_ <= kWindowMs ? std::max(cap_, down_from_) : cap_;
+    lost_cap_ = last_down_ms_ >= 0 && now_ms - last_down_ms_ <= kWindowMs && !down_removal_
+                    ? std::max(cap_, down_from_)
+                    : cap_;
     log_info("upload: the display service gone %lld ms after heartbeat replies went silent with writes going, at %s: "
              "the link lost if it is not back within %lld s",
-             (long long)(now_ms - stall_ms_), kb(cap_).c_str(), (long long)(kLostMs / 1000));
+             (long long)(now_ms - stall_ms_), kb(lost_cap_).c_str(), (long long)(kLostMs / 1000));
 }
 
 void Governor::display_back(int64_t now_ms)
@@ -197,6 +199,7 @@ bool Governor::tick(int64_t now_ms)
         note_removal(was);
         cap_ = std::min(cap_, was > cfg_.floor_bps + cfg_.step_bps ? was - cfg_.step_bps : cfg_.floor_bps);
         down_from_ = was;
+        down_removal_ = removal();
         if (last_up_ms_ >= 0 && now_ms - last_up_ms_ < kProbationMs)
             recover_ms_ = std::min(recover_ms_ * 2, kRecoverMaxMs);
         const bool bar = was > kBarAboveBps && removal();
