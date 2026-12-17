@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.9
+
 A cluster that stops answering also lowers the upload for later drives when
 the head unit is restarted before it comes back.
 
