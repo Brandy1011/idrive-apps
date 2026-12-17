@@ -224,7 +224,8 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
 
 - The cap starts at the ceiling: `upload_kb_per_s` (5500 KB/s), or the
   remembered ceiling below it. When the link shows congestion (a shown
-  scene removed, heartbeat replies stalling, refused or slow flushes) it
+  scene removed, heartbeat replies stalling or slow, the display not
+  taking data, refused or slow flushes) it
   steps down by 500 KB/s, to 2000 KB/s at the least, and recovers slowly, up
   to the ceiling. A shown scene the KOMBI removes while the cap is above
   4000 KB/s lowers the ceiling for the rest of the drive. Clients get a
