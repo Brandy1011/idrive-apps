@@ -12,7 +12,8 @@
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
  * flip it), Turn card (a drop-down of Off, Below the arrow and At the top,
- * the render's setting, greyed while the map is off on the cluster) with
+ * the render's setting, greyed while the map is off on the cluster or the
+ * render has no turn card) with
  * Show an example (greyed while the card is off), Logs. While any driver
  * has own settings, Show on and the HUD's checkbox, slider and position
  * buttons are greyed until the driver profile
@@ -291,21 +292,13 @@ class WazeClusterApp extends OnlineApp {
          * control's state, as asked and then as the render says, decides
          * what they show; the colours' drop-down and the zoom as asked and
          * then as patchd says. */
-        this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
-            delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
-            this._control.showOn(SHOWN_ON[ev && ev.row]);
-            this._render();
-        }));
-        this._components[TURN_CARD_NAME].on('action', (ev) => this._press(TURN_CARD_NAME, () => {
-            delete this._written[`cell:${TURN_CARD_NAME}:SelectedItem`];
-            this._control.setTurnCard(TURN_CARD_MODES[ev && ev.row]);
-            this._render();
-        }));
-        this._components[CP_COLOURS_NAME].on('action', (ev) => this._press(CP_COLOURS_NAME, () => {
-            delete this._written[`cell:${CP_COLOURS_NAME}:SelectedItem`];
-            this._control.setMapColours(MAP_COLOURS[ev && ev.row]);
-            this._render();
-        }));
+        [[SHOW_ON_NAME, SHOWN_ON, (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+            [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
+            .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
+                delete this._written[`cell:${name}:SelectedItem`];
+                set(values[ev && ev.row]);
+                this._render();
+            })));
         /* the SDK writes a slider's new step after telling it: the step it
          * shows is written again after that */
         [[HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
@@ -556,6 +549,14 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
+    /* A drop-down: its header, its items and the choice at `index`, '—' in
+     * place of the first item while there is none (index < 0). */
+    _writeDropDown(name, header, items, index) {
+        this._writeCell(name, 'HeaderText', header, 'Text');
+        items.forEach((text, row) => this._writeCell(name, 'ItemText', row === 0 && index < 0 ? '\u2014' : text, 'Text', row));
+        this._writeCell(name, 'SelectedItem', Math.max(index, 0), 'UInt');
+    }
+
     /* Enables a component unless it already holds that state (the
      * drop-down and the slider have no setEnabled, only the property). */
     _setEnabled(name, enabled) {
@@ -603,8 +604,7 @@ class WazeClusterApp extends OnlineApp {
         this._write(MAP_NAME, c.mapText());
         this._write(AA_STATUS_NAME, c.aaStatusText());
         /* the zoom slider: a step for each of patchd's densities, empty
-         * while there is no density, greyed where it cannot change (the HMI
-         * greys no label) */
+         * while there is no density */
         const zoomSteps = c.zoomSteps();
         if (zoomSteps !== null) {
             this._writeCell(AA_ZOOM_NAME, 'MaxValue', zoomSteps, 'SInt', 0);
@@ -614,12 +614,7 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
-        /* CarPlay's cluster map colours: the choice, '—' in its place until patchd has said */
-        const colours = MAP_COLOURS.indexOf(c.mapColours());
-        this._writeCell(CP_COLOURS_NAME, 'HeaderText', t('Cluster map colours'), 'Text');
-        [t('Auto'), t('Light'), t('Dark')].forEach((text, row) =>
-            this._writeCell(CP_COLOURS_NAME, 'ItemText', row === 0 && colours < 0 ? '\u2014' : text, 'Text', row));
-        this._writeCell(CP_COLOURS_NAME, 'SelectedItem', Math.max(colours, 0), 'UInt');
+        this._writeDropDown(CP_COLOURS_NAME, t('Cluster map colours'), [t('Auto'), t('Light'), t('Dark')], MAP_COLOURS.indexOf(c.mapColours()));
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
         const sameViewOff = c.sameViewDroppedText();
@@ -644,12 +639,8 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(WIFI_HINT_NAME, hint !== '');
         const hide = c.hideGuidance();
         const unavailable = c.guidanceUnavailable();
-        /* where the map shows: the choice, '—' in its place until the render has said */
-        const shownOn = SHOWN_ON.indexOf(c.shownOn());
-        this._writeCell(SHOW_ON_NAME, 'HeaderText', t('Show on'), 'Text');
-        [t('Cluster'), t('HUD (experimental)'), t('Cluster and HUD (experimental)'), t('Off')].forEach((text, row) =>
-            this._writeCell(SHOW_ON_NAME, 'ItemText', row === 0 && shownOn < 0 ? '—' : text, 'Text', row));
-        this._writeCell(SHOW_ON_NAME, 'SelectedItem', Math.max(shownOn, 0), 'UInt');
+        this._writeDropDown(SHOW_ON_NAME, t('Show on'), [t('Cluster'), t('HUD (experimental)'), t('Cluster and HUD (experimental)'), t('Off')],
+            SHOWN_ON.indexOf(c.shownOn()));
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));
@@ -662,12 +653,7 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        /* the turn card: the choice, '—' in its place until the render has said */
-        const turnCard = TURN_CARD_MODES.indexOf(c.turnCard());
-        this._writeCell(TURN_CARD_NAME, 'HeaderText', t('Turn card'), 'Text');
-        [t('Off'), t('Below the arrow'), t('At the top')].forEach((text, row) =>
-            this._writeCell(TURN_CARD_NAME, 'ItemText', row === 0 && turnCard < 0 ? '\u2014' : text, 'Text', row));
-        this._writeCell(TURN_CARD_NAME, 'SelectedItem', Math.max(turnCard, 0), 'UInt');
+        this._writeDropDown(TURN_CARD_NAME, t('Turn card'), [t('Off'), t('Below the arrow'), t('At the top')], TURN_CARD_MODES.indexOf(c.turnCard()));
         this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());

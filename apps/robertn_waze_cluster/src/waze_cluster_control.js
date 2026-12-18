@@ -1484,7 +1484,7 @@ class WazeClusterControl extends EventEmitter {
     /* The asked turn card and the sent density go when their change ends: a
      * status of Android Auto that is not busy (the ones on disk then show,
      * after a failure too), or patchd 0.8.0's turn-away. */
-    _noteCardAsked(msg) {
+    _noteAaAsked(msg) {
         if (msg.aa && (msg.aa.state !== 'busy' || olderAaRefusal(msg))) {
             this._cardAsked = null;
             if (this._zoomSent) {
@@ -1534,7 +1534,7 @@ class WazeClusterControl extends EventEmitter {
             const status = this._fromOlder(msg, prev);
             this.patchStatus = !status.aa && prev && prev.aa ? Object.assign({}, status, { aa: prev.aa }) : status;
             this._noteInEffect();
-            this._noteCardAsked(msg);
+            this._noteAaAsked(msg);
             this._wake();
             this.emit('change');
         } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(msg.ev)) {
