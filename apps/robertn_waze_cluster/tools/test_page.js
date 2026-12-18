@@ -16,7 +16,9 @@
  * cannot act, with the only rows shown and hidden CarPlay Wi-Fi and its
  * line, CarPlay's last, and the restart's two rows, the page's last;
  * CarPlay Wi-Fi: 5 GHz, and 2.4 GHz with the line to turn the iPhone's Wi-Fi
- * off and on, neither while patchd does not know the band; CarPlay's
+ * off and on, neither while patchd does not know the band; Map colours
+ * under CarPlay's Remove patch, greyed with a dash until patchd's hooks run
+ * in carplay, each press the next of Day, Night and Auto through patchd; CarPlay's
  * Patch button
  * enabled only while unpatched and CarPlay's Remove patch button only while patched;
  * pressing every button sends the render nothing; Android Auto's Status,
@@ -288,7 +290,7 @@ async function main() {
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
-        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
+        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Map colours: \u2014', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in', "wocAaCard Hide phone's turn card",
         'wocRestart Restart head unit', 'wocRestartStatus '],
@@ -357,7 +359,7 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCpColours', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
@@ -789,6 +791,28 @@ async function main() {
         assert.strictEqual(patch.count('reboot'), 2, 'a greyed button pressed sends nothing');
         console.log('ok   pressing the restart button restarts the unit once; pressed again while greyed, nothing');
 
+        /* CarPlay's cluster map colours: greyed with a dash from a patchd
+         * without them and while its hooks do not run; each press the next. */
+        const colours = byName.wocCpColours;
+        await until('Map colours greyed from a patchd without them', () => colours.text === 'Map colours: \u2014' && colours.enabled === false);
+        patch.setCarplayView({ colours: 'auto', supported: null, hooks_why: null });
+        await sleep(50);
+        assert.deepStrictEqual([colours.text, colours.enabled], ['Map colours: \u2014', false], 'the hooks not known: greyed');
+        colours.press();
+        await sleep(450);
+        assert.strictEqual(patch.count('carplay-view'), 0, 'a greyed button pressed sends nothing');
+        patch.setCarplayView({ supported: true });
+        await until('Map colours: Auto', () => colours.text === 'Map colours: Auto' && colours.enabled === true);
+        for (const next of ['Day', 'Night', 'Auto']) {
+            colours.press();
+            await until(next, () => colours.text === `Map colours: ${next}` && patch.carplayView.colours === next.toLowerCase());
+            await sleep(450);
+        }
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view').map((m) => m.colours), ['day', 'night', 'auto']);
+        patch.setCarplayView({ supported: false, hooks_why: 'no colour mode function found' });
+        await until('the hooks off: greyed', () => colours.text === 'Map colours: \u2014' && colours.enabled === false);
+        console.log('ok   Map colours: greyed with a dash until patchd\'s hooks run in carplay; each press Day, Night, Auto through patchd');
+
         /* CarPlay's Wi-Fi band: its row while patchd knows it, the line under
          * it on 2.4 GHz only, neither without patchd. */
         const wifi = byName.wocWifi, hint = byName.wocWifiHint;
@@ -816,10 +840,10 @@ async function main() {
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCardHint)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoomOut', 'wocAaZoomIn', 'wocAaCard', 'wocGuide', 'wocShowOn', 'wocProfile', 'wocHudSize',
-            'wocHudLeft', 'wocHudCentre', 'wocHudKeep']
+            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocCpColours']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
+        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocCpColours', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   no row came or went but CarPlay Wi-Fi, its line and the restart\'s; the buttons were greyed and enabled in place; ' +
             'info rows as Name: Value');

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The app's **Map colours** (Auto, Day or Night) reach CarPlay's cluster map
+and apply at once.
+
 ## 0.16.9
 
 Save logs' wifi-power.txt also holds connman's errors when the car's P2P

@@ -97,6 +97,9 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
+- **Map colours** (CarPlay only): **Auto** (the default) follows the car's
+  day and night; **Day** or **Night** keeps the cluster map in those colours.
+  Each press picks the next.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
 - **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
   bigger text.

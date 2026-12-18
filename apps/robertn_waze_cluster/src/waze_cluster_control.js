@@ -37,6 +37,9 @@
  *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
  *                        Android Auto's, with a normal head-unit restart
+ *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"}
+ *                        the colours of CarPlay's cluster map (auto: the car's
+ *                        own day and night), applied live
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
  *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
  *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi"}
@@ -66,7 +69,12 @@
  *                       wifi: {"band":"5"|"2.4","iface","freq"} while CarPlay runs
  *                        over Wi-Fi and its band is known, else null (absent from
  *                        a daemon before it)
+ *                       carplay_view: {"colours","supported","hooks_why"}
+ *                        (supported: true while patchd's hooks in carplay run,
+ *                        false when they are off for hooks_why, null when not
+ *                        known; absent from a daemon before it)
  *                       {"ev":"reboot-reply","ok":true|false,"reason"}
+ *                       {"ev":"carplay-view-reply","ok":true|false,"carplay_view","reason"}
  *                       {"ev":"refused","cmd","reason"}  a command not taken
  *                       {"ev":"capture","capture":{"state","error"}}
  *                       {"ev":"log"}  ignored here
@@ -106,6 +114,8 @@ const ZOOM_STEP = 10;
 /* The turn card over the map: where the render draws it, in the order the
  * app's button steps through, and how long the example stays. */
 const TURN_CARD_MODES = ['off', 'bottom', 'top'];
+/* The colours of CarPlay's cluster map, in the order the app's button steps through. */
+const MAP_COLOURS = ['auto', 'day', 'night'];
 const TURN_CARD_EXAMPLE_MS = 10000;
 /* Why a restart failed, by patchd's code (English keys of src/i18n.js). */
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
@@ -981,6 +991,46 @@ class WazeClusterControl extends EventEmitter {
         }, TURN_CARD_EXAMPLE_MS);
     }
 
+    /* ---- CarPlay's cluster map view ---- */
+    /* patchd's carplay_view while connected; null from a patchd without it. */
+    carplayView() {
+        const ps = this.patchStatus;
+        return this.connectedPatch() && ps && ps.carplay_view ? ps.carplay_view : null;
+    }
+
+    /* While patchd's hooks run in carplay. */
+    canSetCarplayView() {
+        const v = this.carplayView();
+        return !!v && v.supported === true;
+    }
+
+    /* The colours: the ones asked while patchd has not answered, else
+     * patchd's; null while there are none to show. */
+    mapColours() {
+        const v = this.carplayView();
+        if (!this.canSetCarplayView()) {
+            return null;
+        }
+        return this._coloursAsked || (MAP_COLOURS.indexOf(v.colours) >= 0 ? v.colours : null);
+    }
+
+    mapColoursText() {
+        const names = { auto: t('Auto'), day: t('Day'), night: t('Night') };
+        const c = this.mapColours();
+        return t('Map colours: {0}', c === null ? '\u2014' : names[c]);
+    }
+
+    /* The next of auto, day, night; patchd's answer shows it. */
+    nextMapColours() {
+        const c = this.mapColours();
+        if (c !== null) {
+            this._coloursAsked = MAP_COLOURS[(MAP_COLOURS.indexOf(c) + 1) % MAP_COLOURS.length];
+            this._viewInFlight++;
+            this.patch.send({ cmd: 'carplay-view', colours: this._coloursAsked });
+            this.emit('change');
+        }
+    }
+
     /* ---- BMW's turn box ---- */
     /* Whether BMW's turn box is hidden while the map shows, as the render
      * last said; null while it has not (not connected, or a tool without
@@ -1320,6 +1370,8 @@ class WazeClusterControl extends EventEmitter {
         this.patchStatus = null;     /* the patch daemon's last status while connected */
         this._inEffect = { carplay: false, androidAuto: false };
         this._cardAsked = null;      /* the turn card an aa-card change asked for, while it runs */
+        this._coloursAsked = null;   /* the map colours a carplay-view change asked for, while it runs */
+        this._viewInFlight = 0;      /* carplay-view changes sent and not yet answered */
     }
 
     /* From a status outside a change (neither busy nor an error): which
@@ -1395,6 +1447,18 @@ class WazeClusterControl extends EventEmitter {
                 this.emit('refused');
             }
             this.emit('change');
+        } else if (msg.ev === 'carplay-view-reply') {
+            if (!msg.ok) {
+                this._log.info(`patchd did not save the CarPlay map view: ${msg.reason || 'refused'}`);
+            }
+            this._viewInFlight = Math.max(0, this._viewInFlight - 1);
+            if (this._viewInFlight === 0) {
+                this._coloursAsked = null;
+            }
+            if (msg.carplay_view && this.patchStatus) {
+                this.patchStatus = Object.assign({}, this.patchStatus, { carplay_view: msg.carplay_view });
+            }
+            this.emit('change');
         } else if (msg.ev === 'reboot-reply') {
             /* A refused or failed request clears the asked flag; the status
              * that follows says why. A taken one leaves it set until the unit
@@ -1416,5 +1480,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, renderCommands
+    SIZE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, MAP_COLOURS, renderCommands
 };

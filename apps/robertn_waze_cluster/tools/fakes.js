@@ -269,6 +269,9 @@ class FakePatch extends LineServer {
         this.active = null;
         this.current = undefined;
         this.profileMute = false;
+        /* CarPlay's cluster map view: {colours, supported, hooks_why}; undefined: a daemon without it */
+        this.carplayView = undefined;
+        this.viewMute = false;     /* carplay-view commands received and not answered */
         this._rebooting = false;
         this._timer = null;
     }
@@ -319,7 +322,26 @@ class FakePatch extends LineServer {
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings() };
+            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
+            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
+    }
+
+    /* The preload's report changes, as patchd sends it: a status. */
+    setCarplayView(v) {
+        this.carplayView = Object.assign({}, this.carplayView, v);
+        this._broadcast(this._status());
+    }
+
+    /* patchd's carplay-view: saved, answered, a status to every client. */
+    _carplayView(msg, socket) {
+        if (this.carplayView === undefined) return;
+        if (!['auto', 'day', 'night'].includes(msg.colours)) {
+            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'colours must be auto, day or night' });
+            return;
+        }
+        this.carplayView = Object.assign({}, this.carplayView, { colours: msg.colours });
+        this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
+        this._broadcast(this._status());
     }
 
     _ownSettings() {
@@ -381,6 +403,10 @@ class FakePatch extends LineServer {
             if (this.profileDrop) socket.destroy();
             else if (this.profileRefuse) this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'not now' });
             else if (!this.profileMute) this._profile(msg, socket);
+            return;
+        }
+        if (msg.cmd === 'carplay-view') {
+            if (!this.viewMute) this._carplayView(msg, socket);
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],

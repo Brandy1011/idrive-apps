@@ -611,6 +611,28 @@
             }
           ]
         },
+        "95": {
+          "type": "button",
+          "name": "wocCpColours",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Map colours: \u2014",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "29": {
           "type": "label",
           "name": "wocWifi",

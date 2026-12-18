@@ -37,7 +37,10 @@
  * over BMW's pop-ups and guard; an asked HUD size the render does not show goes after a moment,
  * on a failed save and on a render reconnect. CarPlay Wi-Fi: the band patchd reports, 5 GHz or 2.4 GHz, the
  * line under it on 2.4 GHz only, nothing while the band is unknown, from a
- * patchd before it, or with patchd gone.
+ * patchd before it, or with patchd gone. Map colours: greyed with a dash
+ * from a patchd without it and while patchd's hooks in carplay are off or
+ * not known; each press the next of Auto, Day and Night, shown at once and
+ * then as patchd answers, patchd's again after a refusal.
  * The Logs page's client (src/logs_control.js): the socket absent before the
  * logs service runs, Save logs sending one save and the list, the address
  * and the status following the service, its errors, and closing.
@@ -1438,6 +1441,57 @@ test('logs: before the logs service runs, unavailable and nothing to save', asyn
     assert.strictEqual(l.urlText(), 'Address: —');
     assert.deepStrictEqual(l.rows(), ['', '', '', '', '']);
     l.close();
+});
+
+test('Map colours: greyed with — from a patchd without it and while the hooks are off or not known; auto, day, night in turn, applied by patchd',
+    async (render, patch) => {
+        const c = control();
+        c.open();
+        await until('connected', () => c.patchStatus);
+        assert.deepStrictEqual([c.carplayView(), c.mapColoursText(), c.canSetCarplayView()], [null, 'Map colours: —', false], 'a patchd without it');
+        c.nextMapColours();
+        for (const [supported, why] of [[null, null], [false, 'no colour mode function found']]) {
+            patch.setCarplayView({ colours: 'night', supported, hooks_why: why });
+            await until(`supported ${supported}`, () => c.carplayView() && c.carplayView().supported === supported);
+            assert.deepStrictEqual([c.mapColoursText(), c.canSetCarplayView()], ['Map colours: —', false], `supported ${supported}`);
+            c.nextMapColours();
+        }
+        await sleep(30);
+        assert.strictEqual(patch.count('carplay-view'), 0, 'nothing sent while greyed');
+        patch.setCarplayView({ colours: 'auto', supported: true, hooks_why: null });
+        await until('hooks on', () => c.canSetCarplayView());
+        assert.strictEqual(c.mapColoursText(), 'Map colours: Auto');
+        patch.viewMute = true;
+        c.nextMapColours();
+        assert.strictEqual(c.mapColoursText(), 'Map colours: Day', 'the asked colours at once');
+        c.nextMapColours();
+        assert.strictEqual(c.mapColoursText(), 'Map colours: Night', 'a second press steps on from the asked ones');
+        await until('both sent', () => patch.count('carplay-view') === 2);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view'),
+            [{ cmd: 'carplay-view', colours: 'day' }, { cmd: 'carplay-view', colours: 'night' }]);
+        patch.viewMute = false;
+        patch._carplayView({ colours: 'day' }, [...patch._clients][0]);
+        await sleep(30);
+        assert.strictEqual(c.mapColoursText(), 'Map colours: Night', 'the asked colours kept while another change is unanswered');
+        patch._carplayView({ colours: 'night' }, [...patch._clients][0]);
+        await until('night from patchd', () => c.carplayView().colours === 'night' && c.mapColoursText() === 'Map colours: Night');
+        c.nextMapColours();
+        await until('auto from patchd', () => c.carplayView().colours === 'auto' && c.mapColoursText() === 'Map colours: Auto');
+        c.close();
+        assert.deepStrictEqual([c.carplayView(), c.mapColoursText()], [null, 'Map colours: —'], 'no value while closed');
+    });
+
+test('Map colours: a change patchd refuses shows patchd\'s colours again', async (render, patch) => {
+    const c = control();
+    c.open();
+    patch.carplayView = { colours: 'day', supported: true, hooks_why: null };
+    await until('hooks on', () => c.canSetCarplayView());
+    patch.viewMute = true;
+    c.nextMapColours();
+    assert.strictEqual(c.mapColoursText(), 'Map colours: Night');
+    [...patch._clients][0].write(JSON.stringify({ ev: 'carplay-view-reply', ok: false, reason: 'saving failed: EROFS' }) + '\n');
+    await until('patchd\'s again', () => c.mapColoursText() === 'Map colours: Day');
+    c.close();
 });
 
 test('logs: Save logs saves once, then lists the archive; the address and QR text follow the service', async () => {

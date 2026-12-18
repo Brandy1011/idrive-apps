@@ -109,6 +109,10 @@
     "Own settings for this driver": "Setări proprii pentru acest șofer",
     "Driver profile can't be read": "Profilul șoferului nu poate fi citit",
     "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută"
+    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută",
+    "Auto": "Automat",
+    "Day": "Zi",
+    "Night": "Noapte",
+    "Map colours: {0}": "Culori hartă: {0}"
   }
 }

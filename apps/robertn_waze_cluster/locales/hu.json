@@ -109,6 +109,10 @@
     "Own settings for this driver": "Saját beállítások ennek a vezetőnek",
     "Driver profile can't be read": "A vezetői profil nem olvasható",
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
-    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
+    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
+    "Auto": "Automatikus",
+    "Day": "Nappal",
+    "Night": "Éjszaka",
+    "Map colours: {0}": "Térkép színei: {0}"
   }
 }

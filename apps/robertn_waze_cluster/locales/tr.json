@@ -109,6 +109,10 @@
     "Own settings for this driver": "Bu sürücüye özel ayarlar",
     "Driver profile can't be read": "Sürücü profili okunamıyor",
     "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
-    "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
+    "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme",
+    "Auto": "Otomatik",
+    "Day": "Gündüz",
+    "Night": "Gece",
+    "Map colours: {0}": "Harita renkleri: {0}"
   }
 }

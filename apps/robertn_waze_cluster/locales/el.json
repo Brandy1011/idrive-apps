@@ -109,6 +109,10 @@
     "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
     "Driver profile can't be read": "Δεν είναι δυνατή η ανάγνωση του προφίλ οδηγού",
     "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
+    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής",
+    "Auto": "Αυτόματα",
+    "Day": "Ημέρα",
+    "Night": "Νύχτα",
+    "Map colours: {0}": "Χρώματα χάρτη: {0}"
   }
 }

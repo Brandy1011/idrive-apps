@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+CarPlay has **Map colours**: **Auto** follows the car's day and night,
+**Day** or **Night** keeps the cluster map in those colours. Needs the
+waze-on-cluster released with it; with an older one the row is greyed.
+
 ## 0.7.2
 
 While BMW's navigation guides a route of its own, the cluster and HUD maps
