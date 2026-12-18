@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Asenna korjaus",
     "Remove patch": "Poista korjaus",
-    "Zoom out": "Loitonna",
-    "Zoom in": "Lähennä",
     "General": "Yleiset",
     "Logs": "Lokit",
     "Restart head unit": "Käynnistä pääyksikkö uudelleen",
     "Hide BMW's turn box": "Piilota BMW:n kääntymisohje",
-    "Turn card: {0}": "Käännöskortti: {0}",
+    "Turn card": "Käännöskortti",
     "Below the arrow": "Nuolen alla",
     "At the top": "Ylhäällä",
     "Show an example": "Näytä esimerkki",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
     "Driver profile can't be read": "Kuljettajaprofiilia ei voi lukea",
     "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
-    "Instrument cluster › Central display area: Map view or Route preview": "Mittaristo › Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
+    "Instrument cluster › Central display area: Map view or Route preview": "Mittaristo › Näytön keskiosa: Karttanäkymä tai Reitin esikatselu",
+    "Auto": "Automaattinen",
+    "Cluster map colours": "Mittaristokartan värit",
+    "Light": "Vaalea",
+    "Dark": "Tumma",
+    "Same Apple Maps view on both screens": "Apple Maps samana molemmilla näytöillä",
+    "(from next connection)": "(seuraavasta yhteydestä)",
+    "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti"
   }
 }

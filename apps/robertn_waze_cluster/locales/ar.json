@@ -8,13 +8,11 @@
   "words": {
     "Patch": "تطبيق التصحيح",
     "Remove patch": "إزالة التصحيح",
-    "Zoom out": "تصغير",
-    "Zoom in": "تكبير",
     "General": "عام",
     "Logs": "السجلات",
     "Restart head unit": "إعادة تشغيل الوحدة الرئيسية",
     "Hide BMW's turn box": "إخفاء مربع الانعطاف من BMW",
-    "Turn card: {0}": "بطاقة المنعطف: {0}",
+    "Turn card": "بطاقة المنعطف",
     "Below the arrow": "أسفل السهم",
     "At the top": "في الأعلى",
     "Show an example": "عرض مثال",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "إعدادات خاصة لهذا السائق",
     "Driver profile can't be read": "تعذّرت قراءة ملف السائق",
     "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "شاشة العدادات والبيانات › مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق"
+    "Instrument cluster › Central display area: Map view or Route preview": "شاشة العدادات والبيانات › مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق",
+    "Auto": "تلقائي",
+    "Cluster map colours": "ألوان خريطة لوحة العدادات",
+    "Light": "فاتح",
+    "Dark": "داكن",
+    "Same Apple Maps view on both screens": "نفس عرض Apple Maps على الشاشتين",
+    "(from next connection)": "(من الاتصال التالي)",
+    "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا"
   }
 }

@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Terapkan patch",
     "Remove patch": "Hapus patch",
-    "Zoom out": "Perkecil",
-    "Zoom in": "Perbesar",
     "General": "Umum",
     "Logs": "Log",
     "Restart head unit": "Mulai ulang head unit",
     "Hide BMW's turn box": "Sembunyikan petunjuk belok BMW",
-    "Turn card: {0}": "Kartu belokan: {0}",
+    "Turn card": "Kartu belokan",
     "Below the arrow": "Di bawah panah",
     "At the top": "Di atas",
     "Show an example": "Tampilkan contoh",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Pengaturan sendiri untuk pengemudi ini",
     "Driver profile can't be read": "Profil pengemudi tidak dapat dibaca",
     "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrument cluster › Area tampilan sentral: Tampilan peta atau Prediksi rute"
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrument cluster › Area tampilan sentral: Tampilan peta atau Prediksi rute",
+    "Auto": "Otomatis",
+    "Cluster map colours": "Warna peta di panel",
+    "Light": "Terang",
+    "Dark": "Gelap",
+    "Same Apple Maps view on both screens": "Tampilan Apple Maps sama di kedua layar",
+    "(from next connection)": "(mulai koneksi baru)",
+    "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus"
   }
 }

@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Použít opravu",
     "Remove patch": "Odebrat opravu",
-    "Zoom out": "Oddálit",
-    "Zoom in": "Přiblížit",
     "General": "Obecné",
     "Logs": "Protokoly",
     "Restart head unit": "Restartovat hlavní jednotku",
     "Hide BMW's turn box": "Skrýt okno odbočení BMW",
-    "Turn card: {0}": "Karta odbočení: {0}",
+    "Turn card": "Karta odbočení",
     "Below the arrow": "Pod šipkou",
     "At the top": "Nahoře",
     "Show an example": "Zobrazit příklad",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Vlastní nastavení pro tohoto řidiče",
     "Driver profile can't be read": "Profil řidiče nelze načíst",
     "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Přístrojová deska › Střední část displeje: Režim mapy nebo Prohlídka trasy"
+    "Instrument cluster › Central display area: Map view or Route preview": "Přístrojová deska › Střední část displeje: Režim mapy nebo Prohlídka trasy",
+    "Auto": "Automaticky",
+    "Cluster map colours": "Barvy mapy na štítu",
+    "Light": "Světlé",
+    "Dark": "Tmavé",
+    "Same Apple Maps view on both screens": "Stejný pohled Apple Maps na obou displejích",
+    "(from next connection)": "(od dalšího připojení)",
+    "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval"
   }
 }

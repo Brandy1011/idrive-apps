@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Uveljavi popravek",
     "Remove patch": "Odstrani popravek",
-    "Zoom out": "Pomanjšaj",
-    "Zoom in": "Povečaj",
     "General": "Splošno",
     "Logs": "Dnevniki",
     "Restart head unit": "Znova zaženi enoto",
     "Hide BMW's turn box": "Skrij navodila BMW",
-    "Turn card: {0}": "Kartica zavoja: {0}",
+    "Turn card": "Kartica zavoja",
     "Below the arrow": "Pod puščico",
     "At the top": "Zgoraj",
     "Show an example": "Prikaži primer",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Lastne nastavitve za tega voznika",
     "Driver profile can't be read": "Profila voznika ni mogoče prebrati",
     "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Kombinirani zaslon › Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
+    "Instrument cluster › Central display area: Map view or Route preview": "Kombinirani zaslon › Osrednje prikazno območje: Pogled zemljevida ali Predogled poti",
+    "Auto": "Samodejno",
+    "Cluster map colours": "Barve zemljevida na armaturi",
+    "Light": "Svetle",
+    "Dark": "Temne",
+    "Same Apple Maps view on both screens": "Enak prikaz Apple Maps na obeh zaslonih",
+    "(from next connection)": "(od naslednje povezave)",
+    "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal"
   }
 }

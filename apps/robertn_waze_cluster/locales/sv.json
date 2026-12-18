@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Patcha",
     "Remove patch": "Ta bort patch",
-    "Zoom out": "Zooma ut",
-    "Zoom in": "Zooma in",
     "General": "Allmänt",
     "Logs": "Loggar",
     "Restart head unit": "Starta om huvudenheten",
     "Hide BMW's turn box": "Dölj BMW:s svängruta",
-    "Turn card: {0}": "Svängkort: {0}",
+    "Turn card": "Svängkort",
     "Below the arrow": "Under pilen",
     "At the top": "Överst",
     "Show an example": "Visa ett exempel",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Egna inställningar för den här föraren",
     "Driver profile can't be read": "Förarprofilen kan inte läsas",
     "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentkombination › Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv.",
+    "Auto": "Auto",
+    "Cluster map colours": "Kartfärger i kombiinstrumentet",
+    "Light": "Ljusa",
+    "Dark": "Mörka",
+    "Same Apple Maps view on both screens": "Samma Apple Maps-vy på båda skärmarna",
+    "(from next connection)": "(från nästa anslutning)",
+    "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång"
   }
 }

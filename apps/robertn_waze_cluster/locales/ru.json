@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Применить патч",
     "Remove patch": "Удалить патч",
-    "Zoom out": "Отдалить",
-    "Zoom in": "Приблизить",
     "General": "Общее",
     "Logs": "Журналы",
     "Restart head unit": "Перезапустить устройство",
     "Hide BMW's turn box": "Скрыть подсказки поворотов BMW",
-    "Turn card: {0}": "Карточка манёвра: {0}",
+    "Turn card": "Карточка манёвра",
     "Below the arrow": "Под стрелкой",
     "At the top": "Вверху",
     "Show an example": "Показать пример",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Свои настройки для этого водителя",
     "Driver profile can't be read": "Не удаётся прочитать профиль водителя",
     "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Панель приборов › Центр. обл. индикации: Вид карты или Просмотр маршрута"
+    "Instrument cluster › Central display area: Map view or Route preview": "Панель приборов › Центр. обл. индикации: Вид карты или Просмотр маршрута",
+    "Auto": "Авто",
+    "Cluster map colours": "Цвета карты на приборах",
+    "Light": "Светлые",
+    "Dark": "Тёмные",
+    "Same Apple Maps view on both screens": "Один вид Apple Maps на обоих экранах",
+    "(from next connection)": "(с нового подключения)",
+    "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался"
   }
 }

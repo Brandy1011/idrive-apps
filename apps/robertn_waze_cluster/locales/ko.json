@@ -8,13 +8,11 @@
   "words": {
     "Patch": "패치 적용",
     "Remove patch": "패치 제거",
-    "Zoom out": "축소",
-    "Zoom in": "확대",
     "General": "일반",
     "Logs": "로그",
     "Restart head unit": "헤드 유닛 재시작",
     "Hide BMW's turn box": "BMW 방향 안내 숨기기",
-    "Turn card: {0}": "회전 카드: {0}",
+    "Turn card": "회전 카드",
     "Below the arrow": "화살표 아래",
     "At the top": "상단",
     "Show an example": "예시 표시",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "이 운전자 전용 설정",
     "Driver profile can't be read": "운전자 프로필을 읽을 수 없습니다",
     "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
-    "Instrument cluster › Central display area: Map view or Route preview": "계기판 › 중심 표시 영역: 지도 모드 또는 경로 미리보기"
+    "Instrument cluster › Central display area: Map view or Route preview": "계기판 › 중심 표시 영역: 지도 모드 또는 경로 미리보기",
+    "Auto": "자동",
+    "Cluster map colours": "계기판 지도 색상",
+    "Light": "라이트",
+    "Dark": "다크",
+    "Same Apple Maps view on both screens": "두 화면에 같은 Apple Maps 보기",
+    "(from next connection)": "(다음 연결부터)",
+    "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김"
   }
 }

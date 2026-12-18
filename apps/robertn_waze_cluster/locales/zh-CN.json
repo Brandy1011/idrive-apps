@@ -10,13 +10,11 @@
   "words": {
     "Patch": "应用补丁",
     "Remove patch": "移除补丁",
-    "Zoom out": "缩小",
-    "Zoom in": "放大",
     "General": "常规",
     "Logs": "日志",
     "Restart head unit": "重启主机",
     "Hide BMW's turn box": "隐藏 BMW 转向提示",
-    "Turn card: {0}": "转向卡片：{0}",
+    "Turn card": "转向卡片",
     "Below the arrow": "箭头下方",
     "At the top": "顶部",
     "Show an example": "显示示例",
@@ -111,6 +109,13 @@
     "Own settings for this driver": "此驾驶员的专属设置",
     "Driver profile can't be read": "无法读取驾驶员档案",
     "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
-    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览"
+    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览",
+    "Auto": "自动",
+    "Cluster map colours": "仪表盘地图颜色",
+    "Light": "浅色",
+    "Dark": "深色",
+    "Same Apple Maps view on both screens": "两块屏幕显示相同 Apple Maps 视图",
+    "(from next connection)": "（下次连接起）",
+    "Turned off: CarPlay kept disconnecting": "已关闭：CarPlay 反复断开连接"
   }
 }

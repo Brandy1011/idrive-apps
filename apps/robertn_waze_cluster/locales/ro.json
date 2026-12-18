@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Aplicare patch",
     "Remove patch": "Eliminare patch",
-    "Zoom out": "Micșorare",
-    "Zoom in": "Mărire",
     "General": "General",
     "Logs": "Jurnale",
     "Restart head unit": "Repornire unitate",
     "Hide BMW's turn box": "Ascundere indicații BMW",
-    "Turn card: {0}": "Card de viraj: {0}",
+    "Turn card": "Card de viraj",
     "Below the arrow": "Sub săgeată",
     "At the top": "Sus",
     "Show an example": "Arată un exemplu",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Setări proprii pentru acest șofer",
     "Driver profile can't be read": "Profilul șoferului nu poate fi citit",
     "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută"
+    "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută",
+    "Auto": "Automat",
+    "Cluster map colours": "Culori hartă pe bord",
+    "Light": "Luminos",
+    "Dark": "Întunecat",
+    "Same Apple Maps view on both screens": "Apple Maps la fel pe ambele ecrane",
+    "(from next connection)": "(de la următoarea conectare)",
+    "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu"
   }
 }

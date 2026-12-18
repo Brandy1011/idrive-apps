@@ -8,13 +8,11 @@
   "words": {
     "Patch": "החלת תיקון",
     "Remove patch": "הסרת תיקון",
-    "Zoom out": "הקטנה",
-    "Zoom in": "הגדלה",
     "General": "כללי",
     "Logs": "יומנים",
     "Restart head unit": "הפעלה מחדש של המערכת",
     "Hide BMW's turn box": "הסתרת תיבת הפניות של BMW",
-    "Turn card: {0}": "כרטיס פנייה: {0}",
+    "Turn card": "כרטיס פנייה",
     "Below the arrow": "מתחת לחץ",
     "At the top": "למעלה",
     "Show an example": "הצג דוגמה",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "הגדרות נפרדות לנהג זה",
     "Driver profile can't be read": "לא ניתן לקרוא את פרופיל הנהג",
     "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
+    "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה",
+    "Auto": "אוטומטי",
+    "Cluster map colours": "צבעי המפה בלוח המחוונים",
+    "Light": "בהיר",
+    "Dark": "כהה",
+    "Same Apple Maps view on both screens": "אותה תצוגת Apple Maps בשני המסכים",
+    "(from next connection)": "(מהחיבור הבא)",
+    "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב"
   }
 }

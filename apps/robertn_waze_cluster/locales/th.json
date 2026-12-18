@@ -8,13 +8,11 @@
   "words": {
     "Patch": "ใช้แพตช์",
     "Remove patch": "ลบแพตช์",
-    "Zoom out": "ซูมออก",
-    "Zoom in": "ซูมเข้า",
     "General": "ทั่วไป",
     "Logs": "ล็อก",
     "Restart head unit": "รีสตาร์ทเฮดยูนิต",
     "Hide BMW's turn box": "ซ่อนกล่องบอกทางเลี้ยวของ BMW",
-    "Turn card: {0}": "การ์ดเลี้ยว: {0}",
+    "Turn card": "การ์ดเลี้ยว",
     "Below the arrow": "ใต้ลูกศร",
     "At the top": "ด้านบน",
     "Show an example": "แสดงตัวอย่าง",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
     "Driver profile can't be read": "ไม่สามารถอ่านโปรไฟล์ผู้ขับขี่ได้",
     "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
+    "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง",
+    "Auto": "อัตโนมัติ",
+    "Cluster map colours": "สีแผนที่บนหน้าปัด",
+    "Light": "สว่าง",
+    "Dark": "มืด",
+    "Same Apple Maps view on both screens": "มุมมอง Apple Maps เดียวกันทั้งสองหน้าจอ",
+    "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
+    "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ"
   }
 }

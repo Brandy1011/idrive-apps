@@ -8,13 +8,11 @@
   "words": {
     "Patch": "パッチを適用",
     "Remove patch": "パッチを解除",
-    "Zoom out": "縮小",
-    "Zoom in": "拡大",
     "General": "一般",
     "Logs": "ログ",
     "Restart head unit": "ヘッドユニットを再起動",
     "Hide BMW's turn box": "BMWの進路案内を非表示",
-    "Turn card: {0}": "案内カード: {0}",
+    "Turn card": "案内カード",
     "Below the arrow": "矢印の下",
     "At the top": "上部",
     "Show an example": "例を表示",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "このドライバー専用の設定",
     "Driver profile can't be read": "ドライバープロファイルを読み取れません",
     "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
-    "Instrument cluster › Central display area: Map view or Route preview": "メーターパネル › 中央表示領域：地図表示 または ルート情報"
+    "Instrument cluster › Central display area: Map view or Route preview": "メーターパネル › 中央表示領域：地図表示 または ルート情報",
+    "Auto": "自動",
+    "Cluster map colours": "メーターの地図の色",
+    "Light": "ライト",
+    "Dark": "ダーク",
+    "Same Apple Maps view on both screens": "両方の画面で同じApple Maps表示",
+    "(from next connection)": "（次回接続から）",
+    "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました"
   }
 }

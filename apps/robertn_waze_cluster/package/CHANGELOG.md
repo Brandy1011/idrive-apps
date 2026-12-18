@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+**Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
+top**.
+
+Android Auto's **Zoom** is a slider: to the left shows more map, to the
+right bigger text.
+
+CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
+keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
+**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
+row is greyed.
+
+CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
+next connection. If CarPlay keeps disconnecting with it, it turns itself off
+and the row under it says so.
+
 ## 0.7.2
 
 While BMW's navigation guides a route of its own, the cluster and HUD maps

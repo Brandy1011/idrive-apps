@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Yamala",
     "Remove patch": "Yamayı kaldır",
-    "Zoom out": "Uzaklaştır",
-    "Zoom in": "Yakınlaştır",
     "General": "Genel",
     "Logs": "Günlükler",
     "Restart head unit": "Ana üniteyi yeniden başlat",
     "Hide BMW's turn box": "BMW'nin dönüş talimatlarını gizle",
-    "Turn card: {0}": "Dönüş kartı: {0}",
+    "Turn card": "Dönüş kartı",
     "Below the arrow": "Okun altında",
     "At the top": "Üstte",
     "Show an example": "Örnek göster",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Bu sürücüye özel ayarlar",
     "Driver profile can't be read": "Sürücü profili okunamıyor",
     "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
-    "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
+    "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme",
+    "Auto": "Otomatik",
+    "Cluster map colours": "Gösterge haritası renkleri",
+    "Light": "Açık",
+    "Dark": "Koyu",
+    "Same Apple Maps view on both screens": "İki ekranda aynı Apple Maps görünümü",
+    "(from next connection)": "(sonraki bağlantıda)",
+    "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti"
   }
 }

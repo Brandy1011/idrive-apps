@@ -10,13 +10,11 @@
   "words": {
     "Patch": "Patchen",
     "Remove patch": "Patch verwijderen",
-    "Zoom out": "Uitzoomen",
-    "Zoom in": "Inzoomen",
     "General": "Algemeen",
     "Logs": "Logs",
     "Restart head unit": "Headunit herstarten",
     "Hide BMW's turn box": "BMW-afslaginfo verbergen",
-    "Turn card: {0}": "Afslagkaart: {0}",
+    "Turn card": "Afslagkaart",
     "Below the arrow": "Onder de pijl",
     "At the top": "Bovenaan",
     "Show an example": "Voorbeeld tonen",
@@ -111,6 +109,13 @@
     "Own settings for this driver": "Eigen instellingen voor deze bestuurder",
     "Driver profile can't be read": "Bestuurdersprofiel kan niet worden gelezen",
     "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
-    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentencombinatie › Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld"
+    "Instrument cluster › Central display area: Map view or Route preview": "Instrumentencombinatie › Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld",
+    "Auto": "Automatisch",
+    "Cluster map colours": "Kaartkleuren in paneel",
+    "Light": "Licht",
+    "Dark": "Donker",
+    "Same Apple Maps view on both screens": "Apple Maps op beide schermen gelijk",
+    "(from next connection)": "(vanaf volgende verbinding)",
+    "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken"
   }
 }

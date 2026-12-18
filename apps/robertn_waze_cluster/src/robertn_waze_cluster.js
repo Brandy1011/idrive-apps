@@ -11,22 +11,33 @@
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
- * flip it), Logs. While any driver has own settings, Show on and the HUD's
- * checkbox, slider and position buttons are greyed until the driver profile
+ * flip it), Turn card (a drop-down of Off, Below the arrow and At the top,
+ * the render's setting, greyed while the map is off on the cluster or the
+ * render has no turn card) with
+ * Show an example (greyed while the card is off), Logs. While any driver
+ * has own settings, Show on and the HUD's checkbox, slider and position
+ * buttons are greyed until the driver profile
  * is settled (profile_sync.js), and the line under Own settings says when
  * it cannot be read. HUD: HUD map (the map
  * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, the Size
  * slider, Position with Move left, Move right, Move up, Move down and
  * Centre; the checkbox, the slider and the position buttons are greyed
  * while the HUD is off or disabled after errors. CarPlay and Android Auto
- * have the same rows: Status, Patch, Remove patch; CarPlay adds CarPlay
- * Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line under it;
- * Android Auto adds Zoom with Zoom out and Zoom in, and the Hide phone's
- * turn card checkbox. Info rows read "Name: Value"; every on/off setting is
- * a checkbox. One that cannot act now is greyed, and while patchd runs any
- * operation every operation is. Every row stays on the page but six, the
+ * have the same rows: Status, Patch, Remove patch; CarPlay adds Cluster map
+ * colours (a drop-down of Auto, Light and Dark) and the Same Apple Maps view
+ * on both screens checkbox (marked while the phone's connection has the
+ * other setting), both greyed with a tool without them or while its hooks do
+ * not run in carplay, the line under the checkbox while the tool turned it off,
+ * then CarPlay Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line
+ * under it;
+ * Android Auto adds the Zoom slider (a step for each density patchd takes,
+ * its text the density, marked (after restart) while the running one
+ * differs) and the Hide phone's turn card checkbox. Info rows read "Name:
+ * Value"; every on/off setting is a checkbox. One that cannot act now is greyed, and while patchd runs any
+ * operation every operation is. Every row stays on the page but seven, the
  * only rows shown and hidden: the line under Own settings while the driver
- * profile cannot be read; the line under the turn card's rows while a
+ * profile cannot be read; the line under Same Apple Maps view on both screens
+ * while the tool turned it off; the line under the turn card's rows while a
  * cluster setting keeps the card's manoeuvres away (it names the setting to
  * change); CarPlay Wi-Fi while CarPlay runs over Wi-Fi
  * and patchd knows the band, and its line on 2.4 GHz, CarPlay's last two
@@ -47,7 +58,7 @@
  * canEnable/canDisable). Android Auto's rows are offered also while one of
  * its changes waits for the next head-unit start, which applies the last:
  * Patch over a waiting Remove patch, Remove patch over a waiting change of
- * the patch, Zoom and the turn card while the patch is planned
+ * the patch, the Zoom slider and the turn card while the patch is planned
  * (canEnableAa, canDisableAa, canZoom, canToggleCard);
  * capture is enabled while the patch daemon is
  * reachable. The app connects both sockets while one of its pages is visible
@@ -70,7 +81,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { WazeClusterControl, SHOWN_ON, MAP_COLOURS, TURN_CARD_MODES } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 
@@ -93,12 +104,13 @@ const RESTART_NAME = 'wocRestart';
 const RESTART_STATUS_NAME = 'wocRestartStatus';
 const WIFI_NAME = 'wocWifi';
 const WIFI_HINT_NAME = 'wocWifiHint';
+const CP_COLOURS_NAME = 'wocCpColours';
+const CP_SAME_VIEW_NAME = 'wocCpSameView';
+const CP_SAME_VIEW_OFF_NAME = 'wocCpSameViewOff';
 const AA_STATUS_NAME = 'wocAaStatus';
 const AA_ENABLE_NAME = 'wocAaEnable';
 const AA_DISABLE_NAME = 'wocAaDisable';
 const AA_ZOOM_NAME = 'wocAaZoom';
-const AA_ZOOM_OUT_NAME = 'wocAaZoomOut';
-const AA_ZOOM_IN_NAME = 'wocAaZoomIn';
 const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
 const TURN_CARD_NAME = 'wocTurnCard';
@@ -233,7 +245,7 @@ class WazeClusterApp extends OnlineApp {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
-            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
+            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
@@ -246,12 +258,15 @@ class WazeClusterApp extends OnlineApp {
         this._bind(DISABLE_NAME, () => this._control.disableMap());
         this._bind(AA_ENABLE_NAME, () => this._control.enableAa());
         this._bind(AA_DISABLE_NAME, () => this._control.disableAa());
-        this._bind(AA_ZOOM_OUT_NAME, () => this._control.zoom(-ZOOM_STEP));
-        this._bind(AA_ZOOM_IN_NAME, () => this._control.zoom(ZOOM_STEP));
         this._bind(AA_CARD_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${AA_CARD_NAME}`];
             this._control.toggleCard();
+        });
+        this._bind(CP_SAME_VIEW_NAME, () => {
+            /* as for the turn box: patchd's answer decides the tick */
+            delete this._written[`selected:${CP_SAME_VIEW_NAME}`];
+            this._control.toggleSameView();
         });
         this._bind(RESTART_NAME, () => this._control.requestRestart());
         this._bind(GUIDE_NAME, () => {
@@ -260,8 +275,6 @@ class WazeClusterApp extends OnlineApp {
             delete this._written[`selected:${GUIDE_NAME}`];
             this._control.toggleGuidance();
         });
-        /* the turn card over the map: off, below the arrow, at the top, in turn */
-        this._bind(TURN_CARD_NAME, () => this._control.nextTurnCard());
         this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
         this._bind(HUD_KEEP_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
@@ -275,24 +288,28 @@ class WazeClusterApp extends OnlineApp {
             this._profiles.setOwn(!this._profiles.own);
             this._render();
         });
-        /* The HMI moves the drop-down's choice and the slider itself; the
+        /* The HMI moves the drop-downs' choice and the sliders itself; the
          * control's state, as asked and then as the render says, decides
-         * what they show. */
-        this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
-            delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
-            this._control.showOn(SHOWN_ON[ev && ev.row]);
-            this._render();
-        }));
-        /* the SDK writes the slider's new step after telling it: the step it
+         * what they show; the colours' drop-down and the zoom as asked and
+         * then as patchd says. */
+        [[SHOW_ON_NAME, SHOWN_ON, (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+            [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
+            .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
+                delete this._written[`cell:${name}:SelectedItem`];
+                set(values[ev && ev.row]);
+                this._render();
+            })));
+        /* the SDK writes a slider's new step after telling it: the step it
          * shows is written again after that */
-        this._components[HUD_SIZE_NAME].on('changed', (step) => {
-            if (step !== this._written[`cell:${HUD_SIZE_NAME}:0:Value`]) {
-                logger.info(`SLIDER ${HUD_SIZE_NAME} ${step}`);
-                delete this._written[`cell:${HUD_SIZE_NAME}:0:Value`];
-                this._control.setHudSizeStep(step);
-                setImmediate(() => this._render());
-            }
-        });
+        [[HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
+            .forEach(([name, set]) => this._components[name].on('changed', (step) => {
+                if (step !== this._written[`cell:${name}:0:Value`]) {
+                    logger.info(`SLIDER ${name} ${step}`);
+                    delete this._written[`cell:${name}:0:Value`];
+                    set(step);
+                    setImmediate(() => this._render());
+                }
+            }));
         Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
         this._bind(CAPTURE_NAME, () => this._control.capture());
@@ -532,6 +549,14 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
+    /* A drop-down: its header, its items and the choice at `index`, '—' in
+     * place of the first item while there is none (index < 0). */
+    _writeDropDown(name, header, items, index) {
+        this._writeCell(name, 'HeaderText', header, 'Text');
+        items.forEach((text, row) => this._writeCell(name, 'ItemText', row === 0 && index < 0 ? '\u2014' : text, 'Text', row));
+        this._writeCell(name, 'SelectedItem', Math.max(index, 0), 'UInt');
+    }
+
     /* Enables a component unless it already holds that state (the
      * drop-down and the slider have no setEnabled, only the property). */
     _setEnabled(name, enabled) {
@@ -570,7 +595,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const c = this._control;
         [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [AA_ENABLE_NAME, t('Patch')], [AA_DISABLE_NAME, t('Remove patch')],
-            [AA_ZOOM_OUT_NAME, t('Zoom out')], [AA_ZOOM_IN_NAME, t('Zoom in')], [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
+            [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
             [HEAD_HUD_NAME, t('HUD')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
@@ -578,15 +603,30 @@ class WazeClusterApp extends OnlineApp {
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
         this._write(AA_STATUS_NAME, c.aaStatusText());
-        this._write(AA_ZOOM_NAME, c.zoomText());
+        /* the zoom slider: a step for each of patchd's densities, empty
+         * while there is no density */
+        const zoomSteps = c.zoomSteps();
+        if (zoomSteps !== null) {
+            this._writeCell(AA_ZOOM_NAME, 'MaxValue', zoomSteps, 'SInt', 0);
+            this._writeCell(AA_ZOOM_NAME, 'NumberOfSteps', zoomSteps, 'SInt', 0);
+        }
+        this._writeCell(AA_ZOOM_NAME, 'TextDescription', c.zoomText(), 'Text', 0);
+        this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
+        this._writeDropDown(CP_COLOURS_NAME, t('Cluster map colours'), [t('Auto'), t('Light'), t('Dark')], MAP_COLOURS.indexOf(c.mapColours()));
+        this._write(CP_SAME_VIEW_NAME, c.sameViewText());
+        this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
+        const sameViewOff = c.sameViewDroppedText();
+        this._write(CP_SAME_VIEW_OFF_NAME, sameViewOff);
+        this._setVisibleComp(CP_SAME_VIEW_OFF_NAME, sameViewOff !== '');
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());
         [[ENABLE_NAME, c.canEnable()], [DISABLE_NAME, c.canDisable()],
             [AA_ENABLE_NAME, c.canEnableAa()], [AA_DISABLE_NAME, c.canDisableAa()],
-            [AA_ZOOM_OUT_NAME, c.canZoom(-ZOOM_STEP)], [AA_ZOOM_IN_NAME, c.canZoom(ZOOM_STEP)],
-            [AA_CARD_NAME, c.canToggleCard()], [CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
+            [AA_ZOOM_NAME, c.canZoom()],
+            [AA_CARD_NAME, c.canToggleCard()], [CP_COLOURS_NAME, c.canSetCarplayView()],
+            [CP_SAME_VIEW_NAME, c.canSetCarplayView()], [CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
             .forEach(([name, enabled]) => this._setEnabled(name, enabled));
         const restartText = c.restartText();
         this._setVisibleComp(RESTART_NAME, c.restartNeeded() || c.restartRequested());
@@ -599,12 +639,8 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(WIFI_HINT_NAME, hint !== '');
         const hide = c.hideGuidance();
         const unavailable = c.guidanceUnavailable();
-        /* where the map shows: the choice, '—' in its place until the render has said */
-        const shownOn = SHOWN_ON.indexOf(c.shownOn());
-        this._writeCell(SHOW_ON_NAME, 'HeaderText', t('Show on'), 'Text');
-        [t('Cluster'), t('HUD (experimental)'), t('Cluster and HUD (experimental)'), t('Off')].forEach((text, row) =>
-            this._writeCell(SHOW_ON_NAME, 'ItemText', row === 0 && shownOn < 0 ? '—' : text, 'Text', row));
-        this._writeCell(SHOW_ON_NAME, 'SelectedItem', Math.max(shownOn, 0), 'UInt');
+        this._writeDropDown(SHOW_ON_NAME, t('Show on'), [t('Cluster'), t('HUD (experimental)'), t('Cluster and HUD (experimental)'), t('Off')],
+            SHOWN_ON.indexOf(c.shownOn()));
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));
@@ -617,7 +653,7 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        this._write(TURN_CARD_NAME, c.turnCardText());
+        this._writeDropDown(TURN_CARD_NAME, t('Turn card'), [t('Off'), t('Below the arrow'), t('At the top')], TURN_CARD_MODES.indexOf(c.turnCard()));
         this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());

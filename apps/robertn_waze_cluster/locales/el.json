@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Εφαρμογή διόρθωσης",
     "Remove patch": "Κατάργηση διόρθωσης",
-    "Zoom out": "Σμίκρυνση",
-    "Zoom in": "Μεγέθυνση",
     "General": "Γενικά",
     "Logs": "Αρχεία καταγραφής",
     "Restart head unit": "Επανεκκίνηση μονάδας",
     "Hide BMW's turn box": "Απόκρυψη οδηγιών στροφής BMW",
-    "Turn card: {0}": "Κάρτα στροφής: {0}",
+    "Turn card": "Κάρτα στροφής",
     "Below the arrow": "Κάτω από το βέλος",
     "At the top": "Στο πάνω μέρος",
     "Show an example": "Εμφάνιση παραδείγματος",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
     "Driver profile can't be read": "Δεν είναι δυνατή η ανάγνωση του προφίλ οδηγού",
     "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
-    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
+    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής",
+    "Auto": "Αυτόματα",
+    "Cluster map colours": "Χρώματα χάρτη στα όργανα",
+    "Light": "Φωτεινό",
+    "Dark": "Σκούρο",
+    "Same Apple Maps view on both screens": "Ίδια προβολή Apple Maps στις δύο οθόνες",
+    "(from next connection)": "(στην επόμενη σύνδεση)",
+    "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς"
   }
 }

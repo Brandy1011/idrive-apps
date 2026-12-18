@@ -8,13 +8,11 @@
   "words": {
     "Patch": "Javítás alkalmazása",
     "Remove patch": "Javítás eltávolítása",
-    "Zoom out": "Kicsinyítés",
-    "Zoom in": "Nagyítás",
     "General": "Általános",
     "Logs": "Naplók",
     "Restart head unit": "Fejegység újraindítása",
     "Hide BMW's turn box": "BMW navigációs ablak elrejtése",
-    "Turn card: {0}": "Kanyarodási kártya: {0}",
+    "Turn card": "Kanyarodási kártya",
     "Below the arrow": "A nyíl alatt",
     "At the top": "Felül",
     "Show an example": "Példa megjelenítése",
@@ -109,6 +107,13 @@
     "Own settings for this driver": "Saját beállítások ennek a vezetőnek",
     "Driver profile can't be read": "A vezetői profil nem olvasható",
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
-    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
+    "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
+    "Auto": "Automatikus",
+    "Cluster map colours": "Térkép színei a műszerfalon",
+    "Light": "Világos",
+    "Dark": "Sötét",
+    "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
+    "(from next connection)": "(következő csatlakozáskor)",
+    "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot"
   }
 }
