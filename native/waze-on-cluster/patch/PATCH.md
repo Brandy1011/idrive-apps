@@ -1191,6 +1191,92 @@ this version, installed again, never arms the plan over it
 `EnvironmentFile`, so an env file left in `/run` from this boot is never
 read.
 
+### The cluster's map colours and view
+
+Maps on cluster's **Map colours** (Auto, Day, Night) and **Same map view on
+both screens** reach CarPlay through `libwocpatch.so`, with no edit of
+carplay's file and no carplay restart. Both act in Cinemo's CarPlay
+library (`/usr/lib/cinemo/libNmeCarPlay.so`), on what the plan's `cp-view`
+line names:
+
+    cp-view <settings> <state> <build-id> <30 facts in hex>
+
+`carplay_patch.js plan` adds the line when `cinemo_view_locate.js` locates
+the library on disk (the facts' order is its `FACTS`); the record of such a
+plan is v 4, which earlier releases do not arm. Without the library, or
+with one it does not locate, the plan is made as before and the settings
+show greyed. The library is used only when the build loaded is the one the
+line names (GNU build-id).
+
+**What is located, by code and data structure** (no list of builds):
+
+| Fact | 22.28.3 | Found from |
+|---|---|---|
+| `AirPlayReceiverSessionSetNightMode` | `0x92380` | the one function loading the constant string `setNightMode` that builds `{type, params: {nightMode}}` with `CFDictionaryCreateMutable` twice and hands it to the session's queue while its started byte (`+0x486`) is set; gives the dictionary, set, release and boolean helpers |
+| `AirPlayReceiverSessionSendCommand` | `0x89e50` | the one other function handing the same function to the same queue call, building no dictionary |
+| `ICinemoCarPlay::SetNightMode` | `0x151b0` | the one function loading `[0x%p]->SetNightMode()` that calls, with `this+0x48`, the function that under the mutex at `+0x7a8` sends the mode (`+0x4c0`, valid `+0x4c1`) through the session at `+0x7e0` while the state at `+0x7d8` is 2 |
+| `AirPlayCopyServerInfo`, its call | `0x7f670`, `0x80693` | the one function loading `displays` that makes a dictionary and sets `displays` in it, called from exactly one `call rel32` |
+| typed reads | `0x4a970` and others | the function reading `streams` with `CFDictionaryGetTypedValue`, `CFArrayGetCount`, `CFArrayGetTypedValueAtIndex` and `CFDictionaryGetInt64` |
+| `CFDictionarySetInt64`, arrays | `0x4c050`, `0x3e8a0` | the function setting a display's `nightMode` from a byte |
+
+23.12.3's library locates too (`cinemo_view_locate_test.js` records both);
+its carplay is not patched, so no plan carries the line there.
+
+**At carplay's start**, the library's `CinemoCreateCarPlay` export takes the
+object carplay makes, once: the vtable's library must be the line's build,
+exactly one slot must hold `SetNightMode`, and the call site must be a
+`call rel32` to `AirPlayCopyServerInfo`. Then the object gets a copy of its
+vtable with `SetNightMode` ours (or that slot set in a copy another hook
+made), the call site's displacement points at a jump in a page of ours
+within 2 GB, and a thread starts. Anything that does not check leaves
+everything as it ships and says why in the state file.
+
+**Map colours.** The cluster declares its own `nightMode` in `/info` (BMW
+fixes it to `true`), so the phone does not apply the global `setNightMode`
+to it; a command naming the cluster's `uuid` does. So:
+
+- `/info`: the cluster's `nightMode` is the colours in effect (Auto: the
+  car's last mode, when known), so a new connection starts right;
+- the thread sends `{type: setNightMode, params: {nightMode, uuid:
+  <cluster>}}` through `AirPlayReceiverSessionSendCommand`, under the
+  implementation's mutex as the library's own `SetNightMode` does, when the
+  colours change, when the car's mode changes while they are Auto (our
+  `SetNightMode` wakes it), and when a session starts (the state turns 2,
+  or another session object). It never runs on a Cinemo callback or the
+  session's queue.
+
+The cluster is the second of the two displays `/info` lists; with any other
+count `/info` is left as Cinemo made it and nothing is sent.
+
+**Same map view on both screens.** With the setting on, `/info` gets
+`displayPanels`, one panel a display: `uid` (the display's uuid),
+`widthPixels`, `heightPixels`, `widthPhysical`, `heightPhysical` (copied
+from its `displays` entry, each a whole number from 1 to 10000),
+`properties` (the cluster's `["Instrument Cluster"]`, without
+`showsInstruments`; the centre screen's empty) and `initialVideoStreams`
+`[{originXPixels 0, originYPixels 0, uuid, zIndex 0}]`. Each panel is read
+back with the library's own getters before the list is added. `displays`
+stays as Cinemo made it; with the setting off, `/info` is Cinemo's own. The
+phone reads `/info` once a connection, and no session command describes a
+display again, so the setting applies from the phone's next connection.
+
+A phone that does not take the panels ends its session and connects again.
+When 6 `/info` answers with panels fall within 180 s and no session has
+lasted 20 s since the first of them, the panels are left out for the rest
+of carplay's run and the state file says `panels-dropped 1`; `patchd` then
+turns the setting off and keeps it off until the owner ticks it again.
+
+**The files** (`/run/woc-preload`, RAM):
+
+- `carplay-view`, written by `patchd` (rename), read whole by the thread
+  when it changes (inotify on the folder): `wocview 1`, `colours
+  auto|day|night`, `panels 0|1`, `end`. Any other text counts as Auto and no
+  panels.
+- `carplay-view.state`, made empty by `patchd` for carplay's user, written
+  whole by the library: `wocviewstate 1`, `hooks on` or `hooks off <why>`,
+  `panels-info 0|1|-` (what the last `/info` had), `panels-dropped 0|1`,
+  `end`.
+
 ### Android Auto in memory
 
 aapd's patch is planned and armed as carplay's (`inmem.js` target

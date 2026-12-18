@@ -4,7 +4,9 @@
 # libwocpatch.so against a test program (target.c): all or nothing, only the
 # plan's program, the result file, the redirects, Android Auto's receive
 # buffer (fstatfail.c fails fstat); its guidance hooks against
-# stand-ins of the Cinemo SDK and vsomeip (guide.c, someip.cpp). Run by `make test-preload` in the unit's
+# stand-ins of the Cinemo SDK and vsomeip (guide.c, someip.cpp); its cluster
+# view hooks against a stand-in of Cinemo's CarPlay library (cinemo_cp.c,
+# view.c). Run by `make test-preload` in the unit's
 # toolchain image: preload_test.sh <libwocpatch.so> <target> <work dir>
 set -eu
 LIB=$1 BIN=$2 W=$3
@@ -263,13 +265,76 @@ out=$("$BIN" sock)
 [ "$out" = "$stock
 $passed" ] && ok "the test program alone: every SO_RCVBUF set" || bad "no library: '$out'"
 
+# The cluster's map colours and view: carplay's hooks against the Cinemo
+# CarPlay stand-in (cinemo_cp.c), only with the plan's cp-view line for the
+# library build loaded.
+VIEW=$D/view CPLIB=$D/libcinemocp.so
+export WOC_TEST_CONF=$W/view.conf WOC_TEST_STATE=$W/view.state
+vplan() {   # vplan <file> [library build-id]: a plan for view with a cp-view line
+    { echo "wocplan 1"; echo "build-id $(readelf -n "$VIEW" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
+      echo "edit header 0 7f454c46 7f454c46"
+      echo "cp-view $W/view.conf $W/view.state ${2:-$(readelf -n "$CPLIB" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')} $("$VIEW" facts)"
+      echo "end 1"; } > "$1"
+}
+vplan "$W/pv"; vplan "$W/pv-other" 0123456789abcdef0123456789abcdef01234567
+vrun() {   # vrun <plan> [steps]
+    p=$1; shift
+    : > "$W/result"; : > "$W/view.state"
+    WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$VIEW" "$@" 2> "$W/err"
+}
+CL=dd44b566-fa53-4893-b573-b6344b262958 MAIN=13997179-6b5c-4b0c-b182-4de0b4b3ff43
+rm -f "$W/view.conf"
+out=$(vrun "$W/pv" hooked info night0 state2 wait commands info)
+[ "$(echo "$out" | sed -n 1,3p)" = "night hooked
+info cluster nightMode 1 keys 1
+night 0 -> 0" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" && [ "$(echo "$out" | tail -1)" = "info cluster nightMode 0 keys 1" ] \
+    && grep -q '^hooks on$' "$W/view.state" && ok "view: Auto, no settings file: the car's day sent to the cluster at the session's start, /info follows it" || bad "view auto: '$out' $(cat "$W/err" "$W/view.state")"
+out=$(vrun "$W/pv" night info state2 wait commands info day wait commands info)
+echo "$out" | grep -q "^command setNightMode nightMode true uuid $CL\$" && echo "$out" | grep -q '^info cluster nightMode 1 keys 1$' \
+    && [ "$(echo "$out" | tail -2)" = "command setNightMode nightMode false uuid $CL
+info cluster nightMode 0 keys 1" ] && ok "view: Night, then Day while the session runs: each sent at once, /info follows" || bad "view night/day: '$out' $(cat "$W/err")"
+out=$(vrun "$W/pv" night state2 wait night1 night0 wait commands)
+[ -z "$(echo "$out" | grep '^command')" ] && ok "view: Night: nothing sent before the phone named its cluster, the car's mode not followed" || bad "view fixed: '$out'"
+out=$(vrun "$W/pv" info state2 wait commands night1 wait commands)
+[ "$(echo "$out" | grep '^command' | tail -1)" = "command setNightMode nightMode true uuid $CL" ] && ok "view: Auto: the car's night mirrored to the cluster" || bad "view mirror: '$out'"
+out=$(vrun "$W/pv" auto+panels info)
+[ "$(echo "$out" | sed -n 1,3p)" = "info cluster nightMode 1 keys 2
+panel uid $MAIN 1920 720 290 109 properties [] streams 1 originXPixels 0 originYPixels 0 zIndex 0 uuid $MAIN
+panel uid $CL 1088 480 138 61 properties [Instrument Cluster] streams 1 originXPixels 0 originYPixels 0 zIndex 0 uuid $CL" ] \
+    && grep -q '^panels-info 1$' "$W/view.state" && ok "view: Same map view: displayPanels, one panel a display, the cluster an Instrument Cluster" || bad "view panels: '$out' $(cat "$W/err" "$W/view.state")"
+out=$(vrun "$W/pv" auto+panels info info info info info info info)
+[ "$(echo "$out" | grep -c '^panel uid')" -eq 10 ] && [ "$(echo "$out" | tail -1)" = "info cluster nightMode 1 keys 1" ] && grep -q '^panels-dropped 1$' "$W/view.state" \
+    && ok "view: the phone asking /info again and again with no lasting session: panels left out after 5, the state says so" || bad "view drop: '$out' $(cat "$W/view.state")"
+out=$(vrun "$W/pv" auto+panels info state2 wait wait wait info)
+[ "$(echo "$out" | grep -c '^panel uid')" -eq 4 ] && ok "view: a connection's two /info answers: panels in both" || bad "view keep: '$out'"
+export WOC_TEST_DISPLAYS=1
+out=$(vrun "$W/pv" auto+panels info)
+unset WOC_TEST_DISPLAYS
+[ "$out" = "info cluster nightMode -1 keys 1" ] && grep -q 'not two displays' "$W/err" && ok "view: one display: /info left as it is" || bad "view one display: '$out' $(cat "$W/err")"
+out=$(vrun "$W/pv" newstate wait)
+[ "$(cat "$W/view.state")" = "wocviewstate 1
+hooks on
+panels-info -
+panels-dropped 0
+end" ] && ok "view: a state file made after carplay started gets the state" || bad "view late state: $(cat "$W/view.state" "$W/err")"
+rm -f "$W/view.conf"
+out=$(vrun "$W/pv-other" hooked info night0 state2 wait commands)
+[ "$out" = "night stock
+info cluster nightMode 1 keys 1
+night 0 -> 0" ] && grep -q '^hooks off libNmeCarPlay is not the build the plan was made for$' "$W/view.state" \
+    && ok "view: another library build: nothing hooked, /info as Cinemo made it, the state says why" || bad "view other build: '$out' $(cat "$W/err" "$W/view.state")"
+out=$(vrun "$W/pg" hooked info)
+[ "$out" = "night stock
+info cluster nightMode 1 keys 1" ] && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
+
 # Only the linker's own symbols (_init, _fini, the section bounds), the
-# open functions the redirects take, setsockopt, and the two the guidance hooks take.
+# open functions the redirects take, setsockopt, the two the guidance hooks
+# take and CinemoCreateCarPlay, which the cluster view hooks take.
 OPENS='open|open64|openat|openat64|__open_2|__open64_2|__openat_2|__openat64_2|fopen|fopen64|freopen|freopen64'
 SOCKS='setsockopt'
-HOOKS='CinemoCreateIAP|_ZN10vsomeip_v316application_impl4sendESt10shared_ptrINS_7messageEE'
+HOOKS='CinemoCreateIAP|CinemoCreateCarPlay|_ZN10vsomeip_v316application_impl4sendESt10shared_ptrINS_7messageEE'
 nm -D --defined-only "$LIB" | grep -v -E " (__bss_start|_edata|_end|_init|_fini|$OPENS|$SOCKS|$HOOKS)\$" | grep -q . && bad "exports: $(nm -D --defined-only "$LIB")" || ok "exports the open functions, setsockopt and the hooks only"
-[ "$(nm -D --defined-only "$LIB" | grep -c -E " T ($HOOKS)\$")" -eq 2 ] && ok "exports both hooks" || bad "hooks: $(nm -D --defined-only "$LIB")"
+[ "$(nm -D --defined-only "$LIB" | grep -c -E " T ($HOOKS)\$")" -eq 3 ] && ok "exports the three hooks" || bad "hooks: $(nm -D --defined-only "$LIB")"
 [ "$(nm -D --defined-only "$LIB" | grep -c -E " T ($SOCKS)\$")" -eq 1 ] && ok "exports setsockopt" || bad "setsockopt: $(nm -D --defined-only "$LIB")"
 [ "$(nm -D --defined-only "$LIB" | grep -c -E " T ($OPENS)\$")" -eq 12 ] && ok "exports each open function" || bad "open functions: $(nm -D --defined-only "$LIB")"
 [ $fails -eq 0 ] && echo "preload_test: all passed" || { echo "preload_test: $fails failed"; exit 1; }
