@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The map on the cluster can follow the phone from one map layout to another
+within its stream, without restarting the picture; with the current CarPlay
+patch it stays as it is.
+
 ## 0.17.2
 
 The Store shows on Maps on cluster's row when the CarPlay or Android Auto
