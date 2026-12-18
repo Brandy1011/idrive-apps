@@ -63,7 +63,7 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.c
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
-          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
+          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
 CR_SRC  = $(CR)/client/client.cpp $(CR)/client/protocol.cpp
 SRC     = $(WOC_SRC) $(CR_SRC) $(CR)/src/config.cpp $(CR)/src/log.cpp $(CR)/src/head_unit.cpp
@@ -73,7 +73,7 @@ SRC     = $(WOC_SRC) $(CR_SRC) $(CR)/src/config.cpp $(CR)/src/log.cpp $(CR)/src/
 CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/host/udp_probe_test \
 		$(BUILD)/host/map_feed_test $(BUILD)/host/keyframe_wait_test $(BUILD)/host/freeze_watch_test \
 		$(BUILD)/host/alt_screen_test $(BUILD)/host/packet_queue_test \
-		$(BUILD)/host/stream_health_test $(BUILD)/host/source_crop_test \
+		$(BUILD)/host/stream_health_test $(BUILD)/host/keyframe_ask_test $(BUILD)/host/source_crop_test \
 		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/turn_card_test $(BUILD)/host/route_box_test $(BUILD)/host/guidance_hook_test \
 		$(BUILD)/host/cluster_nav_view_test \
 		$(BUILD)/host/arrival_test \
@@ -262,6 +262,10 @@ $(BUILD)/host/stream_health_test: test/stream_health_test.cpp src/stream_health.
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -o $@ test/stream_health_test.cpp src/stream_health.cpp $(CR)/src/log.cpp -lpthread
 
+$(BUILD)/host/keyframe_ask_test: test/keyframe_ask_test.cpp src/keyframe_ask.cpp src/keyframe_ask.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/keyframe_ask_test.cpp src/keyframe_ask.cpp
+
 $(BUILD)/host/refused_test: test/refused_test.cpp src/refused.cpp src/refused.h src/control.cpp src/control.h \
 		$(CR)/src/config.cpp $(CR)/src/log.cpp
 	mkdir -p $(@D)
@@ -365,6 +369,12 @@ test-preload-in-docker: $(BUILD)/preload/libwocpatch.so $(BUILD)/preload/libwocp
 	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libcinemo.so preload/test/cinemo.c -lstdc++
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/guide preload/test/guide.c -ldl \
 		-L$(BUILD)/preload -lcinemo -lstdc++ -Wl,-rpath,'$$ORIGIN'
+	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libkfcinemo.so preload/test/kf_cinemo.c -lstdc++
+	mkdir -p $(BUILD)/preload/bare
+	gcc -std=gnu99 -O2 -fPIC -shared -DKF_BARE -o $(BUILD)/preload/bare/libkfcinemo.so preload/test/kf_cinemo.c -lstdc++
+	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libkfloop.so preload/test/kf_loop.c
+	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/keyframe preload/test/keyframe.c -ldl -lpthread \
+		-L$(BUILD)/preload -lkfcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
 	g++ -std=c++14 -O2 -fPIC -shared -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/libvsomeip-standin.so preload/test/vsomeip.cpp
 	g++ -std=c++14 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/someip \
 		preload/test/someip.cpp -L$(BUILD)/preload -lvsomeip-standin -Wl,-rpath,'$$ORIGIN'

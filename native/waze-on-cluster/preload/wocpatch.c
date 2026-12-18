@@ -64,10 +64,12 @@
  * In aapd (a plan that redirects /etc/aapd.conf), it also skips the Android
  * Auto library's own 16 KB receive buffer on each phone connection, which
  * keeps the kernel's receive-buffer autotuning on ("Android Auto's receive
- * buffer" below).
+ * buffer" below). In carplay it also asks the phone for a keyframe of the
+ * cluster stream when waze-on-cluster's render requests one ("CarPlay's
+ * keyframe request" below).
  *
  * Built with the unit's toolchain (gcc 7.5, glibc 2.27). Exports the open
- * functions above, setsockopt, CinemoCreateIAP and
+ * functions above, setsockopt, CinemoCreateIAP, CinemoCreateCarPlay and
  * vsomeip_v3::application_impl::send, and nothing else.
  */
 #define _GNU_SOURCE
@@ -84,11 +86,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PLAN_MAX (32 * 1024)
@@ -1295,6 +1300,451 @@ static void guidance_init(void) {
     __atomic_store_n(&guide_mode, mode, __ATOMIC_RELEASE);
 }
 
+/* ---- CarPlay's keyframe request ----------------------------------------- *
+ *
+ * (PATCH.md "Keyframe cadence".) The phone sends SPS, PPS and an IDR only
+ * when its cluster stream starts; carplay asks it for a keyframe once, in
+ * requestStream. While waze-on-cluster's render has no picture to decode on
+ * that stream, it writes a request (keyframe_ask.h in the tool) to the file
+ * `request` in KF_DIR (WOC_KEYFRAME_DIR in the tests), and this library, in
+ * carplay, asks the phone through Cinemo's own ICinemoCarPlay:
+ *
+ *   - carplay makes its ICinemoCarPlay with the Cinemo SDK's
+ *     CinemoCreateCarPlay(ICinemoCarPlay **), bound by name, which this
+ *     library exports: it calls the SDK's and, when the object's class is
+ *     CinemoCarPlay with ICinemoCarPlay a public base at offset 0 (its
+ *     RTTI), finds ForceKeyframe and ShowUI among its vtable's slots by the
+ *     log text each function loads, "[0x%p]->ForceKeyframe(...)" and
+ *     "[0x%p]->ShowUI(...)" (any argument list of up to KF_ARGS
+ *     characters: Cinemo's builds differ there), each one string found
+ *     once in the library that defines the class: within KF_SCAN bytes of
+ *     the slots' functions in that library, exactly one rip-relative lea
+ *     loads the text, and its slot is the one whose function starts
+ *     nearest before it (one slot only). It then points the object at a
+ *     copy of its vtable whose two slots are ours: each keeps what carplay
+ *     passes (ShowUI's URL and uuid, ForceKeyframe's uuid; carplay's
+ *     requestStream calls both for the cluster display when it starts the
+ *     stream) and calls Cinemo's with the same arguments, returning its
+ *     result. A slot is called by this library only after carplay itself
+ *     called it with a uuid;
+ *   - the request's folder is watched (inotify) from glib's default main
+ *     context, which carplay's Qt iterates on carplay's main thread (the
+ *     first callback checks it runs there, or stops). A folder that is not
+ *     there, or goes away, is looked for again every KF_RETRY_MS;
+ *   - each request (`request` renamed into place or written and closed),
+ *     on carplay's main thread: "keyframe <seq>" calls
+ *     ForceKeyframe(<uuid>); "showui <seq>" calls ShowUI(<url>, <uuid>),
+ *     then ForceKeyframe(<uuid>), with the uuid and URL carplay last gave
+ *     the cluster display (a uuid: 36 characters, hex digits and four
+ *     dashes). ForceKeyframe goes at most once every KF_FORCE_MS and
+ *     ShowUI once every KF_SHOWUI_MS, whatever the requests; nothing is
+ *     called before carplay first starts the cluster stream. A result
+ *     other than 0 is said on stderr and changes nothing (carplay's own
+ *     calls throw it; ours never do).
+ *
+ * What does not check is said once on stderr, and nothing is asked: an
+ * object that is not as above keeps its vtable; where the watch cannot be
+ * set up or glib's main context runs on another thread, the object's two
+ * slots still only pass carplay's calls on. */
+
+#define KF_DIR "/run/waze-on-cluster/keyframe"
+#define KF_NAME "request"
+#define KF_SCAN 0x100
+#define KF_STR 256
+#define KF_FORCE_MS 1500
+#define KF_SHOWUI_MS 30000
+#define KF_RETRY_MS 2000
+#define KF_IO_IN 1     /* glib's G_IO_IN, G_IO_ERR, G_IO_HUP */
+#define KF_IO_ERR 8
+#define KF_IO_HUP 16
+
+/* The log texts' starts; each text is one string: the start, at most
+ * KF_ARGS characters of an argument list, ")". */
+static const char kf_force_text[] = "[0x%p]->ForceKeyframe(";
+static const char kf_show_text[] = "[0x%p]->ShowUI(";
+#define KF_ARGS 16
+
+typedef int (*kf_gio_fn)(void *, int, void *);
+typedef int (*kf_gsrc_fn)(void *);
+typedef int (*kf_force_fn)(void *, const char *);
+typedef int (*kf_show_fn)(void *, const char *, const char *);
+
+static int kf_on;                 /* set once by the constructor */
+static char kf_dir[PATH_MAX_];
+static void *(*kf_g_chan)(int);
+static unsigned (*kf_g_watch)(void *, int, kf_gio_fn, void *);
+static unsigned (*kf_g_timeout)(unsigned, kf_gsrc_fn, void *);
+static int kf_force, kf_show;     /* the slots, set by kf_obj_ok */
+static const char *kf_why = "";
+static struct vt_types kf_types;
+static void *kf_obj;              /* the ICinemoCarPlay hooked */
+static int kf_watching, said_kf_obj, said_kf_copy;
+/* carplay's main thread only: */
+static int kf_fd = -1, kf_wd = -1, kf_retrying, kf_main, kf_forced, kf_shown, kf_last_r, said_kf_none, said_kf_text;
+static long kf_force_at, kf_show_at;
+static unsigned kf_calls;
+
+/* Under kf_lock: the URL and uuid of carplay's last ShowUI, the uuid of its
+ * last ForceKeyframe and the URL of a ShowUI to that uuid before it. */
+static int kf_lock;
+static char kf_show_url[KF_STR], kf_show_uuid[KF_STR], kf_uuid[KF_STR], kf_url[KF_STR];
+
+static void __attribute__((format(printf, 1, 2))) kf_say(const char *fmt, ...) {
+    char line[400];
+    const int l = snprintf(line, sizeof line, "wocpatch: keyframe: ");
+    const size_t cap = sizeof line - (size_t)l - 1;   /* one byte kept for the newline */
+    va_list ap;
+    va_start(ap, fmt);
+    int m = vsnprintf(line + l, cap, fmt, ap);
+    va_end(ap);
+    if (m < 0) return;
+    size_t n = (size_t)l + ((size_t)m < cap ? (size_t)m : cap - 1);
+    line[n++] = '\n';
+    int saved = errno;
+    (void)!write(2, line, n);
+    errno = saved;
+}
+
+static long kf_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* A string carplay passes into out (KF_STR bytes): printable ASCII with no
+ * space, 1 to KF_STR - 1 bytes. 0 when it is one. */
+static int kf_take(char *out, const char *s) {
+    char b[KF_STR];
+    long n = s ? safe_cstr(b, s, sizeof b) : -1;
+    if (n <= 0 || n >= (long)sizeof b) return -1;
+    for (long i = 0; i < n; i++) if (b[i] < 0x21 || b[i] > 0x7e) return -1;
+    memcpy(out, b, (size_t)n);
+    out[n] = 0;
+    return 0;
+}
+
+/* Whether s (from kf_take) is a uuid: 8-4-4-4-12 hex digits. */
+static int kf_uuid_shaped(const char *s) {
+    for (int i = 0; i < 36; i++) {
+        int dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? s[i] != '-' : hexval((unsigned char)(s[i] | 0x20)) < 0) return 0;
+    }
+    return s[36] == 0;
+}
+
+/* ICinemoCarPlay's ShowUI and ForceKeyframe, as carplay calls them. */
+static int kf_show_call(void *self, const char *url, const char *uuid) {
+    char u[KF_STR], id[KF_STR];
+    if (kf_take(u, url) == 0 && kf_take(id, uuid) == 0 && kf_uuid_shaped(id)) {
+        lock(&kf_lock);
+        memcpy(kf_show_url, u, sizeof u);
+        memcpy(kf_show_uuid, id, sizeof id);
+        unlock(&kf_lock);
+    }
+    return ((kf_show_fn)orig_of(*(void ***)self)[kf_show])(self, url, uuid);
+}
+static int kf_force_call(void *self, const char *uuid) {
+    char id[KF_STR];
+    if (kf_take(id, uuid) == 0 && kf_uuid_shaped(id)) {
+        lock(&kf_lock);
+        memcpy(kf_uuid, id, sizeof id);
+        if (strcmp(kf_show_uuid, id) == 0) memcpy(kf_url, kf_show_url, sizeof kf_url);
+        else kf_url[0] = 0;
+        unlock(&kf_lock);
+    }
+    return ((kf_force_fn)orig_of(*(void ***)self)[kf_force])(self, uuid);
+}
+
+/* The loaded object holding the address a: its load address and program
+ * headers (phdr NULL when none holds it). */
+struct kf_lib { uintptr_t a, base; const ElfW(Phdr) *phdr; int phnum; };
+static int kf_lib_of(struct dl_phdr_info *info, size_t size, void *data) {
+    struct kf_lib *k = data;
+    (void)size;
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
+        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
+        if (p->p_type == PT_LOAD && k->a >= lo && k->a - lo < p->p_memsz) {
+            k->base = info->dlpi_addr;
+            k->phdr = info->dlpi_phdr;
+            k->phnum = info->dlpi_phnum;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* Whether a lies in an executable segment of lib. */
+static int kf_in_code(const struct kf_lib *lib, const void *a) {
+    for (int i = 0; i < lib->phnum; i++) {
+        const ElfW(Phdr) *p = &lib->phdr[i];
+        uintptr_t lo = lib->base + p->p_vaddr;
+        if (p->p_type == PT_LOAD && (p->p_flags & PF_X) && (uintptr_t)a >= lo && (uintptr_t)a - lo < p->p_filesz) return 1;
+    }
+    return 0;
+}
+/* Whether the string at s (before end) is start, then at most KF_ARGS
+ * printable characters other than ')', then ")" and its NUL. */
+static int kf_log_text(const char *s, const char *end, const char *start, size_t len) {
+    if ((size_t)(end - s) < len || memcmp(s, start, len) != 0) return 0;
+    for (const char *c = s + len; c < end && c <= s + len + KF_ARGS; c++) {
+        if (*c == ')') return c + 1 < end && c[1] == 0;
+        if (*c < 0x20 || *c > 0x7e) return 0;
+    }
+    return 0;
+}
+/* The address of the log text with the start text (len bytes, no NUL) in
+ * lib's readable segments, a whole string (a NUL before it), when there is
+ * one; 0 when there is none or more than one. */
+static uintptr_t kf_text_in(const struct kf_lib *lib, const char *text, size_t len) {
+    uintptr_t at = 0;
+    int n = 0;
+    for (int i = 0; i < lib->phnum; i++) {
+        const ElfW(Phdr) *p = &lib->phdr[i];
+        if (p->p_type != PT_LOAD || !(p->p_flags & PF_R)) continue;
+        const char *seg = (const char *)(lib->base + p->p_vaddr), *s = seg, *end = seg + p->p_filesz, *hit;
+        while (s < end && (hit = memmem(s, (size_t)(end - s), text, len))) {
+            if (hit > seg && hit[-1] == 0 && kf_log_text(hit, end, text, len)) {
+                at = (uintptr_t)hit;
+                n++;
+            }
+            s = hit + 1;
+        }
+    }
+    return n == 1 ? at : 0;
+}
+/* The instructions loading text (lea r64,[rip+disp32]) in the first
+ * KF_SCAN bytes from fn, inside its segment: how many, the address of the
+ * last in *at; -1 when the bytes cannot be read. */
+static int kf_loads(const void *fn, uintptr_t text, uintptr_t *at) {
+    unsigned char b[KF_SCAN];
+    uintptr_t end = segment_end(fn);
+    size_t n = sizeof b;
+    if (!end || end <= (uintptr_t)fn) return -1;
+    if (end - (uintptr_t)fn < n) n = end - (uintptr_t)fn;
+    if (safe_copy(b, fn, n) < 0) return -1;
+    int hits = 0;
+    for (size_t i = 0; i + 7 <= n; i++) {
+        if ((b[i] != 0x48 && b[i] != 0x4c) || b[i + 1] != 0x8d || (b[i + 2] & 0xc7) != 0x05) continue;
+        int32_t d;
+        memcpy(&d, b + i + 3, sizeof d);
+        if ((uintptr_t)fn + i + 7 + (uintptr_t)(intptr_t)d == text) { *at = (uintptr_t)fn + i; hits++; }
+    }
+    return hits;
+}
+
+/* The one lea loading text from the first KF_SCAN bytes of the n slot
+ * functions s (those in lib's code) belongs to the slot whose function
+ * starts nearest before it: that slot, or -1 when no lea or more than one
+ * does, or two slots share that function; -2 when code cannot be read. */
+static int kf_slot_of(void *const *s, int n, const struct kf_lib *lib, uintptr_t text) {
+    uintptr_t at = 0, a = 0;
+    int slot = -1;
+    for (int i = 0; i < n; i++) {
+        if (!kf_in_code(lib, s[i])) continue;
+        int k = kf_loads(s[i], text, &a);
+        if (k < 0) return -2;
+        if (k > 1 || (k && at && a != at)) return -1;
+        if (k) at = a;
+    }
+    if (!at) return -1;
+    for (int i = 0; i < n; i++)
+        if (kf_in_code(lib, s[i]) && (uintptr_t)s[i] <= at && (slot < 0 || (uintptr_t)s[i] > (uintptr_t)s[slot])) slot = i;
+    for (int i = 0; slot >= 0 && i < n; i++)
+        if (i != slot && s[i] == s[slot]) return -1;
+    return slot;
+}
+
+/* The object: its class CinemoCarPlay, an ICinemoCarPlay at offset 0, and
+ * one slot each loading ForceKeyframe's and ShowUI's log text. */
+static int kf_obj_ok(void **vt, void *obj) {
+    const void *h[2];
+    void *s[VT_MAX];
+    struct kf_lib lib = { 0, 0, NULL, 0 };
+    (void)obj;
+    if (vt_head(vt, h) != 0 || h[0] || !ti_named(h[1], "13CinemoCarPlay") || !derives(h[1], "14ICinemoCarPlay", 4)) {
+        kf_why = "its class is not CinemoCarPlay with ICinemoCarPlay at offset 0";
+        return 0;
+    }
+    int n = slots_of(vt, VT_MAX);
+    if (n <= 0 || n > VT_MAX || safe_copy(s, vt, (size_t)n * sizeof *s) < 0) { kf_why = "its vtable cannot be read"; return 0; }
+    lib.a = (uintptr_t)h[1];
+    dl_iterate_phdr(kf_lib_of, &lib);
+    uintptr_t ft = lib.phdr ? kf_text_in(&lib, kf_force_text, sizeof kf_force_text - 1) : 0;
+    uintptr_t st = lib.phdr ? kf_text_in(&lib, kf_show_text, sizeof kf_show_text - 1) : 0;
+    if (!ft || !st) { kf_why = "its library does not hold ForceKeyframe's and ShowUI's log texts once each"; return 0; }
+    int force = kf_slot_of(s, n, &lib, ft), show = kf_slot_of(s, n, &lib, st);
+    if (force == -2 || show == -2) { kf_why = "a slot's code cannot be read"; return 0; }
+    if (force < 0 || show < 0 || force == show) { kf_why = "not one slot each for ForceKeyframe and ShowUI"; return 0; }
+    kf_force = force;
+    kf_show = show;
+    return 1;
+}
+
+/* A request, on carplay's main thread. */
+static void kf_request(void) {
+    char path[PATH_MAX_ + sizeof KF_NAME + 1], text[64], uuid[KF_STR], url[KF_STR];
+    size_t len;
+    snprintf(path, sizeof path, "%s/%s", kf_dir, KF_NAME);
+    if (read_file(path, text, sizeof text - 1, &len) < 0) return;   /* replaced again: the next event reads it */
+    text[len] = 0;
+    int showui = strncmp(text, "showui ", 7) == 0;
+    if (!showui && strncmp(text, "keyframe ", 9) != 0) {
+        if (!said_kf_text) kf_say("a request that is neither keyframe nor showui: nothing asked");
+        said_kf_text = 1;
+        return;
+    }
+    unsigned long seq = strtoul(text + (showui ? 7 : 9), NULL, 10);
+    void *obj = __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE), **vt = NULL;
+    void **orig = obj && safe_copy(&vt, obj, sizeof vt) == 0 ? orig_of(vt) : NULL;   /* still our copy */
+    lock(&kf_lock);
+    memcpy(uuid, kf_uuid, sizeof uuid);
+    memcpy(url, kf_url, sizeof url);
+    unlock(&kf_lock);
+    if (!orig || !uuid[0]) {
+        if (!said_kf_none) kf_say("request %lu: carplay has not started the cluster stream: nothing asked", seq);
+        said_kf_none = 1;
+        return;
+    }
+    said_kf_none = 0;
+    long now = kf_now();
+    if (showui && url[0] && (!kf_shown || now - kf_show_at >= KF_SHOWUI_MS)) {
+        int r = ((kf_show_fn)orig[kf_show])(obj, url, uuid);
+        kf_shown = 1;
+        kf_show_at = now;
+        kf_say("request %lu: ShowUI(\"%s\", \"%s\") returned 0x%x", seq, url, uuid, (unsigned)r);
+    }
+    if (kf_forced && now - kf_force_at < KF_FORCE_MS) return;
+    int r = ((kf_force_fn)orig[kf_force])(obj, uuid);
+    kf_forced = 1;
+    kf_force_at = now;
+    kf_calls++;
+    if (kf_calls <= 3 || r != kf_last_r || kf_calls % 20 == 0)
+        kf_say("request %lu: ForceKeyframe(\"%s\") returned 0x%x (%u calls)", seq, uuid, (unsigned)r, kf_calls);
+    kf_last_r = r;
+}
+
+static int kf_add(void) {
+    kf_wd = inotify_add_watch(kf_fd, kf_dir, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR);
+    return kf_wd;
+}
+static int kf_retry(void *data) {
+    (void)data;
+    if (kf_add() < 0) return 1;
+    kf_retrying = 0;
+    kf_say("watching %s", kf_dir);
+    return 0;
+}
+static int kf_io(void *chan, int cond, void *data) {
+    char buf[2048] __attribute__((aligned(8)));
+    int hit = 0, gone = 0;
+    (void)chan;
+    (void)data;
+    if (!kf_main) {
+        long tid = syscall(SYS_gettid);
+        if (tid != (long)getpid()) {
+            kf_say("glib's main context runs on thread %ld, not carplay's main thread: off", tid);
+            return 0;
+        }
+        kf_main = 1;
+    }
+    for (;;) {
+        ssize_t n = read(kf_fd, buf, sizeof buf);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        for (ssize_t i = 0; i + (ssize_t)sizeof(struct inotify_event) <= n;) {
+            const struct inotify_event *e = (const struct inotify_event *)(buf + i);
+            if (e->wd == kf_wd && (e->mask & IN_IGNORED)) gone = 1;
+            else if (e->wd == kf_wd && (e->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) && e->len && strcmp(e->name, KF_NAME) == 0) hit = 1;
+            i += (ssize_t)(sizeof *e + e->len);
+        }
+    }
+    if (hit) kf_request();
+    if (gone) {
+        kf_wd = -1;
+        if (!kf_retrying) {
+            kf_retrying = 1;
+            if (!kf_g_timeout(KF_RETRY_MS, kf_retry, NULL)) kf_retrying = 0;
+        }
+    }
+    return !(cond & (KF_IO_ERR | KF_IO_HUP));
+}
+
+/* The watch, once an object is hooked. */
+static void kf_watch_start(void) {
+    if (__atomic_exchange_n(&kf_watching, 1, __ATOMIC_ACQ_REL)) return;
+    kf_fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    void *chan = kf_fd >= 0 ? kf_g_chan(kf_fd) : NULL;
+    if (!chan || !kf_g_watch(chan, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, kf_io, NULL)) {
+        kf_say("glib took no watch of %s: off", kf_dir);
+        if (kf_fd >= 0) close(kf_fd);
+        kf_fd = -1;
+        return;
+    }
+    if (kf_add() >= 0) {
+        kf_say("on: ForceKeyframe slot %d, ShowUI slot %d; watching %s", kf_force, kf_show, kf_dir);
+        return;
+    }
+    kf_say("on: ForceKeyframe slot %d, ShowUI slot %d; %s is not there (%s), looked for every %d s", kf_force, kf_show, kf_dir,
+           strerror(errno), KF_RETRY_MS / 1000);
+    kf_retrying = 1;
+    if (!kf_g_timeout(KF_RETRY_MS, kf_retry, NULL)) kf_retrying = 0;
+}
+
+static void *real_create_cp;
+EXPORT int woc_create_cp(void **out) __asm__("CinemoCreateCarPlay");
+int woc_create_cp(void **out) {
+    int r = ((create_fn)next(&real_create_cp, "CinemoCreateCarPlay"))(out);
+    if (r != 0 || !out || !*out || !__atomic_load_n(&kf_on, __ATOMIC_ACQUIRE)) return r;
+    void *obj = *out, **vt;
+    if (((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0 || !vt || ((uintptr_t)vt & 7) || orig_of(vt)) return r;
+    if (!checked(&kf_types, vt, obj, kf_obj_ok)) {
+        if (!__atomic_exchange_n(&said_kf_obj, 1, __ATOMIC_ACQ_REL)) kf_say("carplay's ICinemoCarPlay does not check (%s): off", kf_why);
+        return r;
+    }
+    int n = slots_of(vt, VT_MAX);
+    const int repl[] = { kf_force, kf_show };
+    void *const fns[] = { (void *)kf_force_call, (void *)kf_show_call };
+    void **copy = n > 0 && n <= VT_MAX ? copy_of(vt, n, repl, fns, 2) : NULL;
+    if (!copy) {
+        if (!__atomic_exchange_n(&said_kf_copy, 1, __ATOMIC_ACQ_REL)) kf_say("no copy of carplay's ICinemoCarPlay vtable: off");
+        return r;
+    }
+    __atomic_store_n((void ***)obj, copy, __ATOMIC_RELEASE);
+    __atomic_store_n(&kf_obj, obj, __ATOMIC_RELEASE);
+    kf_watch_start();
+    return r;
+}
+
+/* Once the plan is applied, in a program that makes an ICinemoCarPlay
+ * (silent in any other): what the hook needs looked up, then switched on. */
+static void kf_init(void) {
+    if (!dlsym(RTLD_NEXT, "CinemoCreateCarPlay")) return;
+    const char *dir = getenv("WOC_KEYFRAME_DIR"), *off = NULL;
+    if (!dir) dir = KF_DIR;
+    size_t len = strlen(dir);
+    kf_g_chan = (void *(*)(int))dlsym(RTLD_DEFAULT, "g_io_channel_unix_new");
+    kf_g_watch = (unsigned (*)(void *, int, kf_gio_fn, void *))dlsym(RTLD_DEFAULT, "g_io_add_watch");
+    kf_g_timeout = (unsigned (*)(unsigned, kf_gsrc_fn, void *))dlsym(RTLD_DEFAULT, "g_timeout_add");
+    if (dir[0] != '/' || len >= sizeof kf_dir) off = "the request's folder is not an absolute path that fits";
+    else if (!kf_g_chan || !kf_g_watch || !kf_g_timeout) off = "no glib main loop in this program";
+    else if (getenv("QT_NO_GLIB") && getenv("QT_NO_GLIB")[0]) off = "QT_NO_GLIB is set: carplay's Qt runs no glib main loop";
+    if (!off) {
+        char a = 1, b = 0;
+        while (npipes < PIPES && pipe2(pipes[npipes], O_CLOEXEC | O_NONBLOCK) == 0) npipes++;
+        if (!npipes || safe_copy(&b, &a, 1) < 0 || b != 1) off = "no pipe to read through";
+    }
+    if (!si_type && !vmi_type) {
+        void **si = dlsym(RTLD_DEFAULT, "_ZTVN10__cxxabiv120__si_class_type_infoE");
+        void **vmi = dlsym(RTLD_DEFAULT, "_ZTVN10__cxxabiv121__vmi_class_type_infoE");
+        si_type = si ? si + 2 : NULL;
+        vmi_type = vmi ? vmi + 2 : NULL;
+    }
+    if (!off && !vmi_type) off = "no libstdc++ typeinfo classes in this program";
+    if (off) { kf_say("off: %s", off); return; }
+    memcpy(kf_dir, dir, len + 1);
+    __atomic_store_n(&kf_on, 1, __ATOMIC_RELEASE);
+}
+
 __attribute__((constructor)) static void wocpatch_init(void) {
     resolve_all();
     const char *path = getenv("WOC_PATCH_PLAN");
@@ -1333,6 +1783,7 @@ __attribute__((constructor)) static void wocpatch_init(void) {
             report(s, 1);
             applied = 1;
             guidance_init();
+            kf_init();
         }
     }
     munmap(s, sizeof *s);

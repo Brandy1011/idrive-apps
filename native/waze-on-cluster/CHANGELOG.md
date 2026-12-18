@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+When the CarPlay map on the cluster loses its picture (`Stream lost`), the
+head unit asks the phone for a new one, so the map comes back by itself,
+usually within seconds, without reconnecting the phone.
+
 ## 0.16.9
 
 Save logs' wifi-power.txt also holds connman's errors when the car's P2P
