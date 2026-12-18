@@ -5,8 +5,10 @@
  * soon after the notice, else a frame arriving an interval after it); the
  * active area from the session's start and from each notice, stale ones and
  * unknown rects ignored; what is served for woc/map, the panel and a layout
- * only the catalogue has; the select request once per session and on each
- * change of the wanted area, coalesced; a changed file seen by its stamp. */
+ * only the catalogue has; the select request once per session, on each
+ * change of the wanted area, coalesced, and once more when the phone is on
+ * another area (a new connection); of areas sharing a rect, the one asked
+ * for; a changed file seen by its stamp. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -82,6 +84,8 @@ int main()
             "woc/panel\nend\n",   /* one index twice */
             "woclayoutsession 1\nend\n",   /* nothing */
             "woclayoutsession 1\nsurprise\nend\n",
+            "woclayoutsession 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\narea 1 1634 720 0 0 1000 560 316 80 "
+            "x/wide\nend\n",   /* a layout's width not a multiple of 4 */
         };
         for (const char *g : garbled) {
             s = session(kBuiltins);
@@ -97,6 +101,8 @@ int main()
                "catalogue: its layouts");
         expect(parse_catalogue("woclayouts 1\nlayout x/y 801 600 1 1 0 0\nend\n", &c) != nullptr && c.empty(),
                "catalogue: an odd size refused");
+        expect(parse_catalogue("woclayouts 1\nlayout x/y 802 600 8 16 0 0\nend\n", &c) != nullptr && c.empty(),
+               "catalogue: a width not a multiple of 4 refused");
         expect(parse_catalogue("woclayouts 1\nlayout x/y 800 600 1 1 0 0\n", &c) != nullptr, "catalogue: no end");
     }
     {
@@ -158,11 +164,13 @@ int main()
         expect(st.notice(notice(1000, 480, 2200)) != nullptr && st.serve().id == "woc/panel",
                "a notice of a rect no area has ignored");
         expect(st.notice(notice(1088, 480, 900)) != nullptr, "a notice older than the session ignored");
-        /* the phone switched by someone else: served as its area's own */
+        /* the phone switched by someone else: served as its area's own,
+         * the area wanted asked once more */
         expect(st.notice(notice(1088, 480, 2300)) == nullptr && st.serve().id == "woc/map" &&
                    st.serve().notice_ms == 2300,
                "an area not asked for served as its own");
-        expect(!st.request(2400, &req), "nothing asked again for it");
+        expect(st.request(2400, &req) && req == "select 2400 1\n", "the area wanted asked once more");
+        expect(st.notice(notice(1088, 480, 2450)) == nullptr && !st.request(2500, &req), "and not again");
         /* a new session: back to its first area, asked again */
         st.set_session(session(kBuiltins), 3000);
         const bool asked = st.request(3001, &req);
@@ -203,6 +211,53 @@ int main()
         expect(st.request(5, &req) && req == "select 5 0\n", "a layout nobody has: woc/map");
         st.set_desired("");
         expect(!st.request(6, &req), "none wanted: woc/map");
+    }
+    {
+        /* A phone that connects again starts at the first area: the render
+         * asks once more, not again until the phone is on the area asked. */
+        LayoutState st(1088, 480);
+        st.set_session(session(kWithApp), 0);
+        std::string req;
+        st.request(1, &req);
+        st.set_desired("robertn_cluster/wide");
+        expect(st.request(2, &req) && req == "select 2 2\n", "reconnect: the layout's area asked");
+        expect(st.notice(notice(1632, 720, 10)) == nullptr && !st.request(3, &req), "reconnect: on it, nothing more");
+        expect(st.notice(notice(1088, 480, 20)) == nullptr && st.serve().id == "woc/map", "reconnect: back at woc/map");
+        expect(st.request(4, &req) && req == "select 4 2\n", "reconnect: asked again");
+        expect(st.notice(notice(1088, 480, 30)) == nullptr && !st.request(5, &req), "reconnect: asked again once only");
+        expect(st.notice(notice(1632, 720, 40)) == nullptr && !st.request(6, &req), "reconnect: on it again");
+        expect(st.notice(notice(1088, 480, 50)) == nullptr && st.request(7, &req) && req == "select 7 2\n",
+               "reconnect: the next connection asked again");
+    }
+    {
+        /* Areas of one rect: the one asked for, else the one serving what
+         * is wanted, else woc/map. */
+        static const char kShared[] = "woclayoutsession 1\n"
+                                      "gen 0123456789abcdef\n"
+                                      "area 0 1088 480 0 0 1000 400 44 40 woc/map\n"
+                                      "area 1 1920 720 0 0 1920 720 0 0 woc/panel\n"
+                                      "area 2 1088 480 0 0 800 400 144 40 a/same\n"
+                                      "area 3 1088 480 0 0 600 400 244 40 b/same\n"
+                                      "end\n";
+        LayoutState st(1088, 480);
+        st.set_session(session(kShared), 0);
+        std::string req;
+        st.request(1, &req);
+        expect(st.notice(notice(1088, 480, 10)) == nullptr && st.serve().id == "woc/map", "shared rect: woc/map stays");
+        st.set_desired("b/same");
+        expect(st.request(2, &req) && req == "select 2 3\n", "shared rect: the layout's area asked");
+        expect(st.notice(notice(1088, 480, 20)) == nullptr && st.serve().id == "b/same" && st.serve().crop.out_w == 1088,
+               "shared rect: the area asked for");
+        st.set_desired("a/same");
+        expect(st.serve().id == "b/same", "shared rect: still the active area until a notice");
+        expect(st.notice(notice(1088, 480, 30)) == nullptr && st.serve().id == "b/same",
+               "shared rect: the area asked for before the request is written");
+        expect(st.request(3, &req) && req == "select 3 2\n" && st.notice(notice(1088, 480, 40)) == nullptr &&
+                   st.serve().id == "a/same",
+               "shared rect: the next area asked for");
+        st.set_desired("");
+        expect(st.request(4, &req) && st.notice(notice(1088, 480, 50)) == nullptr && st.serve().id == "woc/map",
+               "shared rect: woc/map again");
     }
     {
         /* A file's stamp changes with its contents. */

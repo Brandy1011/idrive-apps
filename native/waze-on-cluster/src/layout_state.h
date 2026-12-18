@@ -17,17 +17,21 @@
  *     installed layout's size, for a wanted one the session lacks;
  *   - the active area: the session's first (index 0, woc/map) from its
  *     start, then each view notice's (notice; kViewSocket, parse_notice): the
- *     area whose rect the notice has, from the notice's time. A notice older
- *     than the session or than the last one taken is stale, and one whose
- *     rect no area has is ignored;
+ *     area whose rect the notice has (of areas sharing a rect: the one asked
+ *     for, else the one serving the wanted layout, woc/panel for one only
+ *     the catalogue has, woc/map, else the first), from the notice's time.
+ *     A notice older than the session or than the last one taken is stale,
+ *     and one whose rect no area has is ignored;
  *   - the wanted layout (set_desired), its one input: woc/map unless the map's
  *     host asks for another.
  * And gives:
  *   - the select request (request(); kLayoutRequest): the index of the area
  *     the wanted layout needs (its own, woc/panel's for one only the
  *     catalogue has, else woc/map's), when it differs from the last one
- *     asked in this session, and once at each session's start: the latest
- *     only, never repeated;
+ *     asked in this session, once at each session's start, and once more
+ *     when a notice shows the phone on another area than the one asked
+ *     (a phone that connects again starts at the first area), not again
+ *     until a notice shows it on the one asked: the latest only;
  *   - what the decoder serves (serve()): the active area's rect of the
  *     stream, made at woc/map's output size for woc/map (the map's texture,
  *     the size it always had) and at the area's own size for any other; for
@@ -79,7 +83,8 @@ struct LayoutSession {
  *   <safe h> <safe x> <safe y> <id>[,<id>...] ... / end
  * or woclayoutsession 1 / off <why> / end. Null, or why it is garbled (then
  * *out declares nothing). Every area of the stream (x + w at most 1920, y + h
- * at most 720), its numbers even, at least 64x32, its index its own. */
+ * at most 720), its numbers even, at least 64x32, its index its own; an
+ * area other than woc/map's (made at its own size) a multiple of 4 wide. */
 const char *parse_session(const std::string &text, LayoutSession *out);
 
 struct CatalogueLayout {
@@ -88,8 +93,9 @@ struct CatalogueLayout {
 };
 
 /* The catalogue's text into *out: woclayouts 1 / gen <gen> / layout <id> <w>
- * <h> <safe w> <safe h> <safe x> <safe y> ... / end. Null, or why it is
- * garbled (then *out is empty). */
+ * <h> <safe w> <safe h> <safe x> <safe y> ... / end, each layout 64-1920
+ * wide, a multiple of 4, and an even 32-720 high (a video layer's size).
+ * Null, or why it is garbled (then *out is empty). */
 const char *parse_catalogue(const std::string &text, std::vector<CatalogueLayout> *out);
 
 /* A view notice: "view <w> <h> <x> <y> <monotonic ms>". */
@@ -142,6 +148,8 @@ private:
     /* The session's area serving id, or -1. */
     int area_of(const std::string &id) const;
     const CatalogueLayout *in_catalogue(const std::string &id) const;
+    /* In the catalogue, not in the session. */
+    bool catalogue_only(const std::string &id) const;
 
     uint32_t map_w_, map_h_;
     LayoutSession session_;
@@ -152,6 +160,7 @@ private:
     bool have_notice_ = false;
     ViewNotice last_notice_;
     int requested_ = -1;           /* the index last asked for in this session */
+    bool reasked_ = false;         /* asked again for it after a notice of another area */
     int64_t request_seq_ = 0;
     LayoutServe serve_;
 };

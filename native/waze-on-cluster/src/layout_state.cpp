@@ -106,6 +106,9 @@ const char *parse_session(const std::string &text, LayoutSession *out)
                     a.ids.push_back(id);
             if (a.ids.empty())
                 return "an area without a layout";
+            /* made at its own size for its host: a video layer's width */
+            if (a.ids[0] != kMapLayout && a.w % 4)
+                return "an area other than woc/map's whose width is not a multiple of 4";
             for (const LayoutArea &o : s.areas)
                 if (o.index == a.index)
                     return "two areas of one index";
@@ -142,7 +145,7 @@ const char *parse_catalogue(const std::string &text, std::vector<CatalogueLayout
         uint32_t sw, sh, sx, sy;
         if (word != "layout" || !(in >> l.id >> l.w >> l.h >> sw >> sh >> sx >> sy))
             return "a line that is not gen or a layout";
-        if (!valid_id(l.id) || !even(l.w) || !even(l.h) || l.w < 64 || l.h < 32 || l.w > kStreamW || l.h > kStreamH)
+        if (!valid_id(l.id) || l.w % 4 || !even(l.h) || l.w < 64 || l.h < 32 || l.w > kStreamW || l.h > kStreamH)
             return "a layout with a bad id or size";
         c.push_back(l);
     }
@@ -185,6 +188,7 @@ void LayoutState::set_session(const LayoutSession &s, int64_t written_ms)
     session_ms_ = written_ms;
     have_notice_ = false;
     requested_ = -1;
+    reasked_ = false;
     active_ = -1;
     if (s.declared) {
         /* the phone starts at the session's first area */
@@ -220,17 +224,38 @@ const char *LayoutState::notice(const ViewNotice &n)
         return "older than the session";
     if (have_notice_ && n.ms < last_notice_.ms)
         return "older than the last notice";
-    int found = -1;
+    /* areas of one rect (another safe area): the one asked for, else the
+     * one serving what is wanted, else the first */
+    int found = -1, best = 99;
     for (size_t i = 0; i < session_.areas.size(); i++) {
         const LayoutArea &a = session_.areas[i];
-        if (a.w == n.w && a.h == n.h && a.x == n.x && a.y == n.y)
+        if (a.w != n.w || a.h != n.h || a.x != n.x || a.y != n.y)
+            continue;
+        const int rank = (int)a.index == requested_                           ? 0
+                         : a.serves(desired_)                                  ? 1
+                         : a.serves(kPanelLayout) && catalogue_only(desired_) ? 2
+                         : a.serves(kMapLayout)                                ? 3
+                                                                               : 4;
+        if (rank < best) {
+            best = rank;
             found = (int)i;
+        }
     }
     if (found < 0)
         return "no area of the session has its rect";
     have_notice_ = true;
     last_notice_ = n;
     active_ = found;
+    /* the phone on another area than the one asked for (a new connection
+     * starts at the first): asked again, once until it is on it */
+    if (requested_ >= 0 && (int)session_.areas[(size_t)found].index != requested_) {
+        if (!reasked_) {
+            reasked_ = true;
+            requested_ = -1;
+        }
+    } else {
+        reasked_ = false;
+    }
     update(n.ms);
     return nullptr;
 }
@@ -254,6 +279,8 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
     *text = "select " + std::to_string(request_seq_) + " " + std::to_string(index) + "\n";
     return true;
 }
+
+bool LayoutState::catalogue_only(const std::string &id) const { return area_of(id) < 0 && in_catalogue(id); }
 
 int LayoutState::area_of(const std::string &id) const
 {
