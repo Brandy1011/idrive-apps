@@ -155,9 +155,9 @@ function operands(buf, p, oplen) {
  * 'ret:<off>@<at>' what the call at `at` to `off` returned; anything else
  * unknown. Stack slots ([rbp+d], [rsp+d]) keep what is stored there.
  * Returns { ins (in address order), calls: [{ at, to (file offset, or null
- * for an indirect call), args: [rdi, rsi, rdx, rcx, r8, r9] }], seen: [{
- * at, v }] } for the instructions some path reaches, or null when the
- * function does not decode. */
+ * for an indirect call), args: [rdi, rsi, rdx, rcx, r8, r9] }], state (each
+ * instruction's registers on entry, by offset) } for the instructions some
+ * path reaches, or null when the function does not decode. */
 function trace(im, fn) {
     var buf = im.buf, end = Math.min(fn.end, fn.off + FN_MAX), ins = linear(buf, fn.off, end);
     if (!ins) return null;
@@ -241,14 +241,13 @@ function trace(im, fn) {
             if (changed && !queued[n]) { queued[n] = true; work.push(n); }
         });
     }
-    var calls = [], seen = [], reached = ins.filter(function (x) { return inState[x.at]; });
+    var calls = [], reached = ins.filter(function (x) { return inState[x.at]; });
     reached.forEach(function (x) {
         var v = inState[x.at];
-        seen.push({ at: x.at, v: v });
         if (x.i.kind === 'call' || x.i.kind === 'icall')
             calls.push({ at: x.at, to: x.i.kind === 'call' ? x.i.to : null, args: ARGS.map(function (r) { return v[r]; }) });
     });
-    return { ins: reached, calls: calls, seen: seen, state: inState };
+    return { ins: reached, calls: calls, state: inState };
 }
 
 function leaOf(e) { var m = /^lea:(\d+)$/.exec(e || ''); return m ? +m[1] : null; }
@@ -262,9 +261,6 @@ function funcsLoading(im, offs) {
     });
     return out;
 }
-
-/* Every function's start that a `call rel32` reaches: [file offsets]. */
-function callersOf(im, to) { return im.callers(to); }
 
 /* ---- the PLT: which stub calls which imported function ------------------- */
 
@@ -323,7 +319,6 @@ function sendOf(im, cf) {
         var set = typed[0].to;
         var nested = t.calls.filter(function (c) { return c.to === set && c.args[0] === top && isCf(c.args[1], cf.params) && (!params || c.args[2] === params); });
         if (nested.length !== 1 && on('send-params')) return;
-        var mode = t.calls.filter(function (c) { return c.to === set && isCf(c.args[1], cf.nightMode) && /^\[lea:\d+\+0\]$/.test(c.args[2] || ''); });
         /* The mode's two boolean slots: the lea + load pairs before the set.
          * Which is true: the one a jcc's taken branch after `test` reaches
          * when that jcc is jne. */
@@ -352,7 +347,7 @@ function sendOf(im, cf) {
         if (run === null) return;
         hits.push({ s: f.off, dict: dict, keycb: leaOf(made[0].args[2]), valcb: leaOf(made[0].args[3]), set: set, release: null,
                     rel: { t: t, params: params }, true: tr[0].va, false: fa.va, started: started,
-                    queue: +/^\[arg:7\+(\d+)\]$/.exec(q[0].args[0])[1], run: run, sync: q[0].to, mode: mode.length });
+                    queue: +/^\[arg:7\+(\d+)\]$/.exec(q[0].args[0])[1], run: run, sync: q[0].to });
     });
     if (hits.length !== 1 && (on('send-once') || !hits.length))
         return { err: 'AirPlayReceiverSessionSetNightMode: ' + (hits.length ? hits.length + ' functions' : 'no function') + ' build the night mode command' };
@@ -397,7 +392,7 @@ function commandOf(im, send) {
 function nightOf(im, send) {
     var buf = im.buf;
     /* the function taking the session's first word to send: mov rdi,[rdi] ; ... ; call send */
-    var senders = callersOf(im, send.s).map(function (p) { return im.func(p); }).filter(function (f) {
+    var senders = im.callers(send.s).map(function (p) { return im.func(p); }).filter(function (f) {
         var t = f && trace(im, f);
         return t && t.calls.some(function (c) { return c.to === send.s && c.args[0] === '[arg:7+0]'; });
     }).map(function (f) { return f.off; });
@@ -431,7 +426,7 @@ function nightOf(im, send) {
 function implFacts(im, t, senders, lock) {
     var buf = im.buf, sends = t.calls.filter(function (c) { return senders.indexOf(c.to) >= 0; });
     if (sends.length !== 1) return null;
-    var s = sends[0], m = /^\[arg:7\+(\d+)\]$/.exec(s.args[0] || ''), mode = /^.*$/.exec('');
+    var s = sends[0], m = /^\[arg:7\+(\d+)\]$/.exec(s.args[0] || '');
     var locks = t.calls.filter(function (c) { return c.to === lock && /^arg:7\+\d+$/.test(c.args[0] || '') && c.at < s.at; });
     /* the mutex held while it sends: the last one taken before */
     var held = locks.length ? locks[locks.length - 1] : null, mutex = held ? +/\+(\d+)$/.exec(held.args[0])[1] : null;
@@ -493,7 +488,7 @@ function infoOf(im, cf, send) {
     });
     if (hits.length !== 1 && (on('info-once') || !hits.length))
         return { err: 'AirPlayCopyServerInfo: ' + (hits.length ? hits.length + ' functions' : 'no function') + ' make a dictionary with cf("displays")' };
-    var h = hits[0], callers = callersOf(im, h.f.off), lea = E.leaRefs(im, [h.f.off])[h.f.off] || [];
+    var h = hits[0], callers = im.callers(h.f.off), lea = E.leaRefs(im, [h.f.off])[h.f.off] || [];
     if ((callers.length !== 1 || lea.length) && on('info-caller'))
         return { err: 'AirPlayCopyServerInfo: ' + callers.length + ' call sites and ' + lea.length + ' other references, not one call' };
     if (!callers.length) return { err: 'AirPlayCopyServerInfo: no call site' };
@@ -582,7 +577,7 @@ function through(im, to) {
 /* CFArrayAppendValue: what a dictionary made with `dict` is handed to with
  * an array made with `array`, in one function, everywhere the same. */
 function appendOf(im, send, arr) {
-    var callers = callersOf(im, arr.array).map(function (p) { return im.func(p); }).filter(Boolean), seen = {}, ts = [];
+    var callers = im.callers(arr.array).map(function (p) { return im.func(p); }).filter(Boolean), seen = {}, ts = [];
     callers.forEach(function (f) {
         if (seen[f.off]) return;
         seen[f.off] = true;
@@ -671,11 +666,9 @@ function lib(buf, opts) {
     };
     var bad = FACTS.filter(function (k) { return typeof f[k] !== 'number' || f[k] === null || isNaN(f[k]); });
     if (bad.length) return fail(out, 'not placed: ' + bad.join(', '));
-    /* the boolean objects: their slots' relocations name them */
     out.ok = true;
     out.facts = f;
-    out.boolSlots = { true: send.true, false: send.false };
     return out;
 }
 
-module.exports = { trace: trace, pltStub: pltStub, Image: E.Image, lib: lib, CHECKS: CHECKS, FACTS: FACTS, FIELDS: FIELDS };
+module.exports = { lib: lib, CHECKS: CHECKS, FACTS: FACTS, FIELDS: FIELDS };

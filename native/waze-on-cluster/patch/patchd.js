@@ -2614,6 +2614,7 @@ function recordReboots(times) {
  * carplay.service's user, and the preload rewrites whole in one write:
  *
  *   wocviewstate 1
+ *   pid <carplay's>
  *   hooks on | hooks off <reason words...>
  *   panels-info 0|1|-
  *   panels-dropped 0|1
@@ -2622,8 +2623,9 @@ function recordReboots(times) {
  * panels-info: whether the running or last connection got the same view (-:
  * none yet); panels-dropped 1: the preload gave it up because CarPlay kept
  * disconnecting. patchd then turns same_view off and keeps dropped (shown
- * until the owner ticks it again). Anything else, an empty file or none is
- * unknown. */
+ * until the owner ticks it again). A report of a carplay no longer
+ * running (one started without the preload since), anything else, an
+ * empty file or none is unknown. */
 var CARPLAY_VIEW_FILE = path.join(STATE_DIR, 'carplay-view.json');
 var VIEW_SETTINGS = path.join(inmem.RUN_DIR, 'carplay-view');
 var VIEW_STATE = path.join(inmem.RUN_DIR, 'carplay-view.state');
@@ -2649,7 +2651,7 @@ function readCarplayView() {
 function carplayViewText(v) { return JSON.stringify({ colours: v.colours, same_view: v.same_view, dropped: v.dropped }) + '\n'; }
 function viewSettingsText(v) { return 'wocview 1\ncolours ' + v.colours + '\npanels ' + v.same_view + '\nend\n'; }
 
-/* VIEW_STATE's report: {hooks: true|false, why, panelsInfo: 0|1|null,
+/* VIEW_STATE's report: {pid, hooks: true|false, why, panelsInfo: 0|1|null,
  * dropped: 0|1}, or null when it is not one. */
 function parseViewState(text) {
     if (typeof text !== 'string') return null;
@@ -2659,7 +2661,10 @@ function parseViewState(text) {
     var s = {}, m;
     for (var i = 1; i < lines.length - 1; i++) {
         var l = lines[i];
-        if ((m = /^hooks (on|off)(?: (\S.*))?$/.exec(l)) && (m[1] === 'on') === (m[2] === undefined)) {
+        if ((m = /^pid ([1-9]\d{0,9})$/.exec(l))) {
+            if ('pid' in s) return null;
+            s.pid = Number(m[1]);
+        } else if ((m = /^hooks (on|off)(?: (\S.*))?$/.exec(l)) && (m[1] === 'on') === (m[2] === undefined)) {
             if ('hooks' in s) return null;
             s.hooks = m[1] === 'on';
             s.why = m[2] === undefined ? null : m[2];
@@ -2671,9 +2676,13 @@ function parseViewState(text) {
             s.dropped = Number(m[1]);
         } else return null;
     }
-    return 'hooks' in s && 'panelsInfo' in s && 'dropped' in s ? s : null;
+    return 'pid' in s && 'hooks' in s && 'panelsInfo' in s && 'dropped' in s ? s : null;
 }
-function readViewState() { return parseViewState(readText(VIEW_STATE)); }
+/* The report, while the carplay that wrote it runs. */
+function readViewState() {
+    var s = parseViewState(readText(VIEW_STATE));
+    return s && fs.existsSync(path.join(PROC_DIR, String(s.pid))) ? s : null;
+}
 /* VIEW_STATE's text and when it was written. */
 function viewStateKey() {
     try { return fs.statSync(VIEW_STATE).mtime.getTime() + ':' + fs.readFileSync(VIEW_STATE, 'utf8'); } catch (e) { return null; }

@@ -8,7 +8,8 @@
  * carplay-view.json and the settings file, the reply and a status carrying
  * it; a bad value refused and nothing written; the same value again writes
  * nothing; the preload's state file read strictly (hooks on, hooks off with
- * its reason, panels-info, anything else unknown), each change of it a
+ * its reason, panels-info; a report without the pid of a running process,
+ * or anything else, unknown), each change of it a
  * status; the preload giving same_view up: off, dropped, saved, a status
  * without asking; ticked again: dropped cleared, the report from before not
  * a new drop, a new one is; both files written again when the folder is
@@ -119,7 +120,7 @@ async function listening(n) {
 function viewIs(v, want) { return JSON.stringify(v) === JSON.stringify(want); }
 function settings(colours, panels) { return 'wocview 1\ncolours ' + colours + '\npanels ' + (panels || 0) + '\nend\n'; }
 function saved(colours, same, dropped) { return JSON.stringify({ colours: colours, same_view: same, dropped: dropped }) + '\n'; }
-function stateText(info, dropped) { return 'wocviewstate 1\nhooks on\npanels-info ' + info + '\npanels-dropped ' + dropped + '\nend\n'; }
+function stateText(info, dropped) { return 'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info ' + info + '\npanels-dropped ' + dropped + '\nend\n'; }
 /* The preload's report, written whole in one write as the preload does. */
 function report(text) { fs.writeFileSync(STATE, text); }
 
@@ -155,27 +156,29 @@ function report(text) { fs.writeFileSync(STATE, text); }
 
     /* the preload's report */
     var n = c.msgs.length;
-    report('wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\nend\n');
+    report('wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\nend\n');
     s = await c.wait('a status with the hooks on', function (m) { return m.ev === 'status' && m.carplay_view.supported === true; }, n);
     ok('hooks on: supported, a status without asking', viewIs(s.carplay_view,
         { colours: 'day', same_view: 0, dropped: false, supported: true, hooks_why: null, panels_info: null }));
     n = c.msgs.length;
-    report('wocviewstate 1\nhooks off no colour mode function found\npanels-info -\npanels-dropped 0\nend\n');
+    report('wocviewstate 1\npid ' + process.pid + '\nhooks off no colour mode function found\npanels-info -\npanels-dropped 0\nend\n');
     s = await c.wait('a status with the hooks off', function (m) { return m.ev === 'status' && m.carplay_view.supported === false; }, n);
     ok('hooks off: not supported, with the reason', s.carplay_view.hooks_why === 'no colour mode function found');
     var bad = [
         '',
-        'wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\n',
-        'wocviewstate 2\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks on\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks on\nhooks off x\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks off\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks on now\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\npanels-info -\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks on\npanels-info 2\npanels-dropped 0\nend\n',
-        'wocviewstate 1\nhooks on\npanels-info -\nend\n',
-        'wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\nextra 1\nend\n',
-        'wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\nend\nmore\n'
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\n',
+        'wocviewstate 2\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\nhooks off x\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks off\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on now\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid 999999999\nhooks on\npanels-info -\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info 2\npanels-dropped 0\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\nextra 1\nend\n',
+        'wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\nend\nmore\n'
     ];
     report(stateText(0, 0));
     s = await c.status();
@@ -236,7 +239,7 @@ function report(text) { fs.writeFileSync(STATE, text); }
     ok('the folder emptied: both files written again at the next status', read(SETTINGS) === settings('day', 1) && read(STATE) === '' &&
         fs.statSync(STATE).uid === UID && s.carplay_view.supported === null);
     n = c.msgs.length;
-    report('wocviewstate 1\nhooks on\npanels-info -\npanels-dropped 0\nend\n');
+    report('wocviewstate 1\npid ' + process.pid + '\nhooks on\npanels-info -\npanels-dropped 0\nend\n');
     s = await c.wait('a status with the hooks on', function (m) { return m.ev === 'status' && m.carplay_view.supported === true; }, n);
     ok('the new state file watched too', !!s);
     fs.unlinkSync(SETTINGS);

@@ -297,26 +297,29 @@ out=$(vrun "$W/pv" night state2 wait night1 night0 wait commands)
 [ -z "$(echo "$out" | grep '^command')" ] && ok "view: Night: nothing sent before the phone named its cluster, the car's mode not followed" || bad "view fixed: '$out'"
 out=$(vrun "$W/pv" info state2 wait commands night1 wait commands)
 [ "$(echo "$out" | grep '^command' | tail -1)" = "command setNightMode nightMode true uuid $CL" ] && ok "view: Auto: the car's night mirrored to the cluster" || bad "view mirror: '$out'"
-out=$(vrun "$W/pv" auto+panels info)
+out=$(vrun "$W/pv" auto+panels wait info)
 [ "$(echo "$out" | sed -n 1,3p)" = "info cluster nightMode 1 keys 2
 panel uid $MAIN 1920 720 290 109 properties [] streams 1 originXPixels 0 originYPixels 0 zIndex 0 uuid $MAIN
 panel uid $CL 1088 480 138 61 properties [Instrument Cluster] streams 1 originXPixels 0 originYPixels 0 zIndex 0 uuid $CL" ] \
     && grep -q '^panels-info 1$' "$W/view.state" && ok "view: Same map view: displayPanels, one panel a display, the cluster an Instrument Cluster" || bad "view panels: '$out' $(cat "$W/err" "$W/view.state")"
-out=$(vrun "$W/pv" auto+panels info info info info info info info)
+out=$(vrun "$W/pv" auto+panels wait info info info info info info info)
 [ "$(echo "$out" | grep -c '^panel uid')" -eq 10 ] && [ "$(echo "$out" | tail -1)" = "info cluster nightMode 1 keys 1" ] && grep -q '^panels-dropped 1$' "$W/view.state" \
     && ok "view: the phone asking /info again and again with no lasting session: panels left out after 5, the state says so" || bad "view drop: '$out' $(cat "$W/view.state")"
-out=$(vrun "$W/pv" auto+panels info state2 wait wait wait info)
+out=$(vrun "$W/pv" auto+panels wait info info info info info info auto wait auto+panels wait info)
+[ "$(echo "$out" | grep -c '^panel uid')" -eq 12 ] && grep -q '^panels-dropped 0$' "$W/view.state" \
+    && ok "view: Same map view turned on again after a drop: panels again, the count afresh" || bad "view re-tick: '$out' $(cat "$W/view.state")"
+out=$(vrun "$W/pv" auto+panels wait info state2 wait wait wait info)
 [ "$(echo "$out" | grep -c '^panel uid')" -eq 4 ] && ok "view: a connection's two /info answers: panels in both" || bad "view keep: '$out'"
 export WOC_TEST_DISPLAYS=1
-out=$(vrun "$W/pv" auto+panels info)
+out=$(vrun "$W/pv" auto+panels wait info)
 unset WOC_TEST_DISPLAYS
 [ "$out" = "info cluster nightMode -1 keys 1" ] && grep -q 'not two displays' "$W/err" && ok "view: one display: /info left as it is" || bad "view one display: '$out' $(cat "$W/err")"
 out=$(vrun "$W/pv" newstate wait)
-[ "$(cat "$W/view.state")" = "wocviewstate 1
+[ "$(sed 2d "$W/view.state")" = "wocviewstate 1
 hooks on
 panels-info -
 panels-dropped 0
-end" ] && ok "view: a state file made after carplay started gets the state" || bad "view late state: $(cat "$W/view.state" "$W/err")"
+end" ] && grep -q '^pid [1-9][0-9]*$' "$W/view.state" && ok "view: a state file made after carplay started gets the state, carplay's pid in it" || bad "view late state: $(cat "$W/view.state" "$W/err")"
 rm -f "$W/view.conf"
 out=$(vrun "$W/pv-other" hooked info night0 state2 wait commands)
 [ "$out" = "night stock

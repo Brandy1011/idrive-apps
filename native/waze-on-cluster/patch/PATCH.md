@@ -1261,10 +1261,12 @@ phone reads `/info` once a connection, and no session command describes a
 display again, so the setting applies from the phone's next connection.
 
 A phone that does not take the panels ends its session and connects again.
-When 6 `/info` answers with panels fall within 180 s and no session has
-lasted 20 s since the first of them, the panels are left out for the rest
-of carplay's run and the state file says `panels-dropped 1`; `patchd` then
-turns the setting off and keeps it off until the owner ticks it again.
+When a 6th `/info` answer would carry panels within 180 s of the first of
+5 that did, with no session lasting 20 s since that first one, it and the
+next ones leave the panels out and
+the state file says `panels-dropped 1`; `patchd` then turns the setting off
+and keeps it off until the owner ticks it again, which starts the count
+afresh.
 
 **The files** (`/run/woc-preload`, RAM):
 
@@ -1273,9 +1275,10 @@ turns the setting off and keeps it off until the owner ticks it again.
   auto|day|night`, `panels 0|1`, `end`. Any other text counts as Auto and no
   panels.
 - `carplay-view.state`, made empty by `patchd` for carplay's user, written
-  whole by the library: `wocviewstate 1`, `hooks on` or `hooks off <why>`,
-  `panels-info 0|1|-` (what the last `/info` had), `panels-dropped 0|1`,
-  `end`.
+  whole by the library: `wocviewstate 1`, `pid <carplay's>`, `hooks on`
+  or `hooks off <why>`, `panels-info 0|1|-` (what the last `/info` had),
+  `panels-dropped 0|1`, `end`. `patchd` takes it only while that process
+  runs, so a carplay started without the library shows the settings greyed.
 
 ### Android Auto in memory
 

@@ -1374,18 +1374,18 @@ static void guidance_init(void) {
  *     they are Auto, and when a session starts (its state 2, or another
  *     session object);
  *   - Same map view's safeguard: a phone that does not take the panels
- *     tears its session down and connects again. When PANELS_TRIES /info
- *     answers with panels fall within PANELS_WINDOW s with no session
- *     lasting PANELS_LONG s since the first of them, the panels are left
- *     out from then on and the state file says so (patchd turns the setting
- *     off).
+ *     tears its session down and connects again. When an /info answer
+ *     would carry panels after PANELS_TRIES - 1 that did, all within
+ *     PANELS_WINDOW s, with no session lasting PANELS_LONG s since the first
+ *     of them, the panels are left out and the state file says so (patchd
+ *     turns the setting off), until the settings turn them on again.
  *
  * The settings file (patchd's, read whole): "wocview 1", "colours
  * auto|day|night", "panels 0|1", "end"; any other text keeps Auto and no
  * panels. The state file (made by patchd for carplay's user; written whole,
- * in one write, never created here): "wocviewstate 1", "hooks on" or
- * "hooks off <why>", "panels-info 0|1|-" (what the last /info had),
- * "panels-dropped 0|1", "end". */
+ * in one write, never created here): "wocviewstate 1", "pid <carplay's>",
+ * "hooks on" or "hooks off <why>", "panels-info 0|1|-" (what the last
+ * /info had), "panels-dropped 0|1", "end". */
 
 enum { VF_NIGHT, VF_IMPL, VF_MUTEX, VF_STATE, VF_SESSION, VF_VALID, VF_MODE, VF_COMMAND, VF_DICT, VF_KEYCB, VF_VALCB, VF_SET,
        VF_RELEASE, VF_TRUE, VF_FALSE, VF_INFO, VF_SITE, VF_GET, VF_CSTR, VF_CPTR, VF_SETINT, VF_ARRAY, VF_ARRAYCB, VF_APPEND,
@@ -1479,7 +1479,7 @@ static unsigned char str_head[2];
  * panels went out, whether they are left out, and when a session that
  * started last lasted PANELS_LONG s */
 static long panels_at[PANELS_TRIES];
-static int panels_n, panels_dropped, panels_info = -1;
+static int panels_n, panels_dropped, panels_said, panels_info = -1;
 static long long_at;
 static int state_lock;
 static char view_why[160];
@@ -1510,8 +1510,8 @@ static void view_state(void) {
     char out[300];
     lock(&state_lock);
     int info = panels_info, dropped = panels_dropped;
-    int n = snprintf(out, sizeof out, "wocviewstate 1\nhooks %s%s%s\npanels-info %s\npanels-dropped %d\nend\n",
-                     view_why[0] ? "off " : "on", view_why[0] ? view_why : "", "", info < 0 ? "-" : info ? "1" : "0", dropped);
+    int n = snprintf(out, sizeof out, "wocviewstate 1\npid %ld\nhooks %s%s\npanels-info %s\npanels-dropped %d\nend\n", (long)getpid(),
+                     view_why[0] ? "off " : "on", view_why, info < 0 ? "-" : info ? "1" : "0", dropped);
     unlock(&state_lock);
     if (n <= 0 || n >= (int)sizeof out) return;
     int saved = errno, fd = open(vp.state, O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
@@ -1740,10 +1740,11 @@ static void *view_info(void *a, void *b, void *c) {
         if (list) ((cfrel_fn)VA(VF_RELEASE))(list);
     }
     lock(&state_lock);
-    int changed = panels_info != panels;
+    int changed = panels_info != panels || panels_said != panels_dropped;
     panels_info = panels;
+    panels_said = panels_dropped;
     unlock(&state_lock);
-    if (changed || panels_dropped) view_state();
+    if (changed) view_state();
     return info;
 }
 
@@ -1766,6 +1767,14 @@ static void *view_thread(void *arg) {
         if (reread) {
             int c, p, was_c = __atomic_load_n(&view_colours, __ATOMIC_ACQUIRE);
             if (view_read(&c, &p) < 0) { c = 0; p = 0; }
+            if (p && !__atomic_load_n(&view_panels, __ATOMIC_ACQUIRE)) {
+                /* turned on again: the safeguard starts afresh */
+                lock(&state_lock);
+                int was = panels_dropped;
+                panels_dropped = panels_n = 0;
+                unlock(&state_lock);
+                if (was) view_state();
+            }
             __atomic_store_n(&view_colours, c, __ATOMIC_RELEASE);
             __atomic_store_n(&view_panels, p, __ATOMIC_RELEASE);
             if (c != was_c) send_cluster("the colours changed");

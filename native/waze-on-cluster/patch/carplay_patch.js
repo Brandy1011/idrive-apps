@@ -938,7 +938,8 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
 function viewLine() {
     var lib;
     try { lib = fs.readFileSync(CINEMO_CP); } catch (e) { return { why: CINEMO_CP + ': ' + e.code }; }
-    var r = viewLocate.lib(lib);
+    var r;
+    try { r = viewLocate.lib(lib); } catch (e) { return { why: 'locating ' + CINEMO_CP + ': ' + e.message }; }
     if (!r.ok) return { why: r.reason };
     if (!/^[0-9a-f]{2,128}$/.test(r.buildId || '')) return { why: CINEMO_CP + ': no build-id' };
     return { line: ['cp-view', VIEW_CONF, VIEW_STATE, r.buildId].concat(viewLocate.FACTS.map(function (k) { return r.facts[k].toString(16); })).join(' ') };
