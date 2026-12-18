@@ -249,7 +249,7 @@ void MapFeed::make_layer()
     layer_ = client_.video(lo_, vo);
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
-    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u%s%s", lo_.target.c_str(), tw, th, q.w, q.h, q.x, q.y,
+    log_info("render: map layer on %s (%ux%u), quad %ux%u at %d,%d%s%s", lo_.target.c_str(), tw, th, q.w, q.h, lo_.x, lo_.y,
              part_.set() ? ", the part made to it by VPP on the GPU"
              : scaling_  ? ", the frame scaled to it on the head unit"
                          : "",

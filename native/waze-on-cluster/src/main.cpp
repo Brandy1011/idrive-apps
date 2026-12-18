@@ -282,13 +282,16 @@ public:
     }
     int fd() const { return fd_; }
 
-    /* Each view notice waiting on the socket. */
+    /* Each view notice waiting on the socket; any other datagram (carplay's
+     * gate probe) ignored. */
     void read_notices()
     {
         char buf[128];
         ssize_t n;
         while ((n = recv(fd_, buf, sizeof buf, 0)) > 0) {
             ViewNotice v;
+            if (n < 5 || memcmp(buf, "view ", 5) != 0)
+                continue;
             if (!parse_notice(buf, (size_t)n, &v)) {
                 log_warn("layouts: a view notice that is not \"view <w> <h> <x> <y> <ms>\": ignored");
                 continue;
