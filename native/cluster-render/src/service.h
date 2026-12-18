@@ -144,6 +144,7 @@ private:
     bool counters_written_ = false;
     void sample(int64_t now_ms);
     void write_counters();
+    bool write_beside(const char *name, const std::string &text);
     static const int64_t kProbeMs = 100;
     LinkProbe probe_;
     int64_t probe_ms_ = -1;

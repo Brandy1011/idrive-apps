@@ -9,8 +9,9 @@
 #
 #   make test                 every host test: the kit, slot arbitration, the
 #                             RAMSES console reader, the upload governor, the
-#                             stack, layers, compositor, video composites and
-#                             hidden tiles on a fake renderer, the receive buffer,
+#                             upload's step timings, the stack, layers,
+#                             compositor, video composites and hidden tiles
+#                             on a fake renderer, the receive buffer,
 #                             scene files and their edits, the settings and their
 #                             drop-ins, the service over its socket
 #                             with the C++ client, its memory over a day of
@@ -60,7 +61,7 @@ T = $(BUILD)/target
 H = $(BUILD)/host
 
 KIT_SRC  = kit/dirty_tiles.cpp kit/yuv_atlas.cpp kit/block_pack.cpp
-CORE_SRC = src/slots.cpp src/governor.cpp src/stack.cpp src/recv_buffer.cpp src/layer.cpp src/map_upload.cpp src/video_layer.cpp \
+CORE_SRC = src/slots.cpp src/governor.cpp src/stack.cpp src/recv_buffer.cpp src/layer.cpp src/map_upload.cpp src/stage_times.cpp src/video_layer.cpp \
            src/video_composite.cpp src/mesh_layer.cpp src/occlusion.cpp src/asset.cpp src/canvas.cpp src/curves.cpp src/compositor.cpp src/scene_file.cpp \
            src/scene_edit.cpp src/text_layer.cpp \
            src/server.cpp src/service.cpp src/dcsm2_port.cpp src/dcsm27_port.cpp src/ramses_console.cpp \
@@ -75,7 +76,7 @@ CLIENT_SRC = client/client.cpp client/protocol.cpp client/text.cpp
 	test-ramses test-ramses27 test-dlt clean
 
 KIT_TESTS = $(H)/map_upload_test $(H)/yuv_atlas_test $(H)/frame_clock_test $(H)/block_pack_test
-CPP_TESTS = $(H)/log_test $(H)/slots_test $(H)/governor_test $(H)/ceiling_test $(H)/compositor_test $(H)/video_composite_test \
+CPP_TESTS = $(H)/log_test $(H)/stage_times_test $(H)/slots_test $(H)/governor_test $(H)/ceiling_test $(H)/compositor_test $(H)/video_composite_test \
 	$(H)/occlusion_test \
 	$(H)/service_test $(H)/idle_memory_test \
 	$(H)/dcsm2_port_test $(H)/ramses_console_test $(H)/ramses_dlt_test $(H)/dcsm27_port_test $(H)/generation_test $(H)/holds_test \
@@ -166,6 +167,9 @@ $(KO)/%.o: %.cpp
 	$(CXX) $(CXXFLAGS) -Ikit -MMD -MP -c -o $@ $<
 
 -include $(wildcard $(O)/*/*.d $(KO)/*/*.d)
+
+$(H)/stage_times_test: $(O)/test/stage_times_test.o $(O)/src/stage_times.o
+	$(CXX) $(CXXFLAGS) -o $@ $^
 
 $(H)/log_test: $(O)/test/log_test.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread

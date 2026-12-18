@@ -3,6 +3,7 @@
 #include "service.h"
 
 #include <fcntl.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -283,6 +284,8 @@ void Service::sample(int64_t now_ms)
     written_ = w;
     if (more || !counters_written_)
         write_counters();
+    if (comp_->stage_times().tick(now_ms, StageTimes::thread_cpu_ns(), (int64_t)time(nullptr)))
+        write_beside("stages.txt", comp_->stage_times().text());
     /* CLOCK_BOOTTIME went on further than the loop's clock: a suspend. */
     const int64_t boot = server_->boot_clock ? server_->boot_clock() : -1;
     if (boot >= 0 && second_boot_ms_ >= 0 && (boot - second_boot_ms_) - (now_ms - second_ms_) > 1000)
@@ -293,28 +296,35 @@ void Service::sample(int64_t now_ms)
     second_ms_ = now_ms;
 }
 
+/* A file beside status.txt, replaced whole. */
+bool Service::write_beside(const char *name, const std::string &text)
+{
+    const size_t slash = cfg_.status_path.rfind('/');
+    if (slash == std::string::npos)
+        return false;
+    const std::string path = cfg_.status_path.substr(0, slash + 1) + name, tmp = path + ".tmp";
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    const bool whole = write(fd, text.data(), text.size()) == (ssize_t)text.size();
+    close(fd);
+    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
+        return true;
+    unlink(tmp.c_str());
+    return false;
+}
+
 /* counters.txt beside status.txt, rewritten each second something was
  * written: every layer's bytes, frames and budget holds since the start,
  * for a reader to take the rates from. */
 void Service::write_counters()
 {
-    const size_t slash = cfg_.status_path.rfind('/');
-    if (slash == std::string::npos)
-        return;
-    const std::string path = cfg_.status_path.substr(0, slash + 1) + "counters.txt", tmp = path + ".tmp";
     char text[160];
-    const int n = std::snprintf(text, sizeof text, "upload: bytes=%llu frames=%llu holds=%llu\n",
-                                (unsigned long long)uploaded_.bytes, (unsigned long long)uploaded_.frames,
-                                (unsigned long long)uploaded_.holds);
-    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0)
-        return;
-    const bool whole = write(fd, text, (size_t)n) == (ssize_t)n;
-    close(fd);
-    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
+    std::snprintf(text, sizeof text, "upload: bytes=%llu frames=%llu holds=%llu\n",
+                  (unsigned long long)uploaded_.bytes, (unsigned long long)uploaded_.frames,
+                  (unsigned long long)uploaded_.holds);
+    if (write_beside("counters.txt", text))
         counters_written_ = true;
-    else
-        unlink(tmp.c_str());
 }
 
 void Service::log_minute(int64_t now_ms)
