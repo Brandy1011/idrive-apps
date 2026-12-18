@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0
+
 **Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
 top**.
 
