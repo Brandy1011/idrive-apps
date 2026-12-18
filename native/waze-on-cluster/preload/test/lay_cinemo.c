@@ -17,7 +17,8 @@
  *                                     adjacency; 0xd while a session
  *                                     initialises; with WOC_TEST_LAY=refuse,
  *                                     0x5 for an info whose cluster has more
- *                                     than one area
+ *                                     than one area (refuse-catalogue: more
+ *                                     than two)
  *   31 UpdateViewArea(uuid, ms, index, adjacent, count)
  *                                     keeps the call; 0xd unless a session
  *                                     has started
@@ -93,6 +94,7 @@ static int set_info(void *self, void *info) {
         if (!uuid || strcmp(uuid, UUID) != 0) continue;
         const char *env = getenv("WOC_TEST_LAY");
         if (env && strcmp(env, "refuse") == 0 && u64(e, 0x48) > 1) return 0x5;
+        if (env && strcmp(env, "refuse-catalogue") == 0 && u64(e, 0x48) > 2) return 0x5;
         sir_calls++;
         sir_px[0] = u32(e, 0x1c); sir_px[1] = u32(e, 0x18);     /* held height, then width */
         sir_mm[0] = u32(e, 0x24); sir_mm[1] = u32(e, 0x20);

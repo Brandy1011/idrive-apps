@@ -17,7 +17,7 @@
 #include <time.h>
 
 #define EXPORT __attribute__((visibility("default")))
-#define SOURCES 16
+#define SOURCES 32
 
 struct source { int fd; void *chan; int (*io)(void *, int, void *); int (*timer)(void *); void *data; long every, due; };
 static struct source sources[SOURCES];

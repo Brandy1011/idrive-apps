@@ -1844,26 +1844,36 @@ static void kf_watch_start(void) {
  *     session's state back: again every LAY_BUSY_MS, LAY_BUSY_TRIES times at
  *     most). carplay handing Cinemo its info during a session keeps the
  *     session's areas;
- *   - a refusal: a session that ends within LAY_SHORT_MS of its start with
- *     no cluster view notice, twice within LAY_WINDOW_MS. Refused with the
- *     catalogue's layouts, the next sessions get the built-ins only until the
- *     catalogue changes; refused with the built-ins only, carplay's own one
- *     area for the rest of carplay's run. Cinemo refusing the areas does the
- *     same at once. Nothing is retried in a loop.
+ *   - a refusal: a session that ends within LAY_SHORT_MS of its start
+ *     before any cluster view notice, twice within LAY_WINDOW_MS, with areas
+ *     that have not given a cluster picture in this carplay run (areas that
+ *     have are taken by the phone: a session ending early is the
+ *     connection's). Refused with the catalogue's layouts, the next sessions
+ *     get the built-ins only until the catalogue changes; if the built-ins
+ *     are then refused as well before any picture, it was the connection:
+ *     the catalogue is declared again (once for that catalogue). Refused
+ *     with the built-ins only, carplay's own one area for the rest of
+ *     carplay's run. Cinemo refusing the catalogue's areas gets the
+ *     built-ins at once, until the catalogue changes; refusing the
+ *     built-ins, carplay's own area for the rest of carplay's run. Nothing
+ *     is retried in a loop.
  *
- * The catalogue (patchd's): "woclayouts 1", "gen <16 hex>", lines "layout
- * <owner>/<name> <w> <h> <safe w> <safe h> <safe x> <safe y>", "end"; a
- * file missing or not whole means the built-ins alone (gen "builtin").
- * Layouts are sorted by id, those of one geometry share an area, at most
- * LAY_MAX areas in all (the rest left out, said). */
+ * The catalogue (patchd's layouts.js): "woclayouts 1", "gen <16 hex>",
+ * lines "layout <owner>/<name> <w> <h> <safe w> <safe h> <safe x> <safe
+ * y>", "end"; an id ^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9_-]{0,31}$,
+ * w 64-1920 a multiple of 4, h an even 32-720, the safe area at least 8x16
+ * inside; at most LAY_LINES layouts and LAY_FILE_MAX bytes (patchd writes
+ * no more). A file missing or not whole means the built-ins alone (gen
+ * "builtin"). Layouts are sorted by id, those of one geometry share an
+ * area, at most LAY_MAX areas in all (the rest left out, said). */
 
 enum { LF_DISPLAYS, LF_NDISPLAYS, LF_DSTRIDE, LF_UUID, LF_PX, LF_MM, LF_AREAS, LF_NAREAS, LF_ASTRIDE, LF_ASAFE, LF_ATRANS, LF_INIT, LF_ADJ,
        LF_NADJ, LF_CBSIZE, LF_CBINIT, LF_CBFINAL, LF_CBSTARTED, LF_CBVIEW };
 enum { LG_W, LG_H, LG_MMW, LG_MMH, LG_SW, LG_SH, LG_SX, LG_SY };
 
 #define LAY_MAX 2000            /* areas the phone is given at most (iOS connects with 2000) */
-#define LAY_LINES 8192          /* catalogue lines read at most */
-#define LAY_FILE_MAX (1024 * 1024)
+#define LAY_LINES 8192          /* catalogue layouts read at most (layouts.js MAX_LINES) */
+#define LAY_FILE_MAX (1024 * 1024)   /* catalogue bytes read at most (layouts.js MAX_BYTES) */
 #define LAY_DISPLAYS_MAX 8
 #define LAY_CB_MAX 0x400
 #define LAY_PANEL_W 1920
@@ -1873,7 +1883,7 @@ enum { LG_W, LG_H, LG_MMW, LG_MMH, LG_SW, LG_SH, LG_SX, LG_SY };
 #define LAY_RETRY_MS 2000
 #define LAY_BUSY_MS 250
 #define LAY_BUSY_TRIES 20
-#define LAY_ID_MAX 100        /* an id: 63 + 1 + 32 characters and its NUL */
+#define LAY_ID_MAX 100        /* an id: 64 + 1 + 32 characters and its NUL */
 
 typedef int (*lay_sir_fn)(void *, void *);
 typedef int (*lay_cbs_fn)(void *, void *, const void *);
@@ -1901,8 +1911,11 @@ static struct lay_area *lay_tab;          /* the areas declared */
 static int lay_n;                         /* how many; 0: carplay's own */
 static int lay_kind;                      /* 0 carplay's own, 1 built-ins, 2 the catalogue's */
 static char lay_gen[24];                  /* the catalogue gen declared */
-static char lay_refused_gen[24];          /* a catalogue the phone refused */
-static int lay_builtins_refused, lay_cinemo_refused;
+static char lay_refused_gen[24];          /* a catalogue the phone or Cinemo refused */
+static char lay_ok_gen[24];               /* a catalogue that gave a cluster picture */
+static char lay_suspect_gen[24];          /* refused by the phone, until the built-ins give a picture */
+static char lay_restored_gen[24];         /* declared again once: the built-ins were refused too */
+static int lay_builtins_refused, lay_cinemo_refused, lay_builtins_ok;
 static void *lay_info, *lay_self;         /* carplay's last info and object */
 static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_retrying, lay_main, lay_main_bad;
 static int lay_session, lay_saw;
@@ -1992,6 +2005,19 @@ static void lay_write(const char *name, const char *text, size_t len) {
 }
 
 /* The session file: the areas declared, or off and why. */
+static void lay_session_file(const char *why);
+static void lay_free(struct lay_area *t, int n);
+static void lay_set_uuid(const char *u);
+/* The areas declared are carplay's own one: no table, no select pending. */
+static void lay_drop_table(void) {
+    lay_free(lay_tab, lay_n);
+    lay_tab = NULL;
+    lay_n = lay_kind = 0;
+    lay_gen[0] = 0;
+    lay_pending = 0;
+    lay_set_uuid("");
+}
+
 static void lay_session_file(const char *why) {
     if (!lay_n) {
         char t[300];
@@ -2039,17 +2065,19 @@ struct lay_entry { char id[LAY_ID_MAX]; uint32_t w, h, sw, sh, sx, sy; };
 
 static int lay_entry_cmp(const void *a, const void *b) { return strcmp(((const struct lay_entry *)a)->id, ((const struct lay_entry *)b)->id); }
 
-/* An id: <owner>/<name>, owner 1-63 of [A-Za-z0-9._-], name
- * ^[a-z0-9][a-z0-9_-]{0,31}$; not one of the built-ins. */
+/* An id, as patchd writes it and the render reads it: <owner>/<name>,
+ * ^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9_-]{0,31}$; not one of the
+ * built-ins. */
+static int lay_alnum(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); }
 static int lay_id_ok(const char *s, size_t len) {
     const char *slash = memchr(s, '/', len);
-    if (!slash || slash == s || slash - s > 63) return 0;
+    if (!slash || slash == s || slash - s > 64 || !lay_alnum(s[0])) return 0;
     for (const char *c = s; c < slash; c++)
-        if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '.' || *c == '_' || *c == '-')) return 0;
+        if (!(lay_alnum(*c) || *c == '.' || *c == '_' || *c == '-')) return 0;
     size_t nl = len - (size_t)(slash - s) - 1;
-    if (nl < 1 || nl > 32 || !((slash[1] >= 'a' && slash[1] <= 'z') || (slash[1] >= '0' && slash[1] <= '9'))) return 0;
+    if (nl < 1 || nl > 32 || !lay_alnum(slash[1])) return 0;
     for (const char *c = slash + 1; c < s + len; c++)
-        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-')) return 0;
+        if (!(lay_alnum(*c) || *c == '_' || *c == '-')) return 0;
     return !(len == 7 && memcmp(s, "woc/map", 7) == 0) && !(len == 9 && memcmp(s, "woc/panel", 9) == 0);
 }
 
@@ -2064,13 +2092,14 @@ static long lay_num(const char *s, size_t len) {
     return v;
 }
 
-/* The catalogue's layouts into *out (malloc'd, sorted by id), their count
- * in *n and its gen; 0, or -1 with why (the built-ins alone then). */
-static int lay_catalogue(struct lay_entry **out, int *n, char *gen, size_t gcap, char *why, size_t wcap) {
+/* The catalogue at path: its layouts into *out (malloc'd, sorted by id),
+ * their count in *n and its gen; 0, or -1 with why (the built-ins alone
+ * then). */
+static int lay_catalogue(const char *path, struct lay_entry **out, int *n, char *gen, size_t gcap, char *why, size_t wcap) {
     struct stat st;
     *out = NULL;
     *n = 0;
-    int fd = open(lp.catalogue, O_RDONLY | O_CLOEXEC);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) { snprintf(why, wcap, "no catalogue (%s)", strerror(errno)); return -1; }
     if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > LAY_FILE_MAX) { close(fd); snprintf(why, wcap, "the catalogue is empty or too large"); return -1; }
     char *text = malloc((size_t)st.st_size + 1);
@@ -2106,7 +2135,7 @@ static int lay_catalogue(struct lay_entry **out, int *n, char *gen, size_t gcap,
             long v[6];
             for (int i = 0; i < 6; i++) { size_t lv; const char *f = field(&p, nl, &lv); v[i] = f ? lay_num(f, lv) : -1; }
             if (!a1 || !lay_id_ok(a1, l1) || l1 >= LAY_ID_MAX || field(&p, nl, &lx) || v[0] < 64 || v[0] > LAY_PANEL_W || v[1] < 32 ||
-                v[1] > LAY_PANEL_H || (v[0] | v[1]) & 1 || v[2] < 8 || v[3] < 16 || v[4] < 0 || v[5] < 0 || v[4] + v[2] > v[0] || v[5] + v[3] > v[1]) {
+                v[1] > LAY_PANEL_H || v[0] & 3 || v[1] & 1 || v[2] < 8 || v[3] < 16 || v[4] < 0 || v[5] < 0 || v[4] + v[2] > v[0] || v[5] + v[3] > v[1]) {
                 bad = 1;
                 snprintf(why, wcap, "the catalogue's line %d is not a layout", line);
                 break;
@@ -2145,27 +2174,35 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
     char why[160] = "";
     *kind = 1;
     gen[0] = 0;
-    if (!lay_builtins_refused && lay_catalogue(&e, &ne, gen, gcap, why, sizeof why) == 0 && strcmp(gen, lay_refused_gen) != 0) *kind = 2;
+    if (!lay_builtins_refused && lay_catalogue(lp.catalogue, &e, &ne, gen, gcap, why, sizeof why) == 0 && strcmp(gen, lay_refused_gen) != 0) *kind = 2;
     else if (why[0]) { static char said[160]; if (strcmp(said, why) != 0) { snprintf(said, sizeof said, "%s", why); lay_say("%s: the built-in layouts alone", why); } }
     struct lay_area *t = calloc((size_t)(*kind == 2 ? ne : 0) + 2, sizeof *t);
     if (!t) { free(e); return NULL; }
     t[0] = (struct lay_area){ g[LG_W], g[LG_H], g[LG_SW], g[LG_SH], g[LG_SX], g[LG_SY], strdup("woc/map") };
     t[1] = (struct lay_area){ LAY_PANEL_W, LAY_PANEL_H, LAY_PANEL_W, LAY_PANEL_H, 0, 0, strdup("woc/panel") };
-    int k = 2, dropped = 0;
-    for (int i = 0; *kind == 2 && i < ne; i++) {
+    int k = 2, dropped = 0, oom = !t[0].ids || !t[1].ids;
+    for (int i = 0; *kind == 2 && !oom && i < ne; i++) {
         int j = 0;
         for (; j < k; j++) {
             const struct lay_area *a = &t[j];
             if (a->w == e[i].w && a->h == e[i].h && a->sw == e[i].sw && a->sh == e[i].sh && a->sx == e[i].sx && a->sy == e[i].sy) break;
         }
         if (j == k && k >= LAY_MAX) { dropped++; continue; }
-        if (j == k) { t[k] = (struct lay_area){ e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy, strdup(e[i].id) }; k++; continue; }
+        if (j == k) {
+            char *id = strdup(e[i].id);
+            if (!id) { oom = 1; break; }
+            t[k++] = (struct lay_area){ e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy, id };
+            continue;
+        }
         size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = t[j].ids ? malloc(l) : NULL;
-        if (ids) { snprintf(ids, l, "%s,%s", t[j].ids, e[i].id); free(t[j].ids); t[j].ids = ids; }
+        char *ids = malloc(l);
+        if (!ids) { oom = 1; break; }
+        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
+        free(t[j].ids);
+        t[j].ids = ids;
     }
     free(e);
-    for (int i = 0; i < k; i++) if (!t[i].ids) { lay_free(t, k); return NULL; }
+    if (oom) { lay_free(t, k); return NULL; }
     if (dropped) lay_say("the catalogue %s: %d layouts left out, %d areas at most", gen, dropped, LAY_MAX);
     *n = k;
     return t;
@@ -2299,9 +2336,11 @@ static void lay_set_uuid(const char *u) {
  * LAY_BUSY_TRIES times in a row. */
 static int lay_busy_tries, lay_busy_armed;
 static void lay_settle(void);
+static int lay_on_main(void);
 static int lay_busy_again(void *data) {
     (void)data;
     lay_busy_armed = 0;
+    if (!lay_on_main()) return 0;
     lay_settle();
     return 0;
 }
@@ -2329,7 +2368,8 @@ static int lay_declare(void *self, void *info, int ours) {
     else if (!__atomic_load_n(&lay_cb_hooked, __ATOMIC_ACQUIRE)) snprintf(why, sizeof why, "the session callbacks are not hooked");
     else if (!lay_writable((char *)info + lp.f[LF_DISPLAYS])) snprintf(why, sizeof why, "carplay's info is not writable memory");
     else if (lay_gate(why, sizeof why) && lay_cluster(info, &disp, &nd, &at, uuid, why, sizeof why) == 0 &&
-             !(t = lay_session && lay_n ? lay_copy(&n, &kind, gen, sizeof gen) : lay_build(&n, &kind, gen, sizeof gen)))
+             !(t = lay_session && lay_n && !(lay_kind == 2 && strcmp(lay_gen, lay_refused_gen) == 0) ? lay_copy(&n, &kind, gen, sizeof gen)
+                                                                                                   : lay_build(&n, &kind, gen, sizeof gen)))
         snprintf(why, sizeof why, "no memory for the areas");
     if (!t) {
         static char said[240];
@@ -2341,11 +2381,7 @@ static int lay_declare(void *self, void *info, int ours) {
         snprintf(said, sizeof said, "%s", why);
         int r = sir(self, info);
         if (r == 0 || !ours) {
-            lay_free(lay_tab, lay_n);
-            lay_tab = NULL;
-            lay_n = lay_kind = 0;
-            lay_gen[0] = 0;
-            lay_set_uuid("");
+            lay_drop_table();
             lay_say("carplay's one area (%s)%s", why, r ? "; Cinemo refused it too" : "");
             lay_session_file(why);
         }
@@ -2391,16 +2427,19 @@ static int lay_declare(void *self, void *info, int ours) {
         /* busy with a session (0xd): Cinemo keeps what it had; ours wait
          * for the session's end, carplay's own call gets carplay's info */
         if (r == 0xd && ours) { lay_busy(); return r; }
+        /* the catalogue's areas refused: the built-ins alone, once, until
+         * the catalogue changes */
+        if (r != 0xd && kind == 2 && strcmp(gen, lay_refused_gen) != 0) {
+            snprintf(lay_refused_gen, sizeof lay_refused_gen, "%s", gen);
+            lay_say("Cinemo refused the catalogue %s's %d areas (0x%x): the built-in layouts until it changes", gen, n, (unsigned)r);
+            return lay_declare(self, info, 0);
+        }
         int rr = sir(self, info);
         if (r == 0xd && rr != 0) { lay_say("Cinemo is busy with a session (0xd): carplay's info gave 0x%x", (unsigned)rr); return rr; }
         if (r != 0xd) lay_cinemo_refused = 1;
-        lay_free(lay_tab, lay_n);
-        lay_tab = NULL;
-        lay_n = lay_kind = 0;
-        lay_gen[0] = 0;
-        lay_set_uuid("");
+        lay_drop_table();
         if (r == 0xd) snprintf(why, sizeof why, "Cinemo was busy with a session (0xd) and took carplay's info");
-        else snprintf(why, sizeof why, "Cinemo refused %d areas (0x%x): carplay's one area from now on", n, (unsigned)r);
+        else snprintf(why, sizeof why, "Cinemo refused the built-ins' %d areas (0x%x): carplay's one area from now on", n, (unsigned)r);
         lay_say("%s; carplay's info alone gave 0x%x", why, (unsigned)rr);
         lay_session_file(why);
         return rr;
@@ -2409,6 +2448,7 @@ static int lay_declare(void *self, void *info, int ours) {
     lay_tab = t;
     lay_n = n;
     lay_kind = kind;
+    lay_pending = 0;   /* a select of the table before is not one of this */
     snprintf(lay_gen, sizeof lay_gen, "%s", gen);
     lay_set_uuid(uuid);
     lay_busy_tries = 0;
@@ -2574,13 +2614,27 @@ static void lay_events(const char *b, ssize_t n) {
             if (!lay_session) { lay_session = 1; lay_t0 = now; lay_saw = 0; }
             if (lay_pending) lay_select(lay_pend_seq, lay_pend_index);
             break;
-        case 'v': lay_saw = 1; break;
+        case 'v':
+            lay_saw = 1;
+            /* the areas declared give a picture: the phone takes them */
+            if (lay_kind == 2 && strcmp(lay_ok_gen, lay_gen) != 0) snprintf(lay_ok_gen, sizeof lay_ok_gen, "%s", lay_gen);
+            if (lay_kind == 1 && !lay_builtins_ok) {
+                lay_builtins_ok = 1;
+                if (lay_suspect_gen[0]) lay_say("the built-in layouts give a picture: the catalogue %s stays refused until it changes", lay_suspect_gen);
+                lay_suspect_gen[0] = 0;
+            }
+            break;
         case 'f':
             if (!lay_session) break;
             lay_session = 0;
             settle = 1;
             if (!lay_n || lay_saw) { lay_refusals = 0; break; }
             if (now - lay_t0 >= LAY_SHORT_MS) break;
+            /* areas that gave a picture in this run: the connection's */
+            if ((lay_kind == 2 && strcmp(lay_ok_gen, lay_gen) == 0) || (lay_kind == 1 && lay_builtins_ok)) {
+                lay_say("a session ended after %ld ms with no cluster picture; its areas gave one before: kept", now - lay_t0);
+                break;
+            }
             if (lay_refusals && now - lay_refused_at > LAY_WINDOW_MS) lay_refusals = 0;
             lay_refusals++;
             lay_refused_at = now;
@@ -2589,7 +2643,14 @@ static void lay_events(const char *b, ssize_t n) {
             lay_refusals = 0;
             if (lay_kind == 2) {
                 snprintf(lay_refused_gen, sizeof lay_refused_gen, "%s", lay_gen);
+                snprintf(lay_suspect_gen, sizeof lay_suspect_gen, "%s", lay_gen);
                 lay_say("the phone refused the catalogue %s: the built-in layouts from the next session until it changes", lay_gen);
+            } else if (lay_suspect_gen[0] && strcmp(lay_suspect_gen, lay_restored_gen) != 0) {
+                /* the built-ins refused as well: the connection, not the catalogue */
+                snprintf(lay_restored_gen, sizeof lay_restored_gen, "%s", lay_suspect_gen);
+                lay_say("the built-in layouts refused as well: the catalogue %s again from the next session (once)", lay_suspect_gen);
+                lay_refused_gen[0] = 0;
+                lay_suspect_gen[0] = 0;
             } else {
                 lay_builtins_refused = 1;
                 lay_say("the phone refused the built-in layouts: carplay's one area from the next session");
@@ -2621,6 +2682,7 @@ static int lay_add(void) {
 }
 static int lay_retry(void *data) {
     (void)data;
+    if (!lay_on_main()) { lay_retrying = 0; return 0; }
     if (lay_add()) return 1;
     lay_retrying = 0;
     lay_settle();

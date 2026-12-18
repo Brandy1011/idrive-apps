@@ -456,9 +456,14 @@ case "$out" in *"sir 2 areas 2 px 1920x720"*) ok "layouts: the render's socket a
     *) bad "layouts late render: '$out' $(cat "$W/err")";; esac
 
 out=$(export WOC_TEST_LAY=refuse; lrun "$W/pl" 300)
-case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480 mm 138x61"*) grep -q 'Cinemo refused 2 areas (0x5)' "$W/err" && grep -q '^off Cinemo refused' "$LW/run/carplay.session" \
+case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480 mm 138x61"*) grep -q "Cinemo refused the built-ins' 2 areas (0x5)" "$W/err" && grep -q '^off Cinemo refused' "$LW/run/carplay.session" \
     && ok "layouts: Cinemo refusing the areas: carplay's info given again, its result returned, said" || bad "layouts refuse stderr: $(cat "$W/err" "$LW/run/carplay.session")";;
     *) bad "layouts refuse: '$out' $(cat "$W/err")";; esac
+out=$(export WOC_TEST_LAY=refuse-catalogue; lrun "$W/pl" 700 "0:cat=$CAT" "300:cat=$CAT2"; echo; cat "$LW/run/carplay.session")
+case "$out" in "ret 0 cb 0 0 0 sir 3 areas 2 px 1920x720"*"gen builtin"*) grep -q "Cinemo refused the catalogue 0123456789abcdef's 4 areas (0x5): the built-in layouts until it changes" "$W/err" \
+    && grep -q "Cinemo refused the catalogue fedcba9876543210's 3 areas (0x5)" "$W/err" \
+    && ok "layouts: Cinemo refusing the catalogue's areas: the built-ins at once, a changed catalogue tried again" || bad "layouts refuse catalogue stderr: $(cat "$W/err")";;
+    *) bad "layouts refuse catalogue: '$out' $(cat "$W/err")";; esac
 
 out=$(lrun "$W/pl" 600 "100:ev=i" "150:ev=s" "200:req=select 7 1" "400:ev=f"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"cb 1 1 1"*"uva 1 index 1 others 1 uuid dd44b566-fa53-4893-b573-b6344b262958"*"active 7 1 0") ok "layouts: select calls UpdateViewArea with the cluster's uuid, the index and every other one; carplay's callbacks still called";;
@@ -470,6 +475,9 @@ out=$(lrun "$W/pl" 600 "100:req=select 9 1" "200:ev=i" "300:ev=s"; echo; cat "$L
 case "$out" in *"uva 2 index 1 others 1"*"active 9 1 0") grep -q 'select 9: UpdateViewArea.* returned 0xd' "$W/err" \
     && ok "layouts: 0xd (no session) tried again when the session starts" || bad "layouts 0xd stderr: $(cat "$W/err")";;
     *) bad "layouts 0xd: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 800 "100:req=select 9 1" "200:cat=$CAT" "400:ev=i" "500:ev=s"; echo; cat "$LW/run/carplay.active")
+case "$out" in *"sir 2 areas 4"*"uva 1 index 1"*"active 9 1 13") ok "layouts: a select of the table before (0xd) not tried again once the catalogue's areas are declared";;
+    *) bad "layouts pending across tables: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 300 "100:req=select 3 5"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"uva 0 "*"active 3 5 -1") ok "layouts: an index not declared: nothing called, -1";; *) bad "layouts bad index: '$out' $(cat "$W/err")";; esac
 
@@ -477,10 +485,25 @@ out=$(lrun "$W/pl" 500 "100:ev=i" "200:ev=s" "300:ev=v" "350:ev=o")
 case "$out" in *"view view 1920 720 0 0") ok "layouts: fnVideoSetViewArea sends the cluster's rect to the view socket, another display's nothing";;
     *) bad "layouts view: '$out' $(cat "$W/err")";; esac
 
-out=$(lrun "$W/pl" 900 "0:cat=$CAT" "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f" "500:ev=i" "550:ev=f" "700:ev=i" "750:ev=f")
-case "$out" in *"sir 4 areas 1 px 1088x480"*) grep -q 'refused the catalogue 0123456789abcdef: the built-in layouts' "$W/err" && grep -q 'refused the built-in layouts: carplay.s one area' "$W/err" \
-    && ok "layouts: sessions ending with no cluster picture: the built-ins, then carplay's one area" || bad "layouts refusal stderr: $(cat "$W/err")";;
+out=$(lrun "$W/pl" 500 "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f")
+case "$out" in *"sir 2 areas 1 px 1088x480"*) grep -q 'refused the built-in layouts: carplay.s one area' "$W/err" \
+    && ok "layouts: sessions ending with no cluster picture: the built-ins refused, carplay's one area" || bad "layouts builtins refusal stderr: $(cat "$W/err")";;
+    *) bad "layouts builtins refusal: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 1700 "0:cat=$CAT" "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f" "500:ev=i" "550:ev=f" "700:ev=i" "750:ev=f" \
+      "900:ev=i" "950:ev=f" "1100:ev=i" "1150:ev=f" "1300:ev=i" "1350:ev=f" "1500:ev=i" "1550:ev=f")
+case "$out" in *"sir 6 areas 1 px 1088x480"*) grep -q 'refused the catalogue 0123456789abcdef: the built-in layouts' "$W/err" \
+    && grep -q 'built-in layouts refused as well: the catalogue 0123456789abcdef again from the next session (once)' "$W/err" \
+    && grep -q 'refused the built-in layouts: carplay.s one area' "$W/err" \
+    && ok "layouts: the catalogue refused, then the built-ins too: the connection, the catalogue once more, then the built-ins, then carplay's one area" \
+    || bad "layouts refusal stderr: $(cat "$W/err")";;
     *) bad "layouts refusal: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 1100 "0:cat=$CAT" "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f" "500:ev=i" "520:ev=s" "540:ev=v" "550:ev=f" \
+      "700:ev=i" "750:ev=f" "900:ev=i" "950:ev=f")
+case "$out" in *"sir 3 areas 2 px 1920x720"*) grep -q 'the built-in layouts give a picture: the catalogue 0123456789abcdef stays refused' "$W/err" \
+    && grep -q 'its areas gave one before: kept' "$W/err" && ! grep -q 'refused the built-in layouts' "$W/err" \
+    && ok "layouts: the built-ins giving a picture after the catalogue's refusal: it stays refused; later short sessions are the connection's" \
+    || bad "layouts refusal confirmed stderr: $(cat "$W/err")";;
+    *) bad "layouts refusal confirmed: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 700 "0:cat=$CAT" "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f" "500:cat=$CAT2")
 case "$out" in *"sir 4 areas 3 px 1920x720"*"[960x720+0+0 safe 400x600+280+60]"*) ok "layouts: a refused catalogue left out until it changes";;
     *) bad "layouts refused then changed: '$out' $(cat "$W/err")";; esac
@@ -517,6 +540,12 @@ case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480"*) grep -q 'of carplay.
 out=$(lrun "$W/plb" 300)
 [ "$(echo "$out" | head -1 | cut -c1-30)" = "ret 0 cb 0 0 0 sir 1 areas 1 p" ] && grep -q 'bad cp-layouts line' "$W/err" \
     && ok "layouts: a line out of range refuses the plan" || bad "layouts bad line: '$out' $(cat "$W/err")"
+for c in "Acme/x 1632 720 1000 560 316 80" "-acme/x 1632 720 1000 560 316 80" "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x 1632 720 1000 560 316 80" "acme/x 1634 720 1000 560 316 80"; do
+    out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout $c\nend\n")
+    case "$out" in *"sir 1 areas 2"*) ok "layouts: a catalogue layout '$c' refused: the built-ins alone";; *) bad "layouts id/width '$c': '$out' $(cat "$W/err")";; esac
+done
+out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x-1 1632 720 1000 560 316 80\nend\n")
+case "$out" in *"sir 2 areas 3"*) ok "layouts: a 64-character owner taken";; *) bad "layouts 64-character owner: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout acme/x 63 720 8 16 0 0\nend\n")
 case "$out" in *"sir 1 areas 2"*) grep -q 'not a layout: the built-in layouts alone' "$W/err" && ok "layouts: a catalogue that does not check: the built-ins alone" || bad "layouts bad cat: $(cat "$W/err")";;
     *) bad "layouts bad catalogue: '$out' $(cat "$W/err")";; esac
