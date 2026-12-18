@@ -8,7 +8,8 @@
  * check accepts; its
  * artifact's component.json keeps what the deploy tool reads (`activate`,
  * `deactivate`, `mguHmi`, `keepRunning`, ...) and leaves `requires` and
- * `uninstallable` to the catalog, as mgu-store's `deploy/hu artifact`; a malformed
+ * `uninstallable` to the catalog, as mgu-store's `deploy/hu artifact`, and
+ * ships every local module its scripts require; a malformed
  * `requires` or `mguHmi` is refused; the build tree takes each submodule at
  * the commit HEAD records, and refuses one its checkout lacks; a unit's
  * `runsInSafeMode` reaches the artifact; and this
@@ -101,6 +102,21 @@ test('a tool artifact keeps the fields the deploy tool reads', () => {
     assert.strictEqual(m.uninstallable, undefined, 'the catalog\'s');
     assert.strictEqual(m.mguProvides, undefined, 'only fields the tool sets');
     assert.deepStrictEqual(m.files.map((f) => f.path), ['hook.js']);
+});
+
+test('a tool artifact ships every local module its scripts require', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-rel-test-'));
+    const dir = fixtureTool(root, Object.assign({}, FIXTURE, { files: FIXTURE.files.concat({ path: 'lib/a.js', mode: '0644' }) }));
+    fs.mkdirSync(path.join(dir, 'lib'));
+    fs.writeFileSync(path.join(dir, 'lib', 'a.js'), "require('../hook.js'); require('./b');\n");
+    fs.writeFileSync(path.join(dir, 'hook.js'), "require('fs'); require('./lib/a');\n");
+    assert.throws(() => buildArtifact(dir, path.join(root, 'out')), /^Error: fixture-tool: lib\/a\.js requires \.\/b, not in /);
+    fs.writeFileSync(path.join(dir, 'lib', 'b.json'), '{}\n');
+    const c = JSON.parse(fs.readFileSync(path.join(dir, 'component.json'), 'utf8'));
+    c.files.push({ path: 'lib/b.json', mode: '0644' });
+    fs.writeFileSync(path.join(dir, 'component.json'), JSON.stringify(c));
+    assert.deepStrictEqual(Object.keys(untgz(buildArtifact(dir, path.join(root, 'out')))).filter((n) => n.startsWith('files/')).sort(),
+        ['files/hook.js', 'files/lib/a.js', 'files/lib/b.json']);
 });
 
 test('a tool artifact keeps runsInSafeMode on the units that set it, and nothing on the others', () => {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The CarPlay patch applies, and Maps on cluster can be removed: 0.17.0 left
+out a file the CarPlay patch needs.
+
 ## 0.17.0
 
 The app's **Cluster map colours** (Auto, Light or Dark; Dark, the cluster as
