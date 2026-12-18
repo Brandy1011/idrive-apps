@@ -34,21 +34,28 @@
  * Nothing is decided (no owner added, refreshed or dropped) while:
  * /var/opt/public is not an ecryptfs mount or the registry folder is
  * missing; the deploy tool's lock is live (its pid alive in this boot);
- * state.json exists and does not parse. A check skipped for the lock also
- * starts any drop's confirmation over.
+ * state.json exists and does not parse. These are checked again after the
+ * survey, and a check during which one changed decides nothing either. A
+ * check skipped for the lock also starts any drop's confirmation over. An
+ * installed owner whose file is missing while the deploy tool updates it
+ * (an app inflight or held, a tool with a cut-short install's markers)
+ * keeps the layouts it declared; otherwise a missing file declares none.
  *
  * Checks run at start, on events (fs.watch, not recursive, of the registry
  * folder, /var/opt and /var/opt/mgu-deploy; DEBOUNCE_MS), RETRY_MS after a
  * check that could not decide or found an owner gone, and every POLL_MS.
  *
  * Compile: each layout <owner>/<name>, w x h at (0,0) of the 1920x720
- * stream, its safe area inside it (validate()); layouts of the same
- * w, h and safe area share one area of the phone's stream. At most
- * MAX_DISTINCT distinct areas besides the two built-ins: the areas of the
- * catalogue written last (incumbents) are kept, then the others in id
- * order; the rest are refused, with the reason in list(). The file lists
- * the areas in order of their first owner's layout id, each area's layouts
- * by id:
+ * stream (w a multiple of 4, h even: the cluster renderer's video layer
+ * sizes), its safe area inside it (validate()); layouts of the same w, h
+ * and safe area share one area of the phone's stream, woc/panel's
+ * included. At most MAX_DISTINCT areas besides the two built-ins (2000 in
+ * all, woc/map's geometry counted as another: it depends on the build),
+ * and at most MAX_LINES layouts in MAX_BYTES, what both preloads read: the
+ * areas of the catalogue written last (incumbents) are kept, then the
+ * others in id order; the rest are refused, each with its reason in
+ * list(). The file lists the areas in order of their first owner's layout
+ * id, each area's layouts by id:
  *   woclayouts 1
  *   gen <16 hex: sha256 of the layout lines>
  *   layout <id> <w> <h> <safe w> <safe h> <safe x> <safe y>
@@ -65,7 +72,9 @@ var FILE_NAME = 'cluster-map-layouts.json';
 var REGISTRY = 'oap/oap_12201/data/apps';
 var STREAM_W = 1920, STREAM_H = 720;
 var MAX_DISTINCT = 1998;   /* 2000 areas in the phone's session, woc/map and woc/panel included */
-var MAX_PER_OWNER = 2000;
+var MAX_LINES = 8192;      /* layouts the preloads read at most (wocpatch.c LAY_LINES) */
+var MAX_BYTES = 1024 * 1024;   /* the file's bytes the preloads read at most (LAY_FILE_MAX) */
+var PANEL_KEY = '1920 720 1920 720 0 0';   /* woc/panel's geometry: its area */
 var NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 var OWNER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 var RESERVED_OWNER = 'woc';
@@ -92,8 +101,8 @@ function validate(owner, l) {
     if (!OWNER_RE.test(owner)) return 'owner ' + owner + ' is not a component id';
     if (owner === RESERVED_OWNER) return 'woc/ is reserved for the built-in layouts';
     function whole(v) { return typeof v === 'number' && v === Math.floor(v) && isFinite(v); }
-    if (!whole(l.w) || !whole(l.h) || l.w < 64 || l.w > STREAM_W || l.h < 32 || l.h > STREAM_H || l.w % 2 || l.h % 2)
-        return 'w must be an even 64-1920 and h an even 32-720';
+    if (!whole(l.w) || !whole(l.h) || l.w < 64 || l.w > STREAM_W || l.h < 32 || l.h > STREAM_H || l.w % 4 || l.h % 2)
+        return 'w must be 64-1920 and a multiple of 4, h an even 32-720';
     var s = l.safe;
     if (!s || !whole(s.w) || !whole(s.h) || !whole(s.x) || !whole(s.y)) return 'safe must have whole w, h, x and y';
     if (s.w < 8 || s.h < 16 || s.x < 0 || s.y < 0 || s.x + s.w > l.w || s.y + s.h > l.h)
@@ -119,8 +128,8 @@ function parseFile(owner, text) {
 function take(owner, layouts, out) {
     var seen = {};
     layouts.forEach(function (l, i) {
-        if (i >= MAX_PER_OWNER) {
-            if (i === MAX_PER_OWNER) out.refusals.push({ id: owner + '/*', reason: 'more than ' + MAX_PER_OWNER + ' layouts' });
+        if (i >= MAX_LINES) {
+            if (i === MAX_LINES) out.refusals.push({ id: owner + '/*', reason: 'more than ' + MAX_LINES + ' layouts' });
             return;
         }
         var why = validate(owner, l);
@@ -158,20 +167,39 @@ function compile(owners, incumbents, maxDistinct) {
     gl.sort(function (a, b) { return a.ids[0] < b.ids[0] ? -1 : a.ids[0] > b.ids[0] ? 1 : 0; });
     var inc = {};
     (incumbents || []).forEach(function (k) { inc[k] = true; });
-    var kept = {}, n = 0;
-    gl.forEach(function (g) { if (inc[g.key] && n < max) { kept[g.key] = true; n++; } });
-    gl.forEach(function (g) {
-        if (kept[g.key]) return;
-        if (n < max) { kept[g.key] = true; n++; return; }
+    /* incumbents first, then the others, each in id order: an area while
+     * there is room for one (woc/panel's is there already), each layout
+     * while the file has room for its line */
+    var order = gl.filter(function (g) { return inc[g.key]; }).concat(gl.filter(function (g) { return !inc[g.key]; }));
+    var kept = {}, n = 0, nlines = 0, bytes = ('woclayouts 1\ngen 0123456789abcdef\nend\n').length;
+    order.forEach(function (g) {
+        var free = g.key === PANEL_KEY;
+        if (!free && n >= max) {
+            g.ids.forEach(function (id) {
+                refusals.push({ id: id, reason: 'the phone takes at most ' + (max + 2) + ' layouts: installed after the catalogue was full' });
+            });
+            return;
+        }
+        var taken = [];
         g.ids.forEach(function (id) {
-            refusals.push({ id: id, reason: 'the phone takes at most ' + (max + 2) + ' layouts: installed after the catalogue was full' });
+            var len = ('layout ' + id + ' ' + g.key + '\n').length;
+            if (nlines >= MAX_LINES || bytes + len > MAX_BYTES) {
+                refusals.push({ id: id, reason: 'the catalogue holds at most ' + MAX_LINES + ' layouts in ' + MAX_BYTES + ' bytes: installed after it was full' });
+                return;
+            }
+            nlines++;
+            bytes += len;
+            taken.push(id);
         });
+        if (!taken.length) return;
+        kept[g.key] = taken;
+        if (!free) n++;
     });
     var lines = [], ids = [], keys = [];
     gl.forEach(function (g) {
         if (!kept[g.key]) return;
         keys.push(g.key);
-        g.ids.forEach(function (id) { ids.push(id); lines.push('layout ' + id + ' ' + g.key); });
+        kept[g.key].forEach(function (id) { ids.push(id); lines.push('layout ' + id + ' ' + g.key); });
     });
     refusals.sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
     return { lines: lines, ids: ids, keys: keys, refusals: refusals };
@@ -185,9 +213,10 @@ function catalogueText(lines) {
     return { gen: gen, text: 'woclayouts 1\ngen ' + gen + '\n' + body + 'end\n' };
 }
 
-/* The catalogue file's geometry keys and gen (for incumbents and pending). */
+/* The catalogue file's geometry keys and gen (for incumbents and pending),
+ * and each layout's geometry key (geom). */
 function readCatalogue(text) {
-    var out = { gen: null, keys: [], ids: [] };
+    var out = { gen: null, keys: [], ids: [], geom: {} };
     if (!text || text.split('\n')[0] !== 'woclayouts 1') return out;
     var seen = {};
     text.split('\n').forEach(function (line) {
@@ -197,27 +226,43 @@ function readCatalogue(text) {
         if (p[0] === 'layout' && p.length === 8) {
             out.ids.push(p[1]);
             var k = p.slice(2).join(' ');
+            out.geom[p[1]] = k;
             if (!seen[k]) { seen[k] = true; out.keys.push(k); }
         }
     });
     return out;
 }
 
-/* carplay.session's text: { declared, gen, off, ids } (phase 2's preload
- * writes it; SPEC "Session state"). */
+/* carplay.session's text: { declared, gen, fallback, off, ids, geom }
+ * (the preload writes it; PATCH.md "CarPlay's cluster map layouts"):
+ * fallback, the catalogue gen the built-ins stand in for ("gen builtin
+ * fallback <gen>"); geom, each id's geometry key as compile() makes it. */
 function readSession(text) {
-    var s = { exists: text !== null, declared: false, gen: null, off: null, ids: [] };
+    var s = { exists: text !== null, declared: false, gen: null, fallback: null, off: null, ids: [], geom: {} };
     if (!text || text.split('\n')[0] !== 'woclayoutsession 1') return s;
     text.split('\n').forEach(function (line) {
         var p = line.split(' ');
-        if (p[0] === 'gen') s.gen = p[1] || null;
-        else if (p[0] === 'off') s.off = p.slice(1).join(' ') || 'off';
+        if (p[0] === 'gen') {
+            s.gen = p[1] || null;
+            if (p[1] === 'builtin' && p[2] === 'fallback') s.fallback = p[3] || '-';
+        } else if (p[0] === 'off') s.off = p.slice(1).join(' ') || 'off';
         else if (p[0] === 'area' && p.length >= 11) {
             s.declared = true;
-            p[10].split(',').forEach(function (id) { if (id) s.ids.push(id); });
+            var k = [p[2], p[3], p[6], p[7], p[8], p[9]].join(' ');
+            p[10].split(',').forEach(function (id) { if (id) { s.ids.push(id); s.geom[id] = k; } });
         }
     });
     return s;
+}
+
+/* The catalogue's layouts the session does not have as the catalogue has
+ * them, while a phone's session runs with it: the new catalogue applies at
+ * the next connection. None when the session's built-ins stand in for that
+ * catalogue (refused, or not read): it does not apply then either. */
+function waitingFor(cat, sess, up) {
+    if (!up || !sess.declared || cat.gen === sess.gen) return [];
+    if (sess.fallback && (sess.fallback === cat.gen || sess.fallback === '-')) return [];
+    return cat.ids.filter(function (id) { return sess.geom[id] !== cat.geom[id]; });
 }
 
 /* Paths, each overridable for the tests. */
@@ -291,6 +336,13 @@ function appExpected(state, id) {
     return has(state.data_stash) && !(state.data_stash[id] && state.data_stash[id].drop);
 }
 
+/* The deploy tool updating app id now: inflight or held. */
+function appUpdating(state, id) {
+    if (!state) return false;
+    if (state.inflight && state.inflight.id === id) return true;
+    return !!state.held && typeof state.held === 'object' && Object.prototype.hasOwnProperty.call(state.held, id);
+}
+
 function toolMarkers(p, id) {
     var root = path.join(p.varopt, id);
     var names = list(root) || [];
@@ -362,21 +414,40 @@ Layouts.prototype.check = function () {
         this.waiting = why;
         return false;
     }
-    if (this.waiting) this.log('layouts: checking the installed apps and tools again');
-    this.waiting = null;
     var state = readJson(p.state).value || null, now = this.now();
     var found = survey(p);
+    /* the survey on a copy, taken only when nothing changed meanwhile */
+    var owners = JSON.parse(JSON.stringify(this.owners)), fileRefusals = Object.assign({}, this.fileRefusals);
+    var goneAt = Object.assign({}, this.goneAt);
     Object.keys(found).forEach(function (id) {
         var f = found[id], text = readText(path.join(f.dir, FILE_NAME));
+        var r = owners[id];
+        /* mid-update, its file may be out of reach: what it declared stays */
+        if (text === null && r && r.declared.length && (f.kind === 'app' ? appUpdating(state, id) : toolMarkers(p, id))) {
+            delete goneAt[id];
+            return;
+        }
         var parsed = text === null ? { layouts: [], refusals: [] } : parseFile(id, text);
-        self.fileRefusals[id] = parsed.refusals;
-        delete self.goneAt[id];
-        var r = self.owners[id];
+        fileRefusals[id] = parsed.refusals;
+        delete goneAt[id];
         if (!parsed.layouts.length && !r) return;
-        if (!r) r = self.owners[id] = { kind: f.kind, declared: [], runtime: [] };
+        if (!r) r = owners[id] = { kind: f.kind, declared: [], runtime: [] };
         r.kind = f.kind;
         r.declared = parsed.layouts;
+        if (!r.declared.length && !r.runtime.length) delete owners[id];
     });
+    var again = gate(p, this.alive);
+    if (again || JSON.stringify(readJson(p.state).value || null) !== JSON.stringify(state)) {
+        if (again === 'lock') this.goneAt = {};
+        this.waiting = again || 'the deploy tool\'s state changed during the check';
+        this.log('layouts: deciding nothing: ' + (again === 'lock' ? 'the Store started installing or removing something' : this.waiting));
+        return false;
+    }
+    if (this.waiting) this.log('layouts: checking the installed apps and tools again');
+    this.waiting = null;
+    this.owners = owners;
+    this.fileRefusals = fileRefusals;
+    this.goneAt = goneAt;
     var retry = false;
     Object.keys(this.owners).forEach(function (id) {
         if (found[id]) return;
@@ -439,15 +510,23 @@ Layouts.prototype.apply = function () {
 };
 
 /* An app's (or a tool's) runtime layouts, replacing its last ones: null, or
- * why not. owner must be installed (the claim proved it). */
+ * why not (a layout that does not check, or one the catalogue refuses: then
+ * its previous runtime layouts stay). owner must be installed (the claim
+ * proved it). */
 Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     if (!Array.isArray(layouts)) return 'layouts must be a list';
     var out = { layouts: [], refusals: [] };
     take(owner, layouts, out);
     if (out.refusals.length) return out.refusals.map(function (r) { return r.id + ': ' + r.reason; }).join('; ');
-    var r = this.owners[owner] || (this.owners[owner] = { kind: kind, declared: [], runtime: [] });
-    r.runtime = out.layouts;
-    if (!r.declared.length && !r.runtime.length) delete this.owners[owner];
+    var had = this.owners[owner], r = { kind: had ? had.kind : kind, declared: had ? had.declared : [], runtime: out.layouts };
+    var owners = Object.assign({}, this.owners);
+    owners[owner] = r;
+    var c = compile(owners, this.written.keys, this.maxDistinct), mine = {};
+    out.layouts.forEach(function (l) { mine[owner + '/' + l.name] = true; });
+    var refused = c.refusals.filter(function (x) { return mine[x.id]; });
+    if (refused.length) return refused.map(function (x) { return x.id + ': ' + x.reason; }).join('; ');
+    if (!r.declared.length && !r.runtime.length) delete owners[owner];
+    this.owners = owners;
     this.log('layouts: ' + owner + ' registers ' + out.layouts.length + ' layouts');
     this.apply();
     return null;
@@ -457,15 +536,13 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
 Layouts.prototype.list = function (sessionUp) {
     var sess = readSession(readText(this.p.session));
     var cat = this.written;
-    var inSession = {};
-    sess.ids.forEach(function (id) { inSession[id] = true; });
-    var missing = cat.ids.filter(function (id) { return !inSession[id]; });
+    var waiting = waitingFor(cat, sess, !!sessionUp);
     return {
         catalogue: { gen: cat.gen, layouts: cat.ids },
-        session: { gen: sess.gen, declared: sess.declared, off: sess.off, layouts: sess.ids, exists: sess.exists },
+        session: { gen: sess.gen, fallback: sess.fallback, declared: sess.declared, off: sess.off, layouts: sess.ids, exists: sess.exists },
         active: (readText(this.p.active) || '').trim() || null,
-        pending: !!sessionUp && sess.declared && cat.gen !== sess.gen && missing.length > 0,
-        waiting_for_connection: sessionUp && sess.declared ? missing : [],
+        pending: waiting.length > 0,
+        waiting_for_connection: waiting,
         refusals: this.refusals,
         waiting: this.waiting,
         owners: Object.keys(this.owners).sort()

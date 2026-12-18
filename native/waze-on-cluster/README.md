@@ -373,7 +373,8 @@ which is all its OAP package holds), a tool in its installed version folder
   `^[a-z0-9][a-z0-9_-]{0,31}$`. `woc/map` and `woc/panel` are the built-in
   ones, always there.
 - A layout is a `w` x `h` area at (0,0) of the phone's 1920x720 cluster
-  stream: `w` an even 64-1920, `h` an even 32-720. `safe` is where the phone
+  stream: `w` 64-1920 and a multiple of 4, `h` an even 32-720 (the sizes
+  of the cluster renderer's video layers). `safe` is where the phone
   keeps what matters (the car arrow, the route), in the layout's own pixels,
   inside it and at least 8x16.
 - A layout that breaks a rule is refused (with the reason in `layouts` and
@@ -404,12 +405,14 @@ layouts.clear('my_app', (err) => { ... });
 
 `register` replaces the app's runtime layouts; they stay while the app is
 installed (also across restarts) and go with it. A runtime layout may not
-reuse a name of the app's file.
+reuse a name of the app's file. When one of them is refused (a rule it
+breaks, or no room left in the catalogue), none is taken, the app's
+previous runtime layouts stay, and `err` says why.
 
 **`patch.sock` commands** (newline-delimited JSON):
 
 - `{"cmd":"layouts"}` → `layouts-reply`: `catalogue` (`gen`, `layouts`),
-  `session` (carplay's: `gen`, `declared`, `off`, `layouts`), `active`
+  `session` (carplay's: `gen`, `fallback`, `declared`, `off`, `layouts`), `active`
   (`carplay.active`), `pending`, `waiting_for_connection`, `refusals`
   (`id`, `reason`), `waiting` (why owners are not being checked now) and
   `owners`.
@@ -423,7 +426,9 @@ reuse a name of the app's file.
   an installed tool, then removes it; the answer is `layout-set-reply` or
   `layout-clear-reply` with `ok` and `reason`, or `layout-claimed-reply`
   with `ok` false and `reason` when the claim does not hold. A code is good once, for 60
-  s. One message is at most 64 KB.
+  s; each connection has at most 4 open (its own oldest goes), and they go
+  when it closes. Whatever is made at `path` goes with the code. One
+  message is at most 64 KB.
 
 **Which components count, and for how long.** patchd keeps its own copy of
 each owner's layouts (`/var/opt/waze-on-cluster/layout-owners.json`). An
@@ -435,9 +440,13 @@ not installed keeps its layouts while the deploy tool expects it back (an
 app in `state.json`'s `apps`, `held`, `inflight` or `data_stash`; a tool
 with what an interrupted install leaves in its folder), so an update
 never drops them. Otherwise they go once two checks at least 30 s apart
-found it gone. patchd decides nothing while `/var/opt/public` is not
+found it gone. An installed app or tool whose `cluster-map-layouts.json`
+is missing while the deploy tool updates it (an app in `inflight` or
+`held`, a tool with what an interrupted install leaves) keeps the layouts
+it declared. patchd decides nothing while `/var/opt/public` is not
 mounted, the registry folder is missing, the deploy tool's lock is live or
-its `state.json` does not parse. It checks at its start, on changes of the
+its `state.json` does not parse, nor when one of these changed while it
+checked. It checks at its start, on changes of the
 registry folder, `/var/opt` and `/var/opt/mgu-deploy` (2 s later), 30 s
 after a check that could not decide or found a component gone, and every
 12 minutes.
@@ -453,16 +462,22 @@ end
 ```
 
 Layouts with the same size and safe area share one area of the phone's
-stream. The phone takes at most 2000 areas, the two built-ins included: the
-areas of the catalogue already written are kept, then the others in id
-order, and the rest are refused ("the phone takes at most 2000 layouts").
-The areas are listed in order of their first layout's id. With no layout
-there is no file.
+stream, `woc/panel`'s included. The phone takes at most 2000 areas, the two
+built-ins included, and the preloads read at most 8192 layouts in 1 MiB:
+the areas of the catalogue already written are kept, then the others in id
+order, and the rest are refused, each layout with its reason ("the phone
+takes at most 2000 layouts", "the catalogue holds at most 8192 layouts in
+1048576 bytes"). The areas are listed in order of their first layout's id.
+With no layout there is no file.
 
 **Applies at next phone connection.** carplay hands the phone the catalogue
 when the phone connects, never during a session. While a CarPlay session
-runs without a layout of the catalogue, the status has `layouts_pending`
-true and the app shows `Map layouts: Applies at next phone connection`.
+runs with areas that lack a layout of the catalogue, or have it at another
+size or safe area, the status has `layouts_pending` true and the app shows
+`Map layouts: Applies at next phone connection`; not when the session's
+built-ins stand in for that catalogue (the phone or Cinemo refused it, or
+it did not check: `carplay.session` says `gen builtin fallback <gen>`), as
+it would not apply then either.
 
 **The render's side.** When carplay's preload declares view areas, the
 phone's cluster stream is one 1920x720 picture and the phone draws its map

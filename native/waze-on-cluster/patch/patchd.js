@@ -3126,6 +3126,16 @@ function startLayouts() {
     });
     layouts.start();
 }
+/* The connection a claim is asked over (layout_claims.js: each has its
+ * own codes, which go when it closes). */
+var peers = 0;
+function peerOf(sock) {
+    if (!sock.layoutPeer) {
+        sock.layoutPeer = ++peers;
+        sock.on('close', function () { if (claims) claims.forgetPeer(sock.layoutPeer); });
+    }
+    return sock.layoutPeer;
+}
 function layoutCmd(msg, sock) {
     if (!layouts) { reply(sock, { ev: 'refused', cmd: msg.cmd, reason: 'layouts are kept by the daemon' }); return; }
     if (msg.cmd === 'layouts') { reply(sock, Object.assign({ ev: 'layouts-reply' }, layoutsList())); return; }
@@ -3136,7 +3146,7 @@ function layoutCmd(msg, sock) {
             return;
         }
         if (!Array.isArray(what.layouts)) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'layouts must be a list' }); return; }
-        var c = claims.ask(msg.owner, what);
+        var c = claims.ask(msg.owner, what, peerOf(sock));
         reply(sock, { ev: 'layout-claim', cmd: msg.cmd, owner: msg.owner, code: c.code, path: c.path });
         return;
     }

@@ -14,7 +14,9 @@
  *
  * owner is the app's id; the call proves it (patchd's claim file, created
  * by this process, so it must run as the app's own user). err is null when
- * taken, else an Error whose message says why (Maps on cluster not
+ * all of them are taken, else an Error whose message says why (a layout
+ * that breaks a rule or that the catalogue has no room for: then none is
+ * taken and the app's previous runtime layouts stay; Maps on cluster not
  * installed or too old: "no layout commands"). A new layout reaches the
  * phone at its next connection.
  *

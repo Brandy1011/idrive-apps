@@ -17,7 +17,12 @@
  *      installed tool. The file goes in every case, and so does the code.
  *
  * A code not redeemed within TTL_MS is stale, and goes with its file at the
- * next ask(). At most MAX_OPEN codes are open at once (the oldest goes).
+ * next ask(). Each patch.sock connection (peer) has at most MAX_OPEN codes
+ * open (its own oldest goes; Node 8 cannot read a peer's uid, and one
+ * connection is one peer process), so no app can push out another's claim;
+ * a connection's codes go when it closes (forgetPeer). Whatever the sender
+ * made under a code's name goes with the code (a folder too, what it holds
+ * with it, links never followed).
  *
  * Node 8. No dependencies. */
 var fs = require('fs');
@@ -26,7 +31,7 @@ var crypto = require('crypto');
 
 var DIR = '/dev/shm/waze-on-cluster/claims';
 var TTL_MS = 60000;
-var MAX_OPEN = 32;
+var MAX_OPEN = 4;
 
 /* o.dir, o.now (ms), o.owner(owner) -> { kind, uid } while installed, else
  * null; o.prepare(dir): makes DIR as the header says. */
@@ -34,29 +39,46 @@ function Claims(o) {
     this.dir = o.dir || DIR;
     this.now = o.now;
     this.owner = o.owner;
-    this.open = {};   /* code: { owner, what, at } */
+    this.open = {};   /* code: { owner, what, at, peer } */
     this.last = null;  /* the last outcome, for Save logs */
     if (o.prepare) o.prepare(this.dir);
 }
 
-Claims.prototype.ask = function (owner, what) {
+/* A code for owner's change `what`, asked over the connection `peer`. */
+Claims.prototype.ask = function (owner, what, peer) {
     var self = this, now = this.now();
     Object.keys(this.open).forEach(function (c) { if (now - self.open[c].at >= TTL_MS) self.forget(c); });
-    var codes = Object.keys(this.open);
-    if (codes.length >= MAX_OPEN) {
-        codes.sort(function (a, b) { return self.open[a].at - self.open[b].at; });
-        this.forget(codes[0]);
+    var mine = Object.keys(this.open).filter(function (c) { return self.open[c].peer === peer; });
+    if (mine.length >= MAX_OPEN) {
+        mine.sort(function (a, b) { return self.open[a].at - self.open[b].at; });
+        this.forget(mine[0]);
     }
     var code = crypto.randomBytes(16).toString('hex');
-    this.open[code] = { owner: owner, what: what, at: now };
+    this.open[code] = { owner: owner, what: what, at: now, peer: peer };
     return { code: code, path: path.join(this.dir, code) };
 };
 
-/* A code no longer open, its claim file gone with it. */
+/* The connection peer closed: its codes go. */
+Claims.prototype.forgetPeer = function (peer) {
+    var self = this;
+    Object.keys(this.open).forEach(function (c) { if (self.open[c].peer === peer) self.forget(c); });
+};
+
+/* A code no longer open, what was made under its name gone with it. */
 Claims.prototype.forget = function (code) {
     delete this.open[code];
-    try { fs.unlinkSync(path.join(this.dir, code)); } catch (e) {}
+    remove(path.join(this.dir, code), 0);
 };
+
+/* p and, for a folder, what it holds (links themselves, never followed;
+ * at most 4 levels down); quiet. */
+function remove(p, depth) {
+    var st;
+    try { st = fs.lstatSync(p); } catch (e) { return; }
+    if (!st.isDirectory()) { try { fs.unlinkSync(p); } catch (e) {} return; }
+    if (depth < 4) { try { fs.readdirSync(p).forEach(function (n) { remove(path.join(p, n), depth + 1); }); } catch (e) {} }
+    try { fs.rmdirSync(p); } catch (e) {}
+}
 
 /* { owner, kind, what } when the claim holds, else { reason }. */
 Claims.prototype.redeem = function (code) {
@@ -64,7 +86,7 @@ Claims.prototype.redeem = function (code) {
     var file = c ? path.join(this.dir, code) : null;
     var st = null;
     if (file) { try { st = fs.lstatSync(file); } catch (e) {} }
-    if (file) { try { fs.unlinkSync(file); } catch (e) {} }
+    if (file) remove(file, 0);
     if (c) delete this.open[code];
     var out = this.decide(c, st);
     this.last = { owner: c ? c.owner : null, ok: !out.reason, reason: out.reason || null };

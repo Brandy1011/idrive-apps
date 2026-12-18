@@ -8,10 +8,13 @@
  * leftover home; a tool installed, its .partial/.old/current.* markers,
  * uninstalled, a folder without current), the storage gate, the two checks
  * 30 s apart before a drop, keyed by id across a new uid; the compile
- * (validation, dedupe, order, the 2000 limit keeping incumbents, refusals);
- * the catalogue written only when its content changes; the pending line;
+ * (validation, dedupe, order, the 2000 limit keeping incumbents, woc/panel's
+ * geometry free, the preloads' 8192 layouts and 1 MiB, refusals); a check
+ * the Store's lock overtook deciding nothing; a file missing mid-update; a
+ * runtime registration the catalogue refuses; the catalogue written only
+ * when its content changes; the pending line (geometry, a fallback);
  * the claims (the right uid, a wrong one, root for a tool, a stale or used
- * code, a hard link). */
+ * code, a hard link, a folder, codes per connection). */
 'use strict';
 var fs = require('fs');
 var path = require('path');
@@ -272,6 +275,69 @@ ok('not pending when the session declares no areas (an older render)', !lay.list
 lay.stop();
 again.stop();
 
+/* the renderer's video layer sizes; the preloads' limits */
+ok('validate: a width not a multiple of 4 refused', /multiple of 4/.test(L.validate('a', Object.assign({}, WIDE, { w: 1634 }))));
+var PANEL = { name: 'full', w: 1920, h: 720, safe: { w: 1920, h: 720, x: 0, y: 0 } };
+var pa = L.compile({ a: { declared: [PANEL, ROUND, WIDE], runtime: [] } }, [], 1);
+ok('compile: a layout of woc/panel\'s geometry takes no area of its own', pa.ids.join(',') === 'a/full,a/round' && pa.refusals.length === 1 &&
+   pa.refusals[0].id === 'a/wide', pa.ids.join(','));
+function aliases(owner, n, len) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push({ name: ('n' + i + 'x'.repeat(32)).slice(0, len), w: 800, h: 600, safe: { w: 600, h: 500, x: 100, y: 50 } });
+    return out;
+}
+var lines = L.compile({ a: { declared: aliases('a', 8193, 8), runtime: [] } }, []);
+ok('compile: at most 8192 layouts in the file, the rest refused each with its reason', lines.ids.length === 8192 && lines.refusals.length === 1 &&
+   /at most 8192 layouts/.test(lines.refusals[0].reason), lines.ids.length + ' ' + lines.refusals.length);
+var longOwner = 'o'.repeat(64);
+var big = L.compile(JSON.parse('{"' + longOwner + '":' + JSON.stringify({ declared: aliases(longOwner, 8192, 32), runtime: [] }) + '}'), []);
+var bigText = L.catalogueText(big.lines).text;
+ok('compile: the file never past 1 MiB, the rest refused each with its reason', Buffer.byteLength(bigText) <= 1024 * 1024 &&
+   big.refusals.length > 0 && big.ids.length + big.refusals.length === 8192, Buffer.byteLength(bigText) + ' ' + big.refusals.length);
+
+var w = new Unit();
+w.app('com.ex.w', 20101, [WIDE]);
+var calls = 0, flip = false;
+var lw = w.layouts({ alive: function (pid) { calls++; return flip ? calls > 1 : !!w.alivePids[pid]; } });
+lw.check();
+ok('a check: the app\'s layout', w.ids().join(',') === 'com.ex.w/wide');
+w.app('com.ex.w', 20101, [ROUND]);
+write(path.join(w.deploy, 'lock'), '5151 boot-1\n');
+flip = true; calls = 0;
+ok('the Store\'s lock going live during a check: nothing decided', lw.check() === false && w.ids().join(',') === 'com.ex.w/wide', w.ids());
+rmrf(path.join(w.deploy, 'lock'));
+flip = false;
+lw.check();
+ok('the next check: decided', w.ids().join(',') === 'com.ex.w/round', w.ids());
+rmrf(path.join(w.pub, 'oap', 'oap_20101', 'source', L.FILE_NAME));
+w.state({ apps: { 'com.ex.w': {} }, inflight: { id: 'com.ex.w', version: '2' } });
+lw.check();
+ok('its file missing while the Store updates it: its layouts kept', w.ids().join(',') === 'com.ex.w/round', w.ids());
+w.state({ apps: { 'com.ex.w': {} } });
+lw.check();
+ok('its file missing otherwise: its layouts gone, no empty entry kept', w.ids().length === 0 && lw.owners['com.ex.w'] === undefined &&
+   !/com\.ex\.w/.test(fs.readFileSync(path.join(w.wocRoot, 'layout-owners.json'), 'utf8')));
+w.app('com.ex.w', 20101, [WIDE]);
+lw.check();
+ok('runtime: taken beside its file\'s', lw.setRuntime('com.ex.w', 'app', [ROUND]) === null && w.ids().join(',') === 'com.ex.w/round,com.ex.w/wide');
+var why = lw.setRuntime('com.ex.w', 'app', [Object.assign({}, ROUND, { name: 'wide' })]);
+ok('runtime: one the catalogue refuses reported, the previous runtime layouts kept', /also in its/.test(why || '') &&
+   w.ids().join(',') === 'com.ex.w/round,com.ex.w/wide', why + ' ' + w.ids());
+var wgen = L.readCatalogue(w.catalogue()).gen;
+var sameIds = 'area 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\n' +
+    'area 2 1632 720 0 0 1000 560 316 80 com.ex.w/round\narea 3 800 600 0 0 600 500 100 50 com.ex.w/wide\n';
+write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen 0123456789abcdef\n' + sameIds + 'end\n');
+var lsw = lw.list(true);
+ok('pending: the same ids at another geometry', lsw.pending && lsw.waiting_for_connection.length === 2, JSON.stringify(lsw.waiting_for_connection));
+write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin fallback ' + wgen +
+    '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+ok('not pending when the built-ins stand in for the catalogue (refused or not read)', !lw.list(true).pending &&
+   lw.list(true).session.fallback === wgen);
+write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin fallback 0123456789abcdef' +
+    '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+ok('pending when they stood in for another catalogue', lw.list(true).pending);
+lw.stop();
+
 /* the catalogue goes when nothing is left */
 var u2 = new Unit();
 u2.app('a.b', 20020, [WIDE]);
@@ -314,6 +380,30 @@ var gone = cl.ask('gone.app', {});
 fs.writeFileSync(gone.path, '');
 ok('an owner not installed: refused', /not installed/.test(cl.redeem(gone.code).reason));
 ok('the last outcome kept for Save logs', cl.last && cl.last.ok === false && cl.last.owner === 'gone.app');
+
+/* each connection its own codes: another app's asks push out none of them */
+var mineCode = cl.ask('my.app', {}, 'peer-a');
+for (var k = 0; k < 40; k++) cl.ask('my.app', {}, 'peer-b');
+fs.writeFileSync(mineCode.path, '');
+ok('codes per connection: another connection\'s many asks leave this one\'s open', !cl.redeem(mineCode.code, 'peer-a').reason);
+var olds = [];
+for (k = 0; k < 5; k++) olds.push(cl.ask('my.app', {}, 'peer-c'));
+ok('codes per connection: past its limit, its own oldest goes', /no such code/.test(cl.redeem(olds[0].code).reason));
+var closed = cl.ask('my.app', {}, 'peer-d');
+fs.writeFileSync(closed.path, '');
+cl.forgetPeer('peer-d');
+ok('a connection closed: its codes and their files go', /no such code/.test(cl.redeem(closed.code).reason) && !fs.existsSync(closed.path));
+var dirc = cl.ask('my.app', {}, 'peer-e');
+fs.mkdirSync(dirc.path);
+fs.writeFileSync(path.join(dirc.path, 'inside'), '');
+fs.symlinkSync(cdir, path.join(dirc.path, 'link'));
+ok('a folder made under a code: refused, removed with what it holds, a link not followed',
+   /plain file of its own/.test(cl.redeem(dirc.code).reason) && !fs.existsSync(dirc.path) && fs.existsSync(cdir));
+var dstale = cl.ask('my.app', {}, 'peer-f');
+fs.mkdirSync(dstale.path);
+t += C.TTL_MS + 1;
+cl.ask('my.app', {}, 'peer-f');
+ok('a stale code\'s folder removed', !fs.existsSync(dstale.path));
 
 process.stdout.write(passed + '/' + total + ' passed\n');
 process.exit(passed === total ? 0 : 1);
