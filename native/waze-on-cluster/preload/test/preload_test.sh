@@ -301,8 +301,10 @@ echo "$out" | grep -q "^command setNightMode nightMode true uuid $CL\$" && echo 
 info cluster nightMode 0 keys 1" ] && ok "view: Night, then Day while the session runs: each sent at once, /info follows" || bad "view night/day: '$out' $(cat "$W/err")"
 out=$(vrun "$W/pv" night state2 wait night1 night0 wait commands)
 [ -z "$(echo "$out" | grep '^command')" ] && ok "view: Night: nothing sent before the phone named its cluster, the car's mode not followed" || bad "view fixed: '$out'"
-out=$(vrun "$W/pv" info state2 wait commands night1 wait commands)
-[ "$(echo "$out" | grep '^command' | tail -1)" = "command setNightMode nightMode true uuid $CL" ] && ok "view: Auto: the car's night mirrored to the cluster" || bad "view mirror: '$out'"
+out=$(vrun "$W/pv" auto wait night0 info state2 wait commands night1 wait commands)
+[ "$(echo "$out" | grep '^command' | sed -n 1p)" = "command setNightMode nightMode false uuid $CL" ] \
+    && [ "$(echo "$out" | grep '^command' | tail -1)" = "command setNightMode nightMode true uuid $CL" ] \
+    && ok "view: Auto: the car's day sent, then its night mirrored to the cluster while the session runs" || bad "view mirror: '$out'"
 out=$(vrun "$W/pv" auto+panels wait info)
 [ "$(echo "$out" | sed -n 1,3p)" = "info cluster nightMode 1 keys 2
 panel uid $MAIN 1920 720 290 109 properties [] streams 1 originXPixels 0 originYPixels 0 zIndex 0 uuid $MAIN

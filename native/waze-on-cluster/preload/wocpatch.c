@@ -1770,7 +1770,7 @@ static void *view_thread(void *arg) {
     for (int reread = 1;;) {
         if (reread) {
             int c, p, was_c = __atomic_load_n(&view_colours, __ATOMIC_ACQUIRE);
-            if (view_read(&c, &p) < 0) { c = -1; p = 0; }
+            (void)view_read(&c, &p);
             if (p && !__atomic_load_n(&view_panels, __ATOMIC_ACQUIRE)) {
                 /* turned on again: the safeguard starts afresh */
                 lock(&state_lock);
