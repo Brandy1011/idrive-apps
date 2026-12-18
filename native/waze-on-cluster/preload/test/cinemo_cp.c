@@ -4,8 +4,10 @@
  * hooks meet it (wocpatch.c "The cluster's map colours and view"): a small
  * CoreFoundation of its own (objects with a 0x56 header byte and a type
  * byte; strings, numbers, booleans, dictionaries keyed by a string's text,
- * arrays), CinemoCreateCarPlay making an object whose vtable's slot 9 is
- * SetNightMode and whose implementation (at IMPL) holds a mutex, the
+ * arrays), CinemoCreateCarPlay making an object of a class CinemoCarPlay
+ * (RTTI as the unit's library has it) whose vtable's slot 9 is SetNightMode,
+ * 7 ForceKeyframe and 11 ShowUI (each loading its log text, for the keyframe
+ * hook, and doing nothing else), and whose implementation (at IMPL) holds a mutex, the
  * session's state, its holder and the car's mode, SendCommand recording each
  * command it is handed, and AirPlayCopyServerInfo, reached from one call
  * instruction in serve_info, answering two displays (a centre screen and a
@@ -19,6 +21,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "rtti.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define NOINLINE __attribute__((noinline, noclone, used))
@@ -101,7 +105,16 @@ NOINLINE static int64_t cf_getint(const void *d, const void *k, int *err) {
 #define IMPL 0x48
 struct impl { char pad[0x10]; pthread_mutex_t mx; char pad2[0x40 - 0x10 - sizeof(pthread_mutex_t)]; int state; int pad3; void **holder; unsigned char valid, mode; };
 struct car { void **vt; char pad[IMPL - 8]; struct impl impl; };
-static void *vtable[2 + 12 + 1];
+#define SLOTS 35
+static void *vtable[2 + SLOTS + 1];
+static const struct ti_class unknown_ti = { TI_CLASS, "14ICinemoUnknown" };
+static const struct ti_si iface_ti = { TI_SI, "14ICinemoCarPlay", &unknown_ti };
+static const struct ti_class nme_ti = { TI_CLASS, "10NmeUnknown" };
+static const struct ti_vmi2 cp_ti = { TI_VMI, "13CinemoCarPlay", 1, 2, { { &iface_ti, 2 }, { &nme_ti, 8 << 8 | 2 } } };
+static const char *volatile logged;
+NOINLINE static void note(const char *text) { logged = text; }
+static int force(void *self, const char *uuid) { (void)self; (void)uuid; note("[0x%p]->ForceKeyframe(%s)"); return 0; }
+static int show(void *self, const char *url, const char *uuid) { (void)self; (void)url; (void)uuid; note("[0x%p]->ShowUI()"); return 0; }
 static struct car *the;
 static void *session_obj[1] = { (void *)0x5e55 };
 
@@ -168,8 +181,11 @@ NOINLINE static void *serve_info(void) {
 
 EXPORT int CinemoCreateCarPlay(void **out) {
     if (!vtable[2]) {
-        for (int i = 0; i < 12; i++) vtable[2 + i] = (void *)slot_n;
+        vtable[1] = (void *)&cp_ti;
+        for (int i = 0; i < SLOTS; i++) vtable[2 + i] = (void *)slot_n;
+        vtable[2 + 7] = (void *)force;
         vtable[2 + 9] = (void *)set_night;
+        vtable[2 + 11] = (void *)show;
     }
     struct car *c = calloc(1, sizeof *c);
     if (!c) return -1;

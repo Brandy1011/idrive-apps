@@ -17,7 +17,10 @@
  *   newstate         the state file ($WOC_TEST_STATE) made again, empty, as
  *                    patchd makes it
  *   hooked           "night hooked|stock": whether its vtable is a copy on
- *                    the heap (in no loaded object) */
+ *                    the heap (in no loaded object)
+ *   slots            "slots 7 <who> 9 <who> 11 <who>": for ForceKeyframe,
+ *                    SetNightMode and ShowUI, "ours" when the slot is a
+ *                    function of libwocpatch.so, else "stock" */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>
@@ -62,7 +65,15 @@ int main(int argc, char **argv) {
             fclose(f);
             rename(tmp, conf);
         }
-        else if (strcmp(s, "hooked") == 0) {
+        else if (strcmp(s, "slots") == 0) {
+            printf("slots");
+            for (int k = 7; k <= 11; k += 2) {
+                Dl_info d;
+                void *f = (*(void ***)obj)[k];
+                printf(" %d %s", k, dladdr(f, &d) && d.dli_fname && strstr(d.dli_fname, "libwocpatch") ? "ours" : "stock");
+            }
+            printf("\n");
+        } else if (strcmp(s, "hooked") == 0) {
             Dl_info d;
             printf("night %s\n", dladdr(*(void ***)obj, &d) ? "stock" : "hooked");
         }

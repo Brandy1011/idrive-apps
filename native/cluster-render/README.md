@@ -330,6 +330,44 @@ every layer has written since the start (`upload: bytes=… frames=…
 holds=…`), rewritten each second something is written, for the upload's
 rate a second.
 
+### Stage timing
+
+`/run/cluster-render/stages.txt` shows where the video layers' uploads
+spend their time, in windows of 10 s. It holds the last 30 windows that had
+any upload or flush, oldest first, a blank line between them, and is
+rewritten as each window closes. It lives in RAM and "Save logs" collects
+it with the other files of `/run/cluster-render`. A window:
+
+```
+window: unix=1797606266 ms=10000 frames=287 writes=290 bytes=31457280 loop_cpu_ms=1734
+take: n=287 wall_mean=812 wall_p95=1203 wall_max=2101 cpu_mean=800 cpu_p95=1190 cpu_max=2080
+tiles: n=290 ...
+pack: n=12 ... pool_mean=4100 pool_p95=5200 pool_max=6020
+```
+
+- `window:` the time of day it closed (`unix`, seconds), its length in ms,
+  the new frames and the writes (frames, settled tiles, the exact atlas
+  coming back) that flushes carried, their bytes, and the CPU time of the
+  service's loop thread over the window.
+- One line a step that ran in the window: `n` samples, then the mean, 95th
+  percentile and largest of their wall time (`wall_…`) and of the CPU time
+  of the loop thread they ran on (`cpu_…`), all in µs. The 95th percentile
+  is taken from the window's first 4096 samples of a step; the count, mean
+  and largest from all of them.
+
+| Step | What it times |
+|---|---|
+| `take` | copying a frame into the layer, rounding its levels on the way (one pass): out of its shared slot when the layer stages it, or out of the client's message or slot when it arrives |
+| `tiles` | comparing the frame with what the buffer holds, 64x64 tile by tile, and planning the write (whole, rects, quiet tiles); also the packed picture's comparison and held tiles' check |
+| `trim` | narrowing a map's planned rects to the bytes that differ (`map_updates`) |
+| `pack` | packing 4x4 blocks: the picture's blocks on the loop thread and two helpers, or with `always_packed` finding the blocks that changed and packing those; `pool_…` is the CPU time of every packing thread together |
+| `map` | the map's block dictionary and its diff with the bank written before (`map_updates`) |
+| `write` | handing the rects to the renderer (`setData`), each rect's rows gathered first |
+| `stage` | a layer's update once its frame clock and the budget let it go, the steps above included (`take` only for a frame from a shared slot); updates that find nothing to write count too |
+| `flush` | every target's flush to the display, all its layers' writes together |
+
+Timing costs a few clock reads a step and is always on.
+
 ### Layers
 
 | Kind | What the client sends | What the service does |

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.12
+
+`/run/cluster-render/stages.txt`, collected with the saved logs, shows in
+10-second windows how long each step of the map's upload takes, in wall and
+CPU time, and the frames and bytes each window carried.
+
 ## 0.9.11
 
 The map's upload slows down when the cluster answers late or stops taking

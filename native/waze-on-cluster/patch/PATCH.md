@@ -335,10 +335,73 @@ and the map shows smudges until the phone codes those areas again.
 this stream.
 
 A render that missed the start (it restarted), or whose decoder gave up its
-sequence after decode errors in a row, decodes nothing until the next
-stream, and nothing on the head unit asks the phone for a keyframe. Its
-status says `Stream lost`; the map returns with the next
-CarPlay session, when the phone reconnects.
+sequence after decode errors in a row, has nothing to decode until the
+phone sends another keyframe. Its status says `Stream lost`, and it asks
+the phone for one through carplay, with no reconnect:
+
+- **The render** (`src/keyframe_ask.h`). While the stream is lost, or
+  what arrived since the last picture has decoded nothing for 2 s with no
+  keyframe in it (pauses counted in, for a map that does not move and
+  sends a frame every few seconds; `src/keyframe_wait.h`), and CarPlay's
+  cluster stream is connected (the alternate screen's TCP connection,
+  `src/alt_screen.h`), it writes a request to
+  `/run/waze-on-cluster/keyframe/request` (RAM only; the render makes the
+  folder at its start), a line `keyframe <seq>` written whole by rename:
+  the first at once, the next 2, 4 and 8 s after the one before, then one
+  every 15 s, never two within 2 s. Each request costs the phone about a
+  second of heavy frames, so they are never chained, and none is written
+  while a picture decodes. From 20 s into a loss a request reads
+  `showui <seq>` instead, at most twice a loss and 60 s apart. The loss
+  ends at the first decoded picture, at a keyframe, or when the CarPlay
+  stream ends. A loss within 60 s of the last one ending with a picture
+  carries on with its spacing and counts, so a picture that keeps breaking
+  up does not bring the requests back to once every 2 s. The log has a line
+  at a loss's first request, at each `showui` and at its end (none for a
+  loss that carries on), and `probe.txt`'s `stream:` line counts the
+  requests.
+- **carplay** (`preload/wocpatch.c`, "CarPlay's keyframe request"). The
+  patch in memory's library wraps the Cinemo SDK's `CinemoCreateCarPlay`.
+  On the object it makes, when its class is `CinemoCarPlay` with
+  `ICinemoCarPlay` a public base at offset 0 (RTTI), it finds
+  `ForceKeyframe` and `ShowUI` among the vtable's slots by the log text
+  each function loads (`[0x%p]->ForceKeyframe(…)`, `[0x%p]->ShowUI(…)`,
+  with any short argument list, each one string found once in the library
+  that defines the class, each loaded by one `lea` within 0x100 bytes of
+  one slot's function): slot 7 (`+0x38`) and slot 11 (`+0x58`), the slots
+  `requestStream` calls, in the libNmeCarPlay.so of carplay 22.28.3
+  (`[0x%p]->ForceKeyframe(%s)`) and of 23.12.3. Cinemo's 2019 library has
+  ForceKeyframe in slot 7 too (`[0x%p]->ForceKeyframe()`, no display) and
+  no ShowUI, so the hook stays off there. It points the object at a copy
+  of its vtable whose two slots keep what carplay passes (the cluster
+  display's uuid and ShowUI's URL, Edit 6's map URL where Edit 6 is
+  applied) and call Cinemo's; a slot is called only after carplay itself
+  called it with a uuid. It watches the request's folder from glib's
+  default main context, on carplay's main thread, as Qt runs it; while the
+  folder is not there (the render not started, or restarting, which
+  removes its run folder) it is looked for again every 2 s. Each request
+  calls `ForceKeyframe(uuid)`, at most once every 1.5 s; `showui` first
+  calls `ShowUI(url, uuid)`, at most once every 30 s. The uuid must read as
+  one (8-4-4-4-12 hex digits). Nothing is called before carplay first
+  starts the cluster stream. Cinemo
+  returns an error code where carplay's own call sites throw it (Edit 3,
+  "Exception risk"); this library's calls only log it.
+
+Where the class, either log text or either slot is not found, the object
+keeps its vtable; where the watch cannot be set up, or glib's main loop is
+not on carplay's main thread, its two slots only pass carplay's calls on.
+Either way nothing is asked and the journal says why (`wocpatch: keyframe:
+off`, `does not check (…)`, `glib took no watch`, `not carplay's main
+thread`); the map then returns with the next CarPlay session, when the
+phone reconnects. The same holds without the patch in memory.
+
+**Android Auto.** Cinemo's Android Auto library has no keyframe request.
+Its nearest is each display's `CinemoAndroidAutoDisplay::SetVideoFocus(mode,
+unsolicited)` (slot 15 in aapd 22.39.3's library), which aapd calls as
+`mCinemoAndroidAutoDisplay->SetVideoFocus(…)` when the HMI moves video
+focus. Taking the cluster display's focus away and giving it back may
+make the phone restart its encoder, and so send a keyframe, but whether
+it does, and what the cluster shows meanwhile, is not known, so it is
+not used. A lost Android Auto stream returns when the phone reconnects.
 
 ## Edit 4 — resolution
 
@@ -1087,6 +1150,14 @@ datagram on a desktop CPU (`make test-preload`'s programs; the datagram
 alone about 4 µs); every other vsomeip message in aapd, one comparison
 and one virtual call (about 10 ns on a desktop CPU, `make test-preload`'s
 programs). A crash of an armed start is boot recovery's as for the edits.
+
+**The keyframe request.** Once every edit is applied, in carplay (a
+program with `CinemoCreateCarPlay`), the library also exports
+`CinemoCreateCarPlay` and asks the phone for a keyframe when the render
+requests one ("Keyframe cadence" under Edit 3). It needs nothing in the
+plan or the env file: what it calls is found in the running process, and
+the request's folder is fixed (`/run/waze-on-cluster/keyframe`). A start
+armed by an earlier release's plan takes it too.
 
 **Arming.** The tool's drop-in for `carplay.service` has
 `EnvironmentFile=-/run/woc-preload/carplay.env`. Without that file carplay

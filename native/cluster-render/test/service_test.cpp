@@ -4857,9 +4857,24 @@ static void idle_cadence_and_status_file()
     ok("counters.txt: a dropped layer's writes kept, not rewritten while nothing is written",
        c0 && c1 && sc0.st_ino == sc1.st_ino && frames2 == sent && bytes2 == bytes);
 
+    /* stages.txt: the video's steps in a closed window. */
+    r.pump(11000);
+    const std::string stages_path = dir + "/stages.txt";
+    std::ifstream in(stages_path);
+    const std::string stages((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    long long unix_s = 0, window_ms = 0;
+    unsigned long long stage_frames = 0;
+    ok("stages.txt: a window with the video's frames, its take, tiles, write and stage steps and the flushes",
+       std::sscanf(stages.c_str(), "window: unix=%lld ms=%lld frames=%llu", &unix_s, &window_ms, &stage_frames) == 3 &&
+           window_ms >= 10000 && stage_frames >= 1 &&
+           stages.find("\ntake: n=") != std::string::npos && stages.find("\ntiles: n=") != std::string::npos &&
+           stages.find("\nwrite: n=") != std::string::npos && stages.find("\nstage: n=") != std::string::npos &&
+           stages.find("\nflush: n=") != std::string::npos);
+
     r.svc.reset();
     unlink(status_path.c_str());
     unlink(counters_path.c_str());
+    unlink(stages_path.c_str());
     rmdir(dir.c_str());
 }
 

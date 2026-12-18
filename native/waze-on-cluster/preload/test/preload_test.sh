@@ -265,6 +265,64 @@ out=$("$BIN" sock)
 [ "$out" = "$stock
 $passed" ] && ok "the test program alone: every SO_RCVBUF set" || bad "no library: '$out'"
 
+# CarPlay's keyframe request: carplay's ICinemoCarPlay hooked against the
+# Cinemo stand-in (kf_cinemo.c), the request's folder watched from the glib
+# stand-in's main loop (kf_loop.c), keyframe.c playing carplay.
+KF=$D/keyframe KD=$W/kf
+UUID=dd44b566-fa53-4893-b573-b6344b262958 URL=maps:/car/instrumentcluster/map
+gplan "$W/pk" "$KF"
+kfrun() {   # kfrun <plan> <keyframe.c's args>
+    p=$1; shift
+    : > "$W/result"
+    WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$KF" "$@" 2> "$W/err"
+}
+rm -rf "$KD"; mkdir "$KD"
+out=$(kfrun "$W/pk" stream main 2600 "100:req=keyframe 1" "300:req=keyframe 2" "1900:req=showui 3" "2200:req=showui 4")
+[ "$out" = "vtable hooked forces 3 shows 2 uuid $UUID url $URL showuuid $UUID" ] \
+    && ok "keyframe: requests call ForceKeyframe and ShowUI with carplay's uuid and URL, at most every 1.5 s and 30 s" || bad "keyframe: '$out' $(cat "$W/err")"
+grep -q 'keyframe: on: ForceKeyframe slot 7, ShowUI slot 11; watching' "$W/err" && grep -q "request 1: ForceKeyframe(\"$UUID\") returned 0x0" "$W/err" \
+    && grep -q "request 3: ShowUI(\"$URL\", \"$UUID\") returned 0x0" "$W/err" && ! grep -q 'request [24]:' "$W/err" \
+    && ok "keyframe: stderr names the slots and each call made" || bad "keyframe stderr: $(cat "$W/err")"
+out=$(kfrun "$W/pk" nostream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable hooked forces 0 shows 0 uuid - url - showuuid -" ] && grep -q 'request 1: carplay has not started the cluster stream' "$W/err" \
+    && ok "keyframe: before carplay starts the cluster stream nothing is asked" || bad "keyframe nostream: '$out' $(cat "$W/err")"
+rm -rf "$KD"
+out=$(kfrun "$W/pk" stream main 2900 "300:mkdir" "2500:req=keyframe 1")
+[ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'is not there' "$W/err" && grep -q "watching $KD" "$W/err" \
+    && ok "keyframe: a folder made after carplay starts is watched once there" || bad "keyframe late folder: '$out' $(cat "$W/err")"
+out=$(kfrun "$W/pk" stream main 3000 "100:rmdir" "300:mkdir" "2600:req=keyframe 1")
+[ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q "watching $KD" "$W/err" \
+    && ok "keyframe: a folder removed and made again (the render restarting) is watched again" || bad "keyframe folder again: '$out' $(cat "$W/err")"
+out=$(kfrun "$W/pk" stream thread 600 "100:req=keyframe 1")
+[ "$out" = "vtable hooked forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q "not carplay's main thread: off" "$W/err" \
+    && ok "keyframe: a main loop off carplay's main thread asks nothing" || bad "keyframe thread: '$out' $(cat "$W/err")"
+out=$(kfrun "$W/pk" stream main 600 "100:req=hello")
+[ "$out" = "vtable hooked forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'neither keyframe nor showui' "$W/err" \
+    && ok "keyframe: a request of another kind asks nothing" || bad "keyframe other request: '$out' $(cat "$W/err")"
+out=$(export WOC_TEST_KF=error; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q "ForceKeyframe(\"$UUID\") returned 0x80004005" "$W/err" \
+    && ok "keyframe: Cinemo's error said, carplay runs on" || bad "keyframe error: '$out' $(cat "$W/err")"
+out=$(export LD_LIBRARY_PATH=$D/bare; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'on: ForceKeyframe slot 7, ShowUI slot 11' "$W/err" \
+    && LD_LIBRARY_PATH=$D/bare ldd "$KF" | grep -q "$D/bare/libkfcinemo.so" && strings -a "$D/bare/libkfcinemo.so" | grep -qx '\[0x%p\]->ForceKeyframe()' \
+    && ok "keyframe: a library logging ForceKeyframe() without its argument: found the same" || bad "keyframe bare text: '$out' $(cat "$W/err")"
+out=$(export WOC_TEST_KF=other; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'does not check (its class is not CinemoCarPlay' "$W/err" \
+    && ok "keyframe: another class: its vtable left, nothing asked" || bad "keyframe other class: '$out' $(cat "$W/err")"
+out=$(export WOC_TEST_KF=twice; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'not one slot each for ForceKeyframe and ShowUI' "$W/err" \
+    && ok "keyframe: ShowUI in two slots: its vtable left" || bad "keyframe twice: '$out' $(cat "$W/err")"
+out=$(WOC_KEYFRAME_DIR=kf WOC_PATCH_PLAN=$W/pk WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$KF" stream main 300 2> "$W/err")
+[ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'keyframe: off: the request.s folder is not an absolute path' "$W/err" \
+    && ok "keyframe: a folder that is not an absolute path: off" || bad "keyframe relative: '$out' $(cat "$W/err")"
+out=$(WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$KF" stream main 600 "100:req=keyframe 1" 2>&1)
+[ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && ok "keyframe: no plan: stock, silent" || bad "keyframe unarmed: '$out'"
+out=$(kfrun "$W/pg" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && [ ! -s "$W/err" ] \
+    && ok "keyframe: another program's plan: stock, silent" || bad "keyframe other plan: '$out' $(cat "$W/err")"
+out=$(grun "$W/pg" cinemo "$GUIDE")
+! grep -q 'keyframe' "$W/err" && ok "keyframe: silent in a program without CinemoCreateCarPlay" || bad "keyframe in guide: $(cat "$W/err")"
+
 # The cluster's map colours and view: carplay's hooks against the Cinemo
 # CarPlay stand-in (cinemo_cp.c), only with the plan's cp-view line for the
 # library build loaded.
@@ -334,13 +392,27 @@ out=$(vrun "$W/pv-other" hooked info night0 state2 wait commands)
 info cluster nightMode 1 keys 1
 night 0 -> 0" ] && grep -q '^hooks off libNmeCarPlay is not the build the plan was made for$' "$W/view.state" \
     && ok "view: another library build: nothing hooked, /info as Cinemo made it, the state says why" || bad "view other build: '$out' $(cat "$W/err" "$W/view.state")"
+# Both of carplay's ICinemoCarPlay hooks on one object: the keyframe
+# request's (on with the glib stand-in, view-kf) makes the vtable copy, the
+# cluster view sets its slot in it.
+VIEWKF=$D/view-kf
+{ echo "wocplan 1"; echo "build-id $(readelf -n "$VIEWKF" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
+  echo "edit header 0 7f454c46 7f454c46"
+  echo "cp-view $W/view.conf $W/view.state $(readelf -n "$CPLIB" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p') $("$VIEW" facts)"
+  echo "end 1"; } > "$W/pvk"
+mkdir -p "$KD"; : > "$W/result"; : > "$W/view.state"
+out=$(WOC_PATCH_PLAN=$W/pvk WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$VIEWKF" slots auto wait info night0 state2 wait commands 2> "$W/err")
+[ "$(echo "$out" | sed -n 1p)" = "slots 7 ours 9 ours 11 ours" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" \
+    && ! grep -q 'keyframe.*off\|cluster view: off' "$W/err" \
+    && ok "view and keyframe: both hooks on one object, ForceKeyframe, SetNightMode and ShowUI ours, the colours sent" || bad "view+keyframe: '$out' $(cat "$W/err")"
 out=$(vrun "$W/pg" hooked info)
 [ "$out" = "night stock
 info cluster nightMode 1 keys 1" ] && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
 
 # Only the linker's own symbols (_init, _fini, the section bounds), the
 # open functions the redirects take, setsockopt, the two the guidance hooks
-# take and CinemoCreateCarPlay, which the cluster view hooks take.
+# take and CinemoCreateCarPlay, which the keyframe request's and the
+# cluster view's hooks take.
 OPENS='open|open64|openat|openat64|__open_2|__open64_2|__openat_2|__openat64_2|fopen|fopen64|freopen|freopen64'
 SOCKS='setsockopt'
 HOOKS='CinemoCreateIAP|CinemoCreateCarPlay|_ZN10vsomeip_v316application_impl4sendESt10shared_ptrINS_7messageEE'
