@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
     "Instrument cluster › Central display area: Map view or Route preview": "Instrument cluster › Area tampilan sentral: Tampilan peta atau Prediksi rute",
     "Auto": "Otomatis",
-    "Day": "Siang",
-    "Night": "Malam",
-    "Map colours: {0}": "Warna peta: {0}",
-    "Same map view on both screens": "Tampilan peta sama di kedua layar",
-    "(after reconnecting)": "(setelah sambung ulang)",
+    "Cluster map colours": "Warna peta di panel",
+    "Light": "Terang",
+    "Dark": "Gelap",
+    "Same Apple Maps view on both screens": "Tampilan Apple Maps sama di kedua layar",
+    "(from next connection)": "(mulai koneksi baru)",
     "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus"
   }
 }

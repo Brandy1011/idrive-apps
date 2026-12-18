@@ -19,11 +19,11 @@
  * slider, Position with Move left, Move right, Move up, Move down and
  * Centre; the checkbox, the slider and the position buttons are greyed
  * while the HUD is off or disabled after errors. CarPlay and Android Auto
- * have the same rows: Status, Patch, Remove patch; CarPlay adds Map colours
- * (Auto, Day or Night, a press the next) and the Same map view on both
- * screens checkbox (marked while the phone's connection has the other
- * setting), both greyed with a tool without them or while its hooks do not
- * run in carplay, the line under the checkbox while the tool turned it off,
+ * have the same rows: Status, Patch, Remove patch; CarPlay adds Cluster map
+ * colours (a drop-down of Auto, Light and Dark) and the Same Apple Maps view
+ * on both screens checkbox (marked while the phone's connection has the
+ * other setting), both greyed with a tool without them or while its hooks do
+ * not run in carplay, the line under the checkbox while the tool turned it off,
  * then CarPlay Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line
  * under it;
  * Android Auto adds Zoom with Zoom out and Zoom in, and the Hide phone's
@@ -31,7 +31,7 @@
  * a checkbox. One that cannot act now is greyed, and while patchd runs any
  * operation every operation is. Every row stays on the page but seven, the
  * only rows shown and hidden: the line under Own settings while the driver
- * profile cannot be read; the line under Same map view on both screens
+ * profile cannot be read; the line under Same Apple Maps view on both screens
  * while the tool turned it off; the line under the turn card's rows while a
  * cluster setting keeps the card's manoeuvres away (it names the setting to
  * change); CarPlay Wi-Fi while CarPlay runs over Wi-Fi
@@ -76,7 +76,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, MAP_COLOURS } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 
@@ -262,8 +262,6 @@ class WazeClusterApp extends OnlineApp {
             delete this._written[`selected:${AA_CARD_NAME}`];
             this._control.toggleCard();
         });
-        /* CarPlay's cluster map colours: auto, day, night, in turn */
-        this._bind(CP_COLOURS_NAME, () => this._control.nextMapColours());
         this._bind(CP_SAME_VIEW_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${CP_SAME_VIEW_NAME}`];
@@ -293,10 +291,16 @@ class WazeClusterApp extends OnlineApp {
         });
         /* The HMI moves the drop-down's choice and the slider itself; the
          * control's state, as asked and then as the render says, decides
-         * what they show. */
+         * what they show; the colours' drop-down as asked and then as patchd
+         * says. */
         this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
             delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
             this._control.showOn(SHOWN_ON[ev && ev.row]);
+            this._render();
+        }));
+        this._components[CP_COLOURS_NAME].on('action', (ev) => this._press(CP_COLOURS_NAME, () => {
+            delete this._written[`cell:${CP_COLOURS_NAME}:SelectedItem`];
+            this._control.setMapColours(MAP_COLOURS[ev && ev.row]);
             this._render();
         }));
         /* the SDK writes the slider's new step after telling it: the step it
@@ -597,7 +601,12 @@ class WazeClusterApp extends OnlineApp {
         this._write(AA_ZOOM_NAME, c.zoomText());
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
-        this._write(CP_COLOURS_NAME, c.mapColoursText());
+        /* CarPlay's cluster map colours: the choice, '—' in its place until patchd has said */
+        const colours = MAP_COLOURS.indexOf(c.mapColours());
+        this._writeCell(CP_COLOURS_NAME, 'HeaderText', t('Cluster map colours'), 'Text');
+        [t('Auto'), t('Light'), t('Dark')].forEach((text, row) =>
+            this._writeCell(CP_COLOURS_NAME, 'ItemText', row === 0 && colours < 0 ? '\u2014' : text, 'Text', row));
+        this._writeCell(CP_COLOURS_NAME, 'SelectedItem', Math.max(colours, 0), 'UInt');
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
         const sameViewOff = c.sameViewDroppedText();

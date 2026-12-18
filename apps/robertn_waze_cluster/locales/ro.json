@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
     "Instrument cluster › Central display area: Map view or Route preview": "Panou de bord › Zonă de afișare centrală: Orientare hartă sau Previzualizare rută",
     "Auto": "Automat",
-    "Day": "Zi",
-    "Night": "Noapte",
-    "Map colours: {0}": "Culori hartă: {0}",
-    "Same map view on both screens": "Aceeași vedere a hărții pe ambele ecrane",
-    "(after reconnecting)": "(după reconectare)",
+    "Cluster map colours": "Culori hartă pe bord",
+    "Light": "Luminos",
+    "Dark": "Întunecat",
+    "Same Apple Maps view on both screens": "Apple Maps la fel pe ambele ecrane",
+    "(from next connection)": "(de la următoarea conectare)",
     "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu"
   }
 }

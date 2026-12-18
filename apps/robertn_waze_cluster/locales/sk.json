@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
     "Instrument cluster › Central display area: Map view or Route preview": "Prístrojový panel › Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy",
     "Auto": "Automaticky",
-    "Day": "Deň",
-    "Night": "Noc",
-    "Map colours: {0}": "Farby mapy: {0}",
-    "Same map view on both screens": "Rovnaké zobrazenie mapy na oboch displejoch",
-    "(after reconnecting)": "(po opätovnom pripojení)",
+    "Cluster map colours": "Farby mapy na prístrojovke",
+    "Light": "Svetlé",
+    "Dark": "Tmavé",
+    "Same Apple Maps view on both screens": "Rovnaké Apple Maps na oboch displejoch",
+    "(from next connection)": "(od ďalšieho pripojenia)",
     "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal"
   }
 }

@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
     "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง",
     "Auto": "อัตโนมัติ",
-    "Day": "กลางวัน",
-    "Night": "กลางคืน",
-    "Map colours: {0}": "สีแผนที่: {0}",
-    "Same map view on both screens": "มุมมองแผนที่เดียวกันทั้งสองหน้าจอ",
-    "(after reconnecting)": "(หลังเชื่อมต่อใหม่)",
+    "Cluster map colours": "สีแผนที่บนหน้าปัด",
+    "Light": "สว่าง",
+    "Dark": "มืด",
+    "Same Apple Maps view on both screens": "มุมมอง Apple Maps เดียวกันทั้งสองหน้าจอ",
+    "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
     "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ"
   }
 }

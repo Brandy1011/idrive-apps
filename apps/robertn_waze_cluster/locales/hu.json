@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
     "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
     "Auto": "Automatikus",
-    "Day": "Nappal",
-    "Night": "Éjszaka",
-    "Map colours: {0}": "Térkép színei: {0}",
-    "Same map view on both screens": "Azonos térképnézet mindkét kijelzőn",
-    "(after reconnecting)": "(újracsatlakozás után)",
+    "Cluster map colours": "Térkép színei a műszerfalon",
+    "Light": "Világos",
+    "Dark": "Sötét",
+    "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
+    "(from next connection)": "(következő csatlakozáskor)",
     "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot"
   }
 }

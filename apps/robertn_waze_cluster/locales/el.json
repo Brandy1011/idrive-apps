@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
     "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής",
     "Auto": "Αυτόματα",
-    "Day": "Ημέρα",
-    "Night": "Νύχτα",
-    "Map colours: {0}": "Χρώματα χάρτη: {0}",
-    "Same map view on both screens": "Ίδια προβολή χάρτη και στις δύο οθόνες",
-    "(after reconnecting)": "(μετά την επανασύνδεση)",
+    "Cluster map colours": "Χρώματα χάρτη στα όργανα",
+    "Light": "Φωτεινό",
+    "Dark": "Σκούρο",
+    "Same Apple Maps view on both screens": "Ίδια προβολή Apple Maps στις δύο οθόνες",
+    "(from next connection)": "(στην επόμενη σύνδεση)",
     "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς"
   }
 }

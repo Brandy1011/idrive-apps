@@ -612,7 +612,7 @@
           ]
         },
         "95": {
-          "type": "button",
+          "type": "dropDownMenu",
           "name": "wocCpColours",
           "properties": {
             "Visible": {
@@ -624,10 +624,32 @@
               "type": "UInt"
             }
           },
+          "cells": {
+            "HeaderText": {
+              "value": "Cluster map colours",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
           "rows": [
             {
-              "Text": {
-                "value": "Map colours: \u2014",
+              "ItemText": {
+                "value": "Auto",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Light",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Dark",
                 "type": "Text"
               }
             }
@@ -649,7 +671,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Same map view on both screens",
+                "value": "Same Apple Maps view on both screens",
                 "type": "Text"
               },
               "eParam_RowSelected": {

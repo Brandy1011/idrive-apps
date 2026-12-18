@@ -97,14 +97,14 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
-- **Map colours** (CarPlay only): **Auto** (the default) follows the car's
-  day and night; **Day** or **Night** keeps the cluster map in those colours.
-  Each press picks the next.
-- **Same map view on both screens** (CarPlay only): the cluster shows the
-  map as the head unit's screen does. It takes effect when the iPhone next
-  connects; until then the row says **(after reconnecting)**. If CarPlay
-  keeps disconnecting with it, it turns itself off and says so under the
-  row.
+- **Cluster map colours** (CarPlay only): **Auto** (the default) follows
+  the car's day and night; **Light** or **Dark** keeps the cluster map in
+  those colours.
+- **Same Apple Maps view on both screens** (CarPlay only): the cluster
+  shows Apple Maps as the head unit's screen does. It takes effect when the
+  iPhone next connects; until then the row says **(from next connection)**.
+  If CarPlay keeps disconnecting with it, it turns itself off and says so
+  under the row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
 - **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
   bigger text.

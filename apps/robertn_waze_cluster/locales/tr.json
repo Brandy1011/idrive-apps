@@ -111,11 +111,11 @@
     "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
     "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme",
     "Auto": "Otomatik",
-    "Day": "Gündüz",
-    "Night": "Gece",
-    "Map colours: {0}": "Harita renkleri: {0}",
-    "Same map view on both screens": "İki ekranda aynı harita görünümü",
-    "(after reconnecting)": "(yeniden bağlanınca)",
+    "Cluster map colours": "Gösterge haritası renkleri",
+    "Light": "Açık",
+    "Dark": "Koyu",
+    "Same Apple Maps view on both screens": "İki ekranda aynı Apple Maps görünümü",
+    "(from next connection)": "(sonraki bağlantıda)",
     "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti"
   }
 }

@@ -16,11 +16,13 @@
  * cannot act, with the only rows shown and hidden CarPlay Wi-Fi and its
  * line, CarPlay's last, and the restart's two rows, the page's last;
  * CarPlay Wi-Fi: 5 GHz, and 2.4 GHz with the line to turn the iPhone's Wi-Fi
- * off and on, neither while patchd does not know the band; Map colours
- * under CarPlay's Remove patch, greyed with a dash until patchd's hooks run
- * in carplay, each press the next of Day, Night and Auto through patchd;
- * Same map view on both screens under it, a checkbox greyed alike, ticked as
- * patchd answers, marked (after reconnecting) until a connection has it,
+ * off and on, neither while patchd does not know the band; Cluster map
+ * colours under CarPlay's Remove patch, a drop-down of Auto, Light and Dark,
+ * greyed with a dash in place of Auto until patchd's hooks run in carplay,
+ * each pick showing at once and sent to patchd, a greyed one picked going
+ * back; Same Apple Maps view on both screens under it, a checkbox greyed
+ * alike, ticked as patchd answers, marked (from next connection) until a
+ * connection has it,
  * the line under it shown only while the tool turned it off; CarPlay's
  * Patch button
  * enabled only while unpatched and CarPlay's Remove patch button only while patched;
@@ -293,8 +295,8 @@ async function main() {
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
-        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Map colours: \u2014',
-        'wocCpSameView Same map view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
+        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
+        'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in', "wocAaCard Hide phone's turn card",
         'wocRestart Restart head unit', 'wocRestartStatus '],
@@ -315,9 +317,11 @@ async function main() {
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocCpSameView'].map((n) => widgets[n]), Array(5).fill('LT_CheckBox_1Row'),
         'the on/off settings are checkboxes');
-    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
-        'where the map shows: a drop-down of four; the HUD\'s size: a slider');
+    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocCpColours, widgets.wocHudSize],
+        ['LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
+        'where the map shows and CarPlay\'s cluster map colours: drop-downs; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
+    assert.deepStrictEqual([components['95'].name, components['95'].rows.map((r) => r.ItemText.value)], ['wocCpColours', ['Auto', 'Light', 'Dark']]);
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -325,7 +329,7 @@ async function main() {
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
     const hidden = Object.values(components).filter((d) => d.properties.Visible.value !== 1).map((d) => d.name);
     assert.deepStrictEqual(hidden.sort(), ['wocCpSameViewOff', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocTurnCardHint', 'wocWifi', 'wocWifiHint'],
-        'every row ships shown but CarPlay Wi-Fi, its line, the restart\'s two, the driver profile\'s line, the turn card\'s line and the line under Same map view');
+        'every row ships shown but CarPlay Wi-Fi, its line, the restart\'s two, the driver profile\'s line, the turn card\'s line and the line under Same Apple Maps view');
     assert(/<component id="34" type="button" widget="LT_Button_1Row">\s*<property id="2" value="0"\/>/.test(XML), 'application.xml: the restart, hidden');
     ['29', '30', '64', '94', '97'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_1Row">\\s*<property id="2" value="0"\\/>\\s*` +
         '<property id="3" value="0"\\/>').test(XML), `application.xml: ${components[id].name}, hidden and unfocusable`));
@@ -363,7 +367,7 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCpColours', 'wocCpSameView', 'wocDisable', 'wocEnable',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCpSameView', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
@@ -795,33 +799,46 @@ async function main() {
         assert.strictEqual(patch.count('reboot'), 2, 'a greyed button pressed sends nothing');
         console.log('ok   pressing the restart button restarts the unit once; pressed again while greyed, nothing');
 
-        /* CarPlay's cluster map colours: greyed with a dash from a patchd
-         * without them and while its hooks do not run; each press the next. */
+        /* CarPlay's cluster map colours: a drop-down, greyed with a dash in
+         * place of Auto from a patchd without them and while its hooks do not
+         * run; each pick shows at once and goes to patchd. */
         const colours = byName.wocCpColours;
-        await until('Map colours greyed from a patchd without them', () => colours.text === 'Map colours: \u2014' && colours.enabled === false);
+        const coloursItems = () => [0, 1, 2].map((r) => colours.cells[`${r}:ItemText`]);
+        await until('Cluster map colours greyed from a patchd without them', () =>
+            colours.shown() === 'Cluster map colours: \u2014' && colours.enabled === false);
+        assert.deepStrictEqual(coloursItems(), ['\u2014', 'Light', 'Dark'], 'a dash in place of Auto');
         patch.setCarplayView({ colours: 'auto', supported: null, hooks_why: null });
         await sleep(50);
-        assert.deepStrictEqual([colours.text, colours.enabled], ['Map colours: \u2014', false], 'the hooks not known: greyed');
-        colours.press();
+        assert.deepStrictEqual([colours.shown(), colours.enabled], ['Cluster map colours: \u2014', false], 'the hooks not known: greyed');
+        colours.pick(2);
+        await until('a greyed drop-down picked: back where it was', () => colours.cells.SelectedItem === 0);
         await sleep(450);
-        assert.strictEqual(patch.count('carplay-view'), 0, 'a greyed button pressed sends nothing');
+        assert.strictEqual(patch.count('carplay-view'), 0, 'a greyed drop-down picked sends nothing');
         patch.setCarplayView({ supported: true });
-        await until('Map colours: Auto', () => colours.text === 'Map colours: Auto' && colours.enabled === true);
-        for (const next of ['Day', 'Night', 'Auto']) {
-            colours.press();
-            await until(next, () => colours.text === `Map colours: ${next}` && patch.carplayView.colours === next.toLowerCase());
+        await until('Auto', () => colours.shown() === 'Cluster map colours: Auto' && colours.enabled === true);
+        assert.deepStrictEqual(coloursItems(), ['Auto', 'Light', 'Dark']);
+        for (const [row, name, value] of [[1, 'Light', 'day'], [2, 'Dark', 'night'], [0, 'Auto', 'auto']]) {
+            colours.pick(row);
+            assert.strictEqual(colours.shown(), `Cluster map colours: ${name}`, `${name} at once`);
+            await until(name, () => colours.shown() === `Cluster map colours: ${name}` && patch.carplayView.colours === value);
             await sleep(450);
         }
-        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view').map((m) => m.colours), ['day', 'night', 'auto']);
+        colours.pick(0);
+        await sleep(450);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view').map((m) => m.colours), ['day', 'night', 'auto'],
+            'the colours shown picked again: nothing sent');
+        patch.setCarplayView({ colours: 'night' });
+        await until('patchd\'s Dark', () => colours.shown() === 'Cluster map colours: Dark');
         patch.setCarplayView({ supported: false, hooks_why: 'no colour mode function found' });
-        await until('the hooks off: greyed', () => colours.text === 'Map colours: \u2014' && colours.enabled === false);
-        console.log('ok   Map colours: greyed with a dash until patchd\'s hooks run in carplay; each press Day, Night, Auto through patchd');
+        await until('the hooks off: greyed', () => colours.shown() === 'Cluster map colours: \u2014' && colours.enabled === false);
+        console.log('ok   Cluster map colours: a drop-down of Auto, Light, Dark, greyed with a dash until patchd\'s hooks run in carplay; ' +
+            'each pick at once and through patchd');
 
-        /* Same map view on both screens: patchd's answer ticks it; marked
+        /* Same Apple Maps view on both screens: patchd's answer ticks it; marked
          * until a connection has it; the line while patchd turned it off. */
         const same = byName.wocCpSameView, sameOff = byName.wocCpSameViewOff;
         patch.setCarplayView({ same_view: 0, dropped: false, panels_info: null });
-        await until('greyed with the hooks off', () => same.enabled === false && same.selected === false && same.text === 'Same map view on both screens');
+        await until('greyed with the hooks off', () => same.enabled === false && same.selected === false && same.text === 'Same Apple Maps view on both screens');
         patch.setCarplayView({ supported: true, hooks_why: null });
         await until('offered', () => same.enabled === true && same.selected === false);
         same.ticks.length = 0;
@@ -831,13 +848,13 @@ async function main() {
         assert(same.ticks.every((v) => v === true), `ticked from the press on, never unticked meanwhile: ${JSON.stringify(same.ticks)}`);
         assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view' && 'same_view' in m), [{ cmd: 'carplay-view', same_view: 1 }]);
         patch.setCarplayView({ panels_info: 0 });
-        await until('marked until the next connection', () => same.text === 'Same map view on both screens (after reconnecting)');
+        await until('marked until the next connection', () => same.text === 'Same Apple Maps view on both screens (from next connection)');
         patch.setCarplayView({ panels_info: 1 });
-        await until('the connection has it', () => same.text === 'Same map view on both screens');
+        await until('the connection has it', () => same.text === 'Same Apple Maps view on both screens');
         assert.strictEqual(sameOff.visible, false, 'no line');
         patch.setCarplayView({ same_view: 0, dropped: true });
         await until('turned off by the tool: unticked, its line', () => same.selected === false && sameOff.visible === true &&
-            sameOff.text === 'Turned off: CarPlay kept disconnecting' && same.text === 'Same map view on both screens (after reconnecting)');
+            sameOff.text === 'Turned off: CarPlay kept disconnecting' && same.text === 'Same Apple Maps view on both screens (from next connection)');
         await sleep(450);
         same.press();
         await until('ticked again: the line gone', () => patch.carplayView.dropped === false && same.selected === true && sameOff.visible === false);
@@ -846,7 +863,7 @@ async function main() {
         await until('unticked', () => patch.carplayView.same_view === 0 && same.selected === false);
         patch.setCarplayView({ supported: false, hooks_why: 'x' });
         await until('greyed again', () => same.enabled === false);
-        console.log('ok   Same map view on both screens: ticked as patchd answers, marked until a connection has it, the line while the tool turned it off');
+        console.log('ok   Same Apple Maps view on both screens: ticked as patchd answers, marked until a connection has it, the line while the tool turned it off');
 
         /* CarPlay's Wi-Fi band: its row while patchd knows it, the line under
          * it on 2.4 GHz only, neither without patchd. */
@@ -871,7 +888,7 @@ async function main() {
          * the restart's, and each
          * button was greyed and enabled in place. */
         assert.deepStrictEqual([...shownOrHidden].sort(), ['wocCpSameViewOff', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocTurnCardHint', 'wocWifi',
-            'wocWifiHint'], 'only the driver profile\'s line, the turn card\'s line, the line under Same map view, CarPlay Wi-Fi, its line and the restart\'s rows ' +
+            'wocWifiHint'], 'only the driver profile\'s line, the turn card\'s line, the line under Same Apple Maps view, CarPlay Wi-Fi, its line and the restart\'s rows ' +
             'are shown and hidden');
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCardHint|wocCpSameViewOff)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
@@ -879,7 +896,7 @@ async function main() {
             'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocCpColours', 'wocCpSameView']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocCpColours', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
+        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   no row came or went but CarPlay Wi-Fi, its line and the restart\'s; the buttons were greyed and enabled in place; ' +
             'info rows as Name: Value');
@@ -972,7 +989,8 @@ async function main() {
         const deWords = de.words;
         de.words = { Patch: 'Patchen', 'Remove patch': 'Patch entfernen', General: 'Allgemein', 'Save logs': 'Logs speichern',
             'Status: {0}': 'Zustand: {0}', 'Saved logs: {0}': 'Gespeicherte Logs: {0}', "Hide BMW's turn box": 'BMW-Abbiegebox ausblenden',
-            'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move left': 'Nach links' };
+            'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move left': 'Nach links',
+            'Cluster map colours': 'Kartenfarben im Kombi', Light: 'Hell' };
         const before = ['wocStatus', 'wocAaStatus', 'wocMap', 'wocLogsStatus', 'wocHud'].map((n) => byName[n].text);
         displayLanguage('DEUTSCH');
         await until('German', () => byName.wocEnable.text === 'Patchen' && byName.wocAaDisable.text === 'Patch entfernen' &&
@@ -981,13 +999,14 @@ async function main() {
             byName.wocAaStatus.text === before[1].replace(/^Status:/, 'Zustand:') && byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
             byName.wocHud.text === before[4].replace(/^HUD map:/, 'Karte im HUD:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
             byName.wocShowOn.cells['1:ItemText'] === 'HUD (experimentell)' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
-            byName.wocHudLeft.text === 'Nach links');
+            byName.wocHudLeft.text === 'Nach links' && byName.wocCpColours.cells.HeaderText === 'Kartenfarben im Kombi' &&
+            byName.wocCpColours.cells['1:ItemText'] === 'Hell' && byName.wocCpColours.cells['2:ItemText'] === 'Dark');
         assert.strictEqual(byName.wocMap.text, before[2], 'a word German lacks: its English');
         assert.strictEqual(byName.wocAaZoomIn.text, 'Zoom in', 'a word German lacks: its English');
         displayLanguage('ENGLISCH__US');
         await until('English again', () => byName.wocEnable.text === 'Patch' && byName.wocHeadGeneral.text === 'General' &&
             byName.wocLogsSave.text === 'Save logs' && byName.wocGuide.text === "Hide BMW's turn box" && byName.wocStatus.text === before[0] &&
-            byName.wocHud.text === before[4] && byName.wocHudLeft.text === 'Move left');
+            byName.wocHud.text === before[4] && byName.wocHudLeft.text === 'Move left' && byName.wocCpColours.cells.HeaderText === 'Cluster map colours');
         de.words = deWords;
         console.log('ok   a display language change writes every row again in its words, English for a word it lacks');
         await lserver.close();

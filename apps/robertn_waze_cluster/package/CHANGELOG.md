@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-CarPlay has **Map colours**: **Auto** follows the car's day and night,
-**Day** or **Night** keeps the cluster map in those colours. Needs the
-waze-on-cluster released with it; with an older one the row is greyed.
+CarPlay has **Cluster map colours**, a drop-down: **Auto** follows the
+car's day and night, **Light** or **Dark** keeps the cluster map in those
+colours. Needs the waze-on-cluster released with it; with an older one the
+row is greyed.
 
-CarPlay has **Same map view on both screens**, taken at the iPhone's next
-connection. If CarPlay keeps disconnecting with it, it turns itself off and
-the row under it says so.
+CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
+next connection. If CarPlay keeps disconnecting with it, it turns itself off
+and the row under it says so.
 
 ## 0.7.2
 

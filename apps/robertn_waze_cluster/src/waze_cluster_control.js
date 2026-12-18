@@ -121,7 +121,7 @@ const ZOOM_STEP = 10;
 /* The turn card over the map: where the render draws it, in the order the
  * app's button steps through, and how long the example stays. */
 const TURN_CARD_MODES = ['off', 'bottom', 'top'];
-/* The colours of CarPlay's cluster map, in the order the app's button steps through. */
+/* The colours of CarPlay's cluster map (Auto, Light, Dark), the choices in their order on the page. */
 const MAP_COLOURS = ['auto', 'day', 'night'];
 const TURN_CARD_EXAMPLE_MS = 10000;
 /* Why a restart failed, by patchd's code (English keys of src/i18n.js). */
@@ -396,8 +396,8 @@ function afterRestart(waits) {
 }
 
 /* After a CarPlay setting that waits for the phone's next connection. */
-function afterReconnect(waits) {
-    return waits ? ` ${t('(after reconnecting)')}` : '';
+function fromNextConnection(waits) {
+    return waits ? ` ${t('(from next connection)')}` : '';
 }
 
 class WazeClusterControl extends EventEmitter {
@@ -1026,24 +1026,19 @@ class WazeClusterControl extends EventEmitter {
         return this._coloursAsked || (MAP_COLOURS.indexOf(v.colours) >= 0 ? v.colours : null);
     }
 
-    mapColoursText() {
-        const names = { auto: t('Auto'), day: t('Day'), night: t('Night') };
+    /* Sets them to 'auto', 'day' or 'night'; the asked ones show until
+     * patchd answers. */
+    setMapColours(colours) {
         const c = this.mapColours();
-        return t('Map colours: {0}', c === null ? '\u2014' : names[c]);
-    }
-
-    /* The next of auto, day, night; patchd's answer shows it. */
-    nextMapColours() {
-        const c = this.mapColours();
-        if (c !== null) {
-            this._coloursAsked = MAP_COLOURS[(MAP_COLOURS.indexOf(c) + 1) % MAP_COLOURS.length];
+        if (this.canSetCarplayView() && MAP_COLOURS.includes(colours) && colours !== c) {
+            this._coloursAsked = colours;
             this._viewInFlight++;
             this.patch.send({ cmd: 'carplay-view', colours: this._coloursAsked });
             this.emit('change');
         }
     }
 
-    /* Same map view on both screens, ticked: the one asked while patchd
+    /* Same Apple Maps view on both screens, ticked: the one asked while patchd
      * has not answered, else patchd's; null while it cannot be set. */
     sameView() {
         const v = this.carplayView();
@@ -1057,7 +1052,7 @@ class WazeClusterControl extends EventEmitter {
     sameViewText() {
         const v = this.carplayView(), same = this.sameView();
         const got = v && (v.panels_info === 0 || v.panels_info === 1) ? v.panels_info === 1 : null;
-        return t('Same map view on both screens') + afterReconnect(same !== null && got !== null && same !== got);
+        return t('Same Apple Maps view on both screens') + fromNextConnection(same !== null && got !== null && same !== got);
     }
 
     /* The line under it while patchd turned it off; '' otherwise. */
