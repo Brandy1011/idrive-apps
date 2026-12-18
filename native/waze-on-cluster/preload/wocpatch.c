@@ -86,9 +86,9 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <link.h>
-#include <signal.h>
-#include <pthread.h>
 #include <poll.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -1721,7 +1721,7 @@ static void kf_watch_start(void) {
     if (!kf_g_timeout(KF_RETRY_MS, kf_retry, NULL)) kf_retrying = 0;
 }
 
-/* carplay's ICinemoCarPlay, made: the keyframe hook's slots, when it is on. */
+/* carplay's ICinemoCarPlay, made: the keyframe hook's slots. */
 static void kf_hook(void *obj) {
     void **vt;
     if (((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0 || !vt || ((uintptr_t)vt & 7) || orig_of(vt)) return;
@@ -2428,11 +2428,9 @@ static void view_init(const struct view_plan *v) {
     __atomic_store_n(&view_armed, 1, __ATOMIC_RELEASE);
 }
 
-/* carplay makes its ICinemoCarPlay with the Cinemo SDK's
- * CinemoCreateCarPlay(ICinemoCarPlay **), which this library exports: the
- * SDK's, then each hook that is on takes the object ("CarPlay's keyframe
- * request", "The cluster's map colours and view"); the view's sets its
- * slot in the vtable copy the keyframe's made. */
+/* CinemoCreateCarPlay: the SDK's, then the keyframe hook, then the cluster
+ * view's, which sets its slot in the vtable copy the keyframe hook made
+ * (that one leaves an object whose vtable is already a copy alone). */
 static void *real_create_cp;
 EXPORT int woc_create_cp(void **out) __asm__("CinemoCreateCarPlay");
 int woc_create_cp(void **out) {
