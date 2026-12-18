@@ -192,7 +192,7 @@
           ]
         },
         "40": {
-          "type": "button",
+          "type": "dropDownMenu",
           "name": "wocTurnCard",
           "properties": {
             "Visible": {
@@ -204,10 +204,32 @@
               "type": "UInt"
             }
           },
+          "cells": {
+            "HeaderText": {
+              "value": "Turn card",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
           "rows": [
             {
-              "Text": {
-                "value": "Turn card: \u2014",
+              "ItemText": {
+                "value": "Off",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Below the arrow",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "At the top",
                 "type": "Text"
               }
             }
@@ -836,7 +858,7 @@
           ]
         },
         "28": {
-          "type": "label",
+          "type": "slider",
           "name": "wocAaZoom",
           "properties": {
             "Visible": {
@@ -844,59 +866,35 @@
               "type": "UInt"
             },
             "Focusable": {
-              "value": 0,
+              "value": 3,
               "type": "UInt"
             }
           },
           "rows": [
             {
-              "Text": {
+              "TextDescription": {
                 "value": "Zoom: —",
                 "type": "Text"
-              }
-            }
-          ]
-        },
-        "25": {
-          "type": "button",
-          "name": "wocAaZoomOut",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Zoom out",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "26": {
-          "type": "button",
-          "name": "wocAaZoomIn",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Zoom in",
-                "type": "Text"
+              },
+              "TextDescriptionVisible": {
+                "value": true,
+                "type": "Bool"
+              },
+              "MiddleIndicatorVisible": {
+                "value": false,
+                "type": "Bool"
+              },
+              "MinValue": {
+                "value": 0,
+                "type": "SInt"
+              },
+              "MaxValue": {
+                "value": 25,
+                "type": "SInt"
+              },
+              "NumberOfSteps": {
+                "value": 25,
+                "type": "SInt"
               }
             }
           ]

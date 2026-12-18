@@ -106,8 +106,8 @@ The app is in the head unit's display language.
   If CarPlay keeps disconnecting with it, it turns itself off and says so
   under the row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
-- **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
-  bigger text.
+- **Zoom** (Android Auto only): a slider; to the left shows more map, to
+  the right bigger text.
 - **Hide phone's turn card** (Android Auto only): hides Google Maps' own
   turn card at the top of the map.
 
@@ -213,7 +213,9 @@ the same `{n}`, and every HMI language its text file.
 | Keep HUD map over BMW's pop-ups: unticked (the default) and ticked | ![](docs/main-hud-keep-off.png) ![](docs/main-hud-keep-on.png) |
 | HUD disabled after errors | ![](docs/main-hud-disabled.png) |
 | CarPlay | ![](docs/main-carplay.png) |
+| Turn card, and open | ![](docs/main-turn-card.png) ![](docs/main-turn-card-open.png) |
 | Android Auto | ![](docs/main-aa-on.png) |
+| Android Auto's Zoom | ![](docs/main-aa-zoom.png) |
 | Android Auto alone patched, the cluster map showing | ![](docs/main-aa-only.png) ![](docs/main-aa-only-map.png) |
 | Android Auto not supported | ![](docs/main-aa-unsupported.png) |
 | A change waiting for a restart | ![](docs/main-restart-pending-aa.png) ![](docs/main-restart-pending.png) |

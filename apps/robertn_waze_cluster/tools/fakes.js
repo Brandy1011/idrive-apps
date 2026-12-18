@@ -24,7 +24,8 @@
  * runDpi, runCard), or nothing waits when aapd runs it already; a Zoom or
  * card change while Android Auto's patch is not planned is only saved;
  * aaStart() is that head-unit start; status -> the current state; a command
- * while one runs -> refused, to its asker; reboot -> restarting, or with
+ * while one runs, or a Zoom or card change with `aaRefuse` set (the reason,
+ * as patchd gives one moments after the last), -> refused, to its asker; reboot -> restarting, or with
  * `rebootFails` set, failed with that code. The map settings per driver
  * profile as patchd keeps them: `map` the settings in effect, `shared` and
  * `own` (by id) the rest, `current` the profile last told; profile and
@@ -262,6 +263,7 @@ class FakePatch extends LineServer {
         this.rebootFails = null;   /* 'refused' | 'stayed' | 'error': the restart fails so */
         this.mute = false;         /* commands received and not answered */
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
+        this.aaRefuse = null;      /* a Zoom or card change refused with this reason */
         this.releaseAa = null;
         this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0 };
         this.shared = null;
@@ -449,6 +451,10 @@ class FakePatch extends LineServer {
         }
         if (this.busy || this.aa.state === 'busy' || this._rebooting) {
             this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'another operation is running' });
+            return;
+        }
+        if (this.aaRefuse && /^aa-(density|card)$/.test(msg.cmd)) {
+            this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: this.aaRefuse });
             return;
         }
         clearTimeout(this._timer);
