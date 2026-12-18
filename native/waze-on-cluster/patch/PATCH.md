@@ -364,14 +364,18 @@ the phone for one through carplay, with no reconnect:
   On the object it makes, when its class is `CinemoCarPlay` with
   `ICinemoCarPlay` a public base at offset 0 (RTTI), it finds
   `ForceKeyframe` and `ShowUI` among the vtable's slots by the log text
-  each function loads (`[0x%p]->ForceKeyframe(%s)`, `[0x%p]->ShowUI()`,
-  each found once in the library that defines the class, each loaded by
-  one `lea` within 0x100 bytes of one slot's function): slot 7 (`+0x38`) and
-  slot 11 (`+0x58`) in the libNmeCarPlay.so of carplay 22.28.3 and of
-  23.12.3, the slots `requestStream` calls. It points the object at a copy
+  each function loads (`[0x%p]->ForceKeyframe(…)`, `[0x%p]->ShowUI(…)`,
+  with any short argument list, each one string found once in the library
+  that defines the class, each loaded by one `lea` within 0x100 bytes of
+  one slot's function): slot 7 (`+0x38`) and slot 11 (`+0x58`), the slots
+  `requestStream` calls, in the libNmeCarPlay.so of carplay 22.28.3
+  (`[0x%p]->ForceKeyframe(%s)`) and of 23.12.3. Cinemo's 2019 library has
+  ForceKeyframe in slot 7 too (`[0x%p]->ForceKeyframe()`, no display) and
+  no ShowUI, so the hook stays off there. It points the object at a copy
   of its vtable whose two slots keep what carplay passes (the cluster
   display's uuid and ShowUI's URL, Edit 6's map URL where Edit 6 is
-  applied) and call Cinemo's. It watches the request's folder from glib's
+  applied) and call Cinemo's; a slot is called only after carplay itself
+  called it with a uuid. It watches the request's folder from glib's
   default main context, on carplay's main thread, as Qt runs it; while the
   folder is not there (the render not started, or restarting, which
   removes its run folder) it is looked for again every 2 s. Each request
@@ -391,9 +395,13 @@ thread`); the map then returns with the next CarPlay session, when the
 phone reconnects. The same holds without the patch in memory.
 
 **Android Auto.** Cinemo's Android Auto library has no keyframe request.
-Its nearest is `SetVideoFocus()`, a focus change of the projection, which
-the phone may answer by restarting its encoder; it is not used. A lost
-Android Auto stream returns when the phone reconnects.
+Its nearest is each display's `CinemoAndroidAutoDisplay::SetVideoFocus(mode,
+unsolicited)` (slot 15 in aapd 22.39.3's library), which aapd calls as
+`mCinemoAndroidAutoDisplay->SetVideoFocus(…)` when the HMI moves video
+focus. Taking the cluster display's focus away and giving it back may
+make the phone restart its encoder, and so send a keyframe, but whether
+it does, and what the cluster shows meanwhile, is not known, so it is
+not used. A lost Android Auto stream returns when the phone reconnects.
 
 ## Edit 4 — resolution
 

@@ -370,6 +370,8 @@ test-preload-in-docker: $(BUILD)/preload/libwocpatch.so $(BUILD)/preload/libwocp
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/guide preload/test/guide.c -ldl \
 		-L$(BUILD)/preload -lcinemo -lstdc++ -Wl,-rpath,'$$ORIGIN'
 	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libkfcinemo.so preload/test/kf_cinemo.c -lstdc++
+	mkdir -p $(BUILD)/preload/bare
+	gcc -std=gnu99 -O2 -fPIC -shared -DKF_BARE -o $(BUILD)/preload/bare/libkfcinemo.so preload/test/kf_cinemo.c -lstdc++
 	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libkfloop.so preload/test/kf_loop.c
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/keyframe preload/test/keyframe.c -ldl -lpthread \
 		-L$(BUILD)/preload -lkfcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'

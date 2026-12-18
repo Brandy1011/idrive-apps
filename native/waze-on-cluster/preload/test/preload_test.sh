@@ -300,6 +300,9 @@ out=$(kfrun "$W/pk" stream main 600 "100:req=hello")
 out=$(export WOC_TEST_KF=error; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
 [ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q "ForceKeyframe(\"$UUID\") returned 0x80004005" "$W/err" \
     && ok "keyframe: Cinemo's error said, carplay runs on" || bad "keyframe error: '$out' $(cat "$W/err")"
+out=$(export LD_LIBRARY_PATH=$D/bare; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
+[ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'on: ForceKeyframe slot 7, ShowUI slot 11' "$W/err" \
+    && ok "keyframe: a library logging ForceKeyframe() without its argument: found the same" || bad "keyframe bare text: '$out' $(cat "$W/err")"
 out=$(export WOC_TEST_KF=other; kfrun "$W/pk" stream main 600 "100:req=keyframe 1")
 [ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'does not check (its class is not CinemoCarPlay' "$W/err" \
     && ok "keyframe: another class: its vtable left, nothing asked" || bad "keyframe other class: '$out' $(cat "$W/err")"

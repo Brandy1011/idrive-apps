@@ -1314,17 +1314,19 @@ static void guidance_init(void) {
  *     library exports: it calls the SDK's and, when the object's class is
  *     CinemoCarPlay with ICinemoCarPlay a public base at offset 0 (its
  *     RTTI), finds ForceKeyframe and ShowUI among its vtable's slots by the
- *     log text each logs, "[0x%p]->ForceKeyframe(%s)" and
- *     "[0x%p]->ShowUI()", each found once in the library that defines the
- *     class: within KF_SCAN bytes of the slots' functions in that library,
- *     exactly one rip-relative lea loads the text, and its slot is the one
- *     whose function starts nearest before it (one slot only). It then
- *     points the
- *     object at a copy of its vtable whose two slots are ours: each keeps
- *     what carplay passes (ShowUI's URL and uuid, ForceKeyframe's uuid;
- *     carplay's requestStream calls both for the cluster display when it
- *     starts the stream) and calls Cinemo's with the same arguments,
- *     returning its result;
+ *     log text each function loads, "[0x%p]->ForceKeyframe(...)" and
+ *     "[0x%p]->ShowUI(...)" (any argument list of up to KF_ARGS
+ *     characters: Cinemo's builds differ there), each one string found
+ *     once in the library that defines the class: within KF_SCAN bytes of
+ *     the slots' functions in that library, exactly one rip-relative lea
+ *     loads the text, and its slot is the one whose function starts
+ *     nearest before it (one slot only). It then points the object at a
+ *     copy of its vtable whose two slots are ours: each keeps what carplay
+ *     passes (ShowUI's URL and uuid, ForceKeyframe's uuid; carplay's
+ *     requestStream calls both for the cluster display when it starts the
+ *     stream) and calls Cinemo's with the same arguments, returning its
+ *     result. A slot is called by this library only after carplay itself
+ *     called it with a uuid;
  *   - the request's folder is watched (inotify) from glib's default main
  *     context, which carplay's Qt iterates on carplay's main thread (the
  *     first callback checks it runs there, or stops). A folder that is not
@@ -1356,8 +1358,11 @@ static void guidance_init(void) {
 #define KF_IO_ERR 8
 #define KF_IO_HUP 16
 
-static const char kf_force_text[] = "[0x%p]->ForceKeyframe(%s)";
-static const char kf_show_text[] = "[0x%p]->ShowUI()";
+/* The log texts' starts; each text is one string: the start, at most
+ * KF_ARGS characters of an argument list, ")". */
+static const char kf_force_text[] = "[0x%p]->ForceKeyframe(";
+static const char kf_show_text[] = "[0x%p]->ShowUI(";
+#define KF_ARGS 16
 
 typedef int (*kf_gio_fn)(void *, int, void *);
 typedef int (*kf_gsrc_fn)(void *);
@@ -1477,18 +1482,31 @@ static int kf_in_code(const struct kf_lib *lib, const void *a) {
     }
     return 0;
 }
-/* The address of text (with its NUL) in lib's readable segments when it is
- * there once; 0 otherwise. */
+/* Whether the string at s (before end) is start, then at most KF_ARGS
+ * printable characters other than ')', then ")" and its NUL. */
+static int kf_log_text(const char *s, const char *end, const char *start, size_t len) {
+    if ((size_t)(end - s) < len || memcmp(s, start, len) != 0) return 0;
+    for (const char *c = s + len; c < end && c <= s + len + KF_ARGS; c++) {
+        if (*c == ')') return c + 1 < end && c[1] == 0;
+        if (*c < 0x20 || *c > 0x7e) return 0;
+    }
+    return 0;
+}
+/* The address of the log text with the start text (len bytes, no NUL) in
+ * lib's readable segments, a whole string (a NUL before it), when there is
+ * one; 0 when there is none or more than one. */
 static uintptr_t kf_text_in(const struct kf_lib *lib, const char *text, size_t len) {
     uintptr_t at = 0;
     int n = 0;
     for (int i = 0; i < lib->phnum; i++) {
         const ElfW(Phdr) *p = &lib->phdr[i];
         if (p->p_type != PT_LOAD || !(p->p_flags & PF_R)) continue;
-        const char *s = (const char *)(lib->base + p->p_vaddr), *end = s + p->p_filesz, *hit;
+        const char *seg = (const char *)(lib->base + p->p_vaddr), *s = seg, *end = seg + p->p_filesz, *hit;
         while (s < end && (hit = memmem(s, (size_t)(end - s), text, len))) {
-            at = (uintptr_t)hit;
-            n++;
+            if (hit > seg && hit[-1] == 0 && kf_log_text(hit, end, text, len)) {
+                at = (uintptr_t)hit;
+                n++;
+            }
             s = hit + 1;
         }
     }
@@ -1551,8 +1569,8 @@ static int kf_obj_ok(void **vt, void *obj) {
     if (n <= 0 || n > VT_MAX || safe_copy(s, vt, (size_t)n * sizeof *s) < 0) { kf_why = "its vtable cannot be read"; return 0; }
     lib.a = (uintptr_t)h[1];
     dl_iterate_phdr(kf_lib_of, &lib);
-    uintptr_t ft = lib.phdr ? kf_text_in(&lib, kf_force_text, sizeof kf_force_text) : 0;
-    uintptr_t st = lib.phdr ? kf_text_in(&lib, kf_show_text, sizeof kf_show_text) : 0;
+    uintptr_t ft = lib.phdr ? kf_text_in(&lib, kf_force_text, sizeof kf_force_text - 1) : 0;
+    uintptr_t st = lib.phdr ? kf_text_in(&lib, kf_show_text, sizeof kf_show_text - 1) : 0;
     if (!ft || !st) { kf_why = "its library does not hold ForceKeyframe's and ShowUI's log texts once each"; return 0; }
     int force = kf_slot_of(s, n, &lib, ft), show = kf_slot_of(s, n, &lib, st);
     if (force == -2 || show == -2) { kf_why = "a slot's code cannot be read"; return 0; }

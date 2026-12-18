@@ -14,7 +14,9 @@
  * every other slot returning -1. WOC_TEST_KF picks a library that does not
  * check or misbehaves: "other" another class with the same vtable, "twice"
  * ShowUI in slot 12 too, "error" ForceKeyframe returning
- * 0x80004005. test_kf reads what was called. */
+ * 0x80004005. Built with -DKF_BARE, ForceKeyframe logs
+ * "[0x%p]->ForceKeyframe()", as some of Cinemo's builds word it. test_kf
+ * reads what was called. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,7 +44,11 @@ static void keep(char *out, const char *s) { strncpy(out, s ? s : "(null)", 255)
 static long slot_n(void) { return -1; }
 static int force(void *self, const char *uuid) {
     (void)self;
+#ifdef KF_BARE
+    note("[0x%p]->ForceKeyframe()");
+#else
     note("[0x%p]->ForceKeyframe(%s)");
+#endif
     keep(force_uuid, uuid);
     __atomic_fetch_add(&forces, 1, __ATOMIC_ACQ_REL);
     return force_result;
