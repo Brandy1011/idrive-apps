@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.10
+
 When the CarPlay map on the cluster loses its picture (`Stream lost`), the
 head unit asks the phone for a new one, so the map comes back by itself,
 usually within seconds, without reconnecting the phone.
