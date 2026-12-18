@@ -460,7 +460,7 @@ case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480 mm 138x61"*) grep -q "C
     && ok "layouts: Cinemo refusing the areas: carplay's info given again, its result returned, said" || bad "layouts refuse stderr: $(cat "$W/err" "$LW/run/carplay.session")";;
     *) bad "layouts refuse: '$out' $(cat "$W/err")";; esac
 out=$(export WOC_TEST_LAY=refuse-catalogue; lrun "$W/pl" 700 "0:cat=$CAT" "300:cat=$CAT2"; echo; cat "$LW/run/carplay.session")
-case "$out" in "ret 0 cb 0 0 0 sir 3 areas 2 px 1920x720"*"gen builtin"*) grep -q "Cinemo refused the catalogue 0123456789abcdef's 4 areas (0x5): the built-in layouts until it changes" "$W/err" \
+case "$out" in "ret 0 cb 0 0 0 sir 3 areas 2 px 1920x720"*"gen builtin fallback fedcba9876543210"*) grep -q "Cinemo refused the catalogue 0123456789abcdef's 4 areas (0x5): the built-in layouts until it changes" "$W/err" \
     && grep -q "Cinemo refused the catalogue fedcba9876543210's 3 areas (0x5)" "$W/err" \
     && ok "layouts: Cinemo refusing the catalogue's areas: the built-ins at once, a changed catalogue tried again" || bad "layouts refuse catalogue stderr: $(cat "$W/err")";;
     *) bad "layouts refuse catalogue: '$out' $(cat "$W/err")";; esac
@@ -546,8 +546,8 @@ for c in "Acme/x 1632 720 1000 560 316 80" "-acme/x 1632 720 1000 560 316 80" "o
 done
 out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x-1 1632 720 1000 560 316 80\nend\n")
 case "$out" in *"sir 2 areas 3"*) ok "layouts: a 64-character owner taken";; *) bad "layouts 64-character owner: '$out' $(cat "$W/err")";; esac
-out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout acme/x 63 720 8 16 0 0\nend\n")
-case "$out" in *"sir 1 areas 2"*) grep -q 'not a layout: the built-in layouts alone' "$W/err" && ok "layouts: a catalogue that does not check: the built-ins alone" || bad "layouts bad cat: $(cat "$W/err")";;
+out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout acme/x 63 720 8 16 0 0\nend\n"; cat "$LW/run/carplay.session")
+case "$out" in *"sir 1 areas 2"*"gen builtin fallback 0123456789abcdef"*) grep -q 'not a layout: the built-in layouts alone' "$W/err" && ok "layouts: a catalogue that does not check: the built-ins alone, the session file says in place of which" || bad "layouts bad cat: $(cat "$W/err")";;
     *) bad "layouts bad catalogue: '$out' $(cat "$W/err")";; esac
 
 # Only the linker's own symbols (_init, _fini, the section bounds), the

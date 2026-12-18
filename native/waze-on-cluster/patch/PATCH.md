@@ -1531,7 +1531,9 @@ layout; layouts of one geometry share an area, `woc/map`'s and
 first try), the rest left out and said.
 
 **The session file**: `woclayoutsession 1`, `gen <the catalogue's, or
-builtin>`, lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe x>
+builtin>` (`gen builtin fallback <gen>` when the built-ins stand in for a
+catalogue the phone or Cinemo refused or one that does not check, `-` for
+one without a gen), lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe x>
 <safe y> <id>[,<id>...]`, `end`; or `off <why>` in place of the areas.
 carplay writes it (and `carplay.active`) by rename in the render's
 `layouts` folder, which must be writable by carplay's user (`cia_13002`,

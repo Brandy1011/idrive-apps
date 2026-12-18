@@ -1911,6 +1911,8 @@ static struct lay_area *lay_tab;          /* the areas declared */
 static int lay_n;                         /* how many; 0: carplay's own */
 static int lay_kind;                      /* 0 carplay's own, 1 built-ins, 2 the catalogue's */
 static char lay_gen[24];                  /* the catalogue gen declared */
+static char lay_fell[24];                 /* the built-ins in place of this catalogue ("-": one not read) */
+static char lay_fell_said[24];            /* lay_fell as the session file says it */
 static char lay_refused_gen[24];          /* a catalogue the phone or Cinemo refused */
 static char lay_ok_gen[24];               /* a catalogue that gave a cluster picture */
 static char lay_suspect_gen[24];          /* refused by the phone, until the built-ins give a picture */
@@ -2029,7 +2031,10 @@ static void lay_session_file(const char *why) {
     for (int i = 0; i < lay_n; i++) cap += 96 + strlen(lay_tab[i].ids);
     char *t = malloc(cap);
     if (!t) return;
-    len = appendf(t, cap, len, "woclayoutsession 1\ngen %s\n", lay_kind == 2 ? lay_gen : "builtin");
+    snprintf(lay_fell_said, sizeof lay_fell_said, "%s", lay_kind == 1 ? lay_fell : "");
+    if (lay_kind == 2) len = appendf(t, cap, len, "woclayoutsession 1\ngen %s\n", lay_gen);
+    else if (lay_fell[0]) len = appendf(t, cap, len, "woclayoutsession 1\ngen builtin fallback %s\n", lay_fell);
+    else len = appendf(t, cap, len, "woclayoutsession 1\ngen builtin\n");
     for (int i = 0; i < lay_n; i++) {
         const struct lay_area *a = &lay_tab[i];
         len = appendf(t, cap, len, "area %d %u %u 0 0 %u %u %u %u %s\n", i, a->w, a->h, a->sw, a->sh, a->sx, a->sy, a->ids);
@@ -2174,8 +2179,13 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
     char why[160] = "";
     *kind = 1;
     gen[0] = 0;
-    if (!lay_builtins_refused && lay_catalogue(lp.catalogue, &e, &ne, gen, gcap, why, sizeof why) == 0 && strcmp(gen, lay_refused_gen) != 0) *kind = 2;
-    else if (why[0]) { static char said[160]; if (strcmp(said, why) != 0) { snprintf(said, sizeof said, "%s", why); lay_say("%s: the built-in layouts alone", why); } }
+    lay_fell[0] = 0;
+    int got = lay_builtins_refused ? -2 : lay_catalogue(lp.catalogue, &e, &ne, gen, gcap, why, sizeof why);
+    if (got == 0 && strcmp(gen, lay_refused_gen) != 0) *kind = 2;
+    /* in place of a catalogue refused, or one on file that does not check */
+    else if (got == 0) snprintf(lay_fell, sizeof lay_fell, "%s", gen);
+    else if (got == -1 && strncmp(why, "no catalogue", 12) != 0) snprintf(lay_fell, sizeof lay_fell, "%s", gen[0] ? gen : "-");
+    if (got == -1) { static char said[160]; if (strcmp(said, why) != 0) { snprintf(said, sizeof said, "%s", why); lay_say("%s: the built-in layouts alone", why); } }
     struct lay_area *t = calloc((size_t)(*kind == 2 ? ne : 0) + 2, sizeof *t);
     if (!t) { free(e); return NULL; }
     t[0] = (struct lay_area){ g[LG_W], g[LG_H], g[LG_SW], g[LG_SH], g[LG_SX], g[LG_SY], strdup("woc/map") };
@@ -2388,7 +2398,12 @@ static int lay_declare(void *self, void *info, int ours) {
         return r;
     }
     if (kind != 2) gen[0] = 0;
-    if (ours && kind == lay_kind && n == lay_n && strcmp(gen, lay_gen) == 0) { free(disp); lay_free(t, n); return 0; }
+    if (ours && kind == lay_kind && n == lay_n && strcmp(gen, lay_gen) == 0) {
+        free(disp);
+        lay_free(t, n);
+        if (kind == 1 && strcmp(lay_fell, lay_fell_said) != 0) lay_session_file("");
+        return 0;
+    }
     const uint32_t *f = lp.f;
     unsigned char *areas = calloc((size_t)n, f[LF_ASTRIDE]);
     uint32_t *safes = calloc((size_t)n, 5 * sizeof *safes), *adj = calloc((size_t)n, sizeof *adj);
