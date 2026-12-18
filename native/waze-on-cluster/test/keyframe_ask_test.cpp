@@ -4,8 +4,9 @@
  * picture decodes or the stream is not CarPlay's; the first request at
  * once, then 2, 4 and 8 s apart and every 15 s; ShowUI from 20 s, at most
  * twice an episode, 60 s apart; never two within 2 s across episodes; the
- * log lines, the episode's end told by why it ended; the request file
- * written whole, its folder made. */
+ * log lines, the episode's end told by why it ended; a loss soon after a
+ * picture came back carrying on with the last one's spacing; the request
+ * file written whole, its folder made. */
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -95,9 +96,38 @@ int main()
         ok("from 2 s after it: asked", k.sample(2000, true, true, -1, &line) == KeyframeAsk::Keyframe);
         ok("an episode with no request ends silently",
            (KeyframeAsk().sample(0, false, true, -1, &line), line.empty()));
-        ok("nothing decoded and nothing arriving: the stream stopped, said",
+        ok("no longer lost with nothing decoded: a keyframe arrived, said",
            k.sample(3000, false, true, -1, &line) == KeyframeAsk::None &&
-               line == "waze: the stream stopped arriving 1 s after the first of 1 keyframe requests");
+               line == "waze: a keyframe arrived 1 s after the first of 1 keyframe requests");
+    }
+    {
+        KeyframeAsk k;
+        std::string line;
+        k.sample(0, true, true, -1, &line);
+        k.sample(1000, true, true, -1, &line);
+        k.sample(2000, true, true, -1, &line);
+        k.sample(5000, false, true, 4500, &line);
+        ok("a picture breaking up again within 60 s: the requests carry on, spaced, unsaid",
+           k.sample(7000, true, true, 4500, &line) == KeyframeAsk::Keyframe && line.empty() && k.asks() == 3);
+        ok("the next one after 8 s, not at once",
+           k.sample(8000, true, true, 4500, &line) == KeyframeAsk::None &&
+               k.sample(15000, true, true, 4500, &line) == KeyframeAsk::Keyframe);
+        ok("its end unsaid", k.sample(16000, false, true, 15500, &line) == KeyframeAsk::None && line.empty());
+        ok("a loss 60 s after the picture came back starts afresh, said",
+           k.sample(76000, true, true, 15500, &line) == KeyframeAsk::Keyframe && k.asks() == 1 &&
+               line.find("asking the phone for a keyframe") != std::string::npos);
+        k.sample(77000, true, false, 15500, &line);
+        k.sample(80000, false, true, 79500, &line);
+        ok("after the CarPlay stream ended, a new loss starts afresh",
+           k.sample(81000, true, true, 79500, &line) == KeyframeAsk::Keyframe && k.asks() == 1);
+    }
+    {
+        /* run from the component's folder, as make runs it */
+        const std::string src = slurp("preload/wocpatch.c"), def = "#define KF_DIR \"";
+        const std::string::size_type at = src.find(def), end = at == std::string::npos ? at : src.find('"', at + def.size());
+        ok("the request in the folder libwocpatch.so watches",
+           end != std::string::npos &&
+               src.substr(at + def.size(), end - at - def.size()) + "/request" == std::string(kKeyframeRequest));
     }
     ok("the request's text", KeyframeAsk::request_text(KeyframeAsk::Keyframe, 7) == "keyframe 7\n" &&
                                  KeyframeAsk::request_text(KeyframeAsk::ShowUi, 8) == "showui 8\n");
@@ -118,6 +148,9 @@ int main()
         ok("a folder that cannot be made: false with why",
            !write_request(d + "/keyframe/request/x/request", "keyframe 3\n", &err) && !err.empty());
         ok("a relative path: false", !write_request("request", "keyframe 3\n", &err));
+        ok("the folder made on its own", make_request_folder(d + "/other/request", &err) &&
+                                             access((d + "/other").c_str(), F_OK) == 0);
+        rmdir((d + "/other").c_str());
         unlink(path.c_str());
         rmdir((d + "/keyframe").c_str());
         rmdir(d.c_str());

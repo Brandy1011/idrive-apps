@@ -1333,14 +1333,17 @@ static void guidance_init(void) {
  *     on carplay's main thread: "keyframe <seq>" calls
  *     ForceKeyframe(<uuid>); "showui <seq>" calls ShowUI(<url>, <uuid>),
  *     then ForceKeyframe(<uuid>), with the uuid and URL carplay last gave
- *     the cluster display. ForceKeyframe goes at most once every
- *     KF_FORCE_MS and ShowUI once every KF_SHOWUI_MS, whatever the
- *     requests; nothing is called before carplay has started the cluster
- *     stream. A result other than 0 is said on stderr and changes nothing
- *     (carplay's own calls throw it; ours never do).
+ *     the cluster display (a uuid: 36 characters, hex digits and four
+ *     dashes). ForceKeyframe goes at most once every KF_FORCE_MS and
+ *     ShowUI once every KF_SHOWUI_MS, whatever the requests; nothing is
+ *     called before carplay first starts the cluster stream. A result
+ *     other than 0 is said on stderr and changes nothing (carplay's own
+ *     calls throw it; ours never do).
  *
- * What does not check leaves carplay as it is, said once on stderr: the
- * object keeps its vtable and nothing is asked. */
+ * What does not check is said once on stderr, and nothing is asked: an
+ * object that is not as above keeps its vtable; where the watch cannot be
+ * set up or glib's main context runs on another thread, the object's two
+ * slots still only pass carplay's calls on. */
 
 #define KF_DIR "/run/waze-on-cluster/keyframe"
 #define KF_NAME "request"
@@ -1415,10 +1418,19 @@ static int kf_take(char *out, const char *s) {
     return 0;
 }
 
+/* Whether s (from kf_take) is a uuid: 8-4-4-4-12 hex digits. */
+static int kf_uuid_shaped(const char *s) {
+    for (int i = 0; i < 36; i++) {
+        int dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? s[i] != '-' : hexval((unsigned char)(s[i] | 0x20)) < 0) return 0;
+    }
+    return s[36] == 0;
+}
+
 /* ICinemoCarPlay's ShowUI and ForceKeyframe, as carplay calls them. */
 static int kf_show_call(void *self, const char *url, const char *uuid) {
     char u[KF_STR], id[KF_STR];
-    if (kf_take(u, url) == 0 && kf_take(id, uuid) == 0) {
+    if (kf_take(u, url) == 0 && kf_take(id, uuid) == 0 && kf_uuid_shaped(id)) {
         lock(&kf_lock);
         memcpy(kf_show_url, u, sizeof u);
         memcpy(kf_show_uuid, id, sizeof id);
@@ -1428,7 +1440,7 @@ static int kf_show_call(void *self, const char *url, const char *uuid) {
 }
 static int kf_force_call(void *self, const char *uuid) {
     char id[KF_STR];
-    if (kf_take(id, uuid) == 0) {
+    if (kf_take(id, uuid) == 0 && kf_uuid_shaped(id)) {
         lock(&kf_lock);
         memcpy(kf_uuid, id, sizeof id);
         if (strcmp(kf_show_uuid, id) == 0) memcpy(kf_url, kf_show_url, sizeof kf_url);
@@ -1564,8 +1576,8 @@ static void kf_request(void) {
         return;
     }
     unsigned long seq = strtoul(text + (showui ? 7 : 9), NULL, 10);
-    void *obj = __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE);
-    void **orig = obj ? orig_of(*(void ***)obj) : NULL;
+    void *obj = __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE), **vt = NULL;
+    void **orig = obj && safe_copy(&vt, obj, sizeof vt) == 0 ? orig_of(vt) : NULL;   /* still our copy */
     lock(&kf_lock);
     memcpy(uuid, kf_uuid, sizeof uuid);
     memcpy(url, kf_url, sizeof url);

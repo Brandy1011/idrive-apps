@@ -385,9 +385,11 @@ int serve(Config cfg)
     const AltScreen alt((uint16_t)cfg.num("alt_screen_port"), (uint32_t)cfg.num("alt_screen_uid"));
     StreamLiveness liveness(vc.stall_ms);
     KeyframeAsk keyframe_ask;
-    const std::string keyframe_request = cfg.str("keyframe_request");
     uint64_t keyframe_seq = 0;
     bool keyframe_said = false;   /* a request that could not be written, said once an episode */
+    /* carplay watches the request's folder from its own start (keyframe_ask.h) */
+    if (!make_request_folder(kKeyframeRequest, &err))
+        log_warn("waze: keyframe requests: %s", err.c_str());
     std::string last_detail;
     std::string status;
     std::string last_status_json;
@@ -558,13 +560,13 @@ int serve(Config cfg)
             std::string ask_line;
             const KeyframeAsk::Ask ask = keyframe_ask.sample(
                 now, producer.stream_lost() || producer.keyframe_stall_ms(now) >= StreamHealth::kLostMs,
-                !keyframe_request.empty() && alt_state == AltScreen::Connected, producer.last_frame_ms(), &ask_line);
+                alt_state == AltScreen::Connected, producer.last_frame_ms(), &ask_line);
             if (!ask_line.empty())
                 log_info("%s", ask_line.c_str());
             if (!keyframe_ask.asks())
                 keyframe_said = false;
             if (ask != KeyframeAsk::None &&
-                !write_request(keyframe_request, KeyframeAsk::request_text(ask, ++keyframe_seq), &err) && !keyframe_said) {
+                !write_request(kKeyframeRequest, KeyframeAsk::request_text(ask, ++keyframe_seq), &err) && !keyframe_said) {
                 log_warn("waze: the keyframe request could not be written: %s", err.c_str());
                 keyframe_said = true;
             }
