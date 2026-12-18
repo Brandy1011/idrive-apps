@@ -692,6 +692,19 @@ int main()
                "between access units: from the next one");
     }
     {
+        /* An SPS without its PPS in its access unit: the sequence's size
+         * kept, the layout still applies. */
+        Run r("");
+        r.dec.set_layout(map);
+        r.sequence("1920x720", 2, 1);
+        const std::string au = std::string("\0\0\0\1\x67", 5) + "1920x720" + fake_msdk::access_unit(nullptr, false, 3);
+        std::string err;
+        r.dec.feed((const uint8_t *)au.data(), au.size(), r.sink(), &err, true, true);
+        expect(count("vpp 0,0,1088,480") == 3 && count("vpp-reset 0,0,1088,480 1088x480") == 1 &&
+                   count_prefix("vpp-reset 0,0,1920,720") == 0 && r.pictures.back() == 3,
+               "an SPS without its PPS: the layout kept");
+    }
+    {
         /* A stream of another size (an older preload's 1088x480): exactly as
          * without a layout, no wait, no reset. */
         Run r("");
@@ -740,6 +753,23 @@ int main()
         r.oh = 720;
         r.feed(nullptr, false, 4);
         expect(count("vpp-reset 0,0,1920,720 1920x720") == 2 && r.pictures.back() == 4, "a layout VPP could not take: tried again when asked again");
+    });
+    isolated("a VPP run failing with a layout", [&] {
+        /* That picture lost, the layout refused like a part: whole
+         * pictures, not set up again in the sequence, no CPU copy. */
+        fault("VPP_Run", -17, 1, 1);
+        Run r("", 0, true);
+        r.dec.set_layout(panel);
+        r.ow = 1920;
+        r.oh = 720;
+        r.feed("1920x720", true, 1);
+        r.ow = 1088;
+        r.oh = 480;
+        for (uint8_t c = 2; c <= 4; c++)
+            r.feed(nullptr, false, c);
+        expect(r.pictures == std::vector<uint8_t>({1, 3, 4}) && count("vpp-reset 0,0,1920,720 1920x720") == 1 &&
+                   count("vpp-reset 0,0,1920,720 1088x480") == 1 && count("vpp-out shifted") == 0,
+               "a VPP run failing with a layout: that picture lost, then whole, the layout not set up again");
     });
     {
         /* A B slice switches the running sequence to display order at the next

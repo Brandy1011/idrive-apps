@@ -334,6 +334,7 @@ struct Decoder::State {
     bool convert_layout(mfxFrameSurface1 *in, mfxSyncPoint decoded, const FrameSink &cb);
     bool reset_vpp(const OutputPart &p, std::string *why);
     void refuse_part(const OutputPart &p, const std::string &why, bool reset);
+    void refuse_layout(const LayoutCrop &want, const std::string &why);
     bool fail(const std::string &msg)
     {
         if (error.empty()) error = msg;
@@ -353,14 +354,18 @@ struct Decoder::State {
         log_warn("decoder: %s with GPU copy; VPP's output is copied on the CPU from now on", why.c_str());
         g_gpu_copy_failed = true;
     }
-    /* A failed VPP run loses its picture. With a part, the part is refused.
-     * In a session with GPU copy, the kVppFailLimit-th in a row moves the
-     * output for the CPU copy: that session goes on with its decoder's
-     * references. */
+    /* A failed VPP run loses its picture. With a part, the part is refused;
+     * else with a layout, the layout. In a session with GPU copy, the
+     * kVppFailLimit-th in a row moves the output for the CPU copy: that
+     * session goes on with its decoder's references. */
     bool vpp_failed(const std::string &msg)
     {
         if (part.set()) {
             refuse_part(part, msg, true);
+            return fail(msg);
+        }
+        if (layout_vpp.set()) {
+            refuse_layout(layout_vpp, msg);
             return fail(msg);
         }
         if (session_gpu_copy && !cpu_layout && ++vpp_fails >= kVppFailLimit) {
@@ -481,12 +486,17 @@ void Decoder::State::access_unit(const AccessUnit &au, const FrameSink &cb)
         decode(nullptr, cb);
         stop(true);
     }
-    /* A compatible SPS keeps the sequence going at its own size. */
+    /* A compatible SPS keeps the sequence going at its own size; one
+     * without its PPS (DecodeHeader needs more data) keeps the size known. */
     if (running && au.sps && (crop.enabled() || layout.set() || layout_due)) {
         mfxVideoParam par;
-        const bool read = read_header(au, &par) >= MFX_ERR_NONE;
-        seq_w = read ? par.mfx.FrameInfo.CropW : 0;
-        seq_h = read ? par.mfx.FrameInfo.CropH : 0;
+        const mfxStatus sts = read_header(au, &par);
+        if (sts >= MFX_ERR_NONE) {
+            seq_w = par.mfx.FrameInfo.CropW;
+            seq_h = par.mfx.FrameInfo.CropH;
+        } else if (sts != MFX_ERR_MORE_DATA) {
+            seq_w = seq_h = 0;
+        }
     }
 
     for (int attempt = 0; attempt < 2; attempt++) {
@@ -953,13 +963,17 @@ bool Decoder::State::ensure_vout(const mfxFrameInfo &out)
     const mfxU32 pitch = (out.Width + 63u) & ~63u;
     const size_t bytes = (size_t)pitch * out.Height * 3 / 2 + kCpuCopyShift;
     if (bytes > vout_bytes) {
+        /* both made before either replaces the one in use */
+        std::unique_ptr<uint8_t, Free> fresh[2];
         for (int k = 0; k < 2; k++) {
             void *mem = nullptr;
             if (posix_memalign(&mem, 4096, bytes) != 0)
                 return false;
             memset(mem, 0, bytes);
-            vout_mem[k].reset(static_cast<uint8_t *>(mem));
+            fresh[k].reset(static_cast<uint8_t *>(mem));
         }
+        for (int k = 0; k < 2; k++)
+            vout_mem[k] = std::move(fresh[k]);
         vout_bytes = bytes;
         have_last = false;
     }
@@ -1010,6 +1024,13 @@ void Decoder::State::set_vpp_layout(const LayoutCrop &want)
                   "sequence", why.c_str());
         return;
     }
+    refuse_layout(want, why);
+}
+
+/* VPP cannot make layout want: whole pictures at start()'s output, that
+ * layout not set up again until asked again or the next sequence. */
+void Decoder::State::refuse_layout(const LayoutCrop &want, const std::string &why)
+{
     log_warn("decoder: VPP cannot take the layout %ux%u at %u,%u made at %ux%u (%s): whole pictures at %ux%u until "
              "another layout or sequence", want.crop.w, want.crop.h, want.crop.x, want.crop.y, want.out_w, want.out_h,
              why.c_str(), base_w, base_h);
