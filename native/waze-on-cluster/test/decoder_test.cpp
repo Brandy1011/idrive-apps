@@ -699,8 +699,7 @@ int main()
         const std::string au = std::string("\0\0\0\1\x67", 5) + "1920x720" + fake_msdk::access_unit(nullptr, false, 3);
         std::string err;
         r.dec.feed((const uint8_t *)au.data(), au.size(), r.sink(), &err, true, true);
-        expect(count("vpp 0,0,1088,480") == 3 && count("vpp-reset 0,0,1088,480 1088x480") == 1 &&
-                   count_prefix("vpp-reset 0,0,1920,720") == 0 && r.pictures.back() == 3,
+        expect(count("vpp 0,0,1088,480") == 3 && count_prefix("vpp-reset 0,0,1920,720") == 0 && r.pictures.back() == 3,
                "an SPS without its PPS: the layout kept");
     }
     {
@@ -826,8 +825,11 @@ int main()
         r.oh = 480;
         for (uint8_t c = 5; c <= 6; c++)
             r.feed(nullptr, false, c);
+        const auto whole = std::find(fake_msdk::calls.begin(), fake_msdk::calls.end(), "vpp-reset 0,0,1920,720 1088x480");
         expect(r.pictures == std::vector<uint8_t>({1, 5, 6}) && count("vpp-reset 0,0,1920,720 1920x720") == 1 &&
-                   count("vpp-reset 0,0,1920,720 1088x480") == 1 && count("vpp-out shifted") == 0,
+                   count("vpp-reset 0,0,1920,720 1088x480") == 1 &&
+                   std::find(whole, fake_msdk::calls.end(), "vpp-reset 0,0,1920,720 1920x720") == fake_msdk::calls.end() &&
+                   count("vpp-out shifted") == 0,
                "three VPP runs in a row failing with a layout: those pictures lost, then whole, the layout not set "
                "up again");
     });

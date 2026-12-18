@@ -280,7 +280,6 @@ public:
             log_warn("layouts: the view notices' socket: %s; carplay declares no layouts", err.c_str());
         if (const passwd *pw = getpwnam(kAapdUser))
             aapd_uid_ = pw->pw_uid;
-        p_[kAa].state.set_session(aa_fallback_session(src_crop_), -1);
     }
     ~Layouts()
     {
@@ -318,7 +317,8 @@ public:
                 memcpy(&cr, CMSG_DATA(h), sizeof cr);
                 uid = cr.uid;
             }
-            Projection &p = p_[uid == aapd_uid_ ? kAa : kCarPlay];
+            /* no credentials, or no such user: carplay's */
+            Projection &p = p_[aapd_uid_ != (uid_t)-1 && uid == aapd_uid_ ? kAa : kCarPlay];
             ViewNotice v;
             if (n < 5 || memcmp(buf, "view ", 5) != 0)
                 continue;
@@ -364,8 +364,9 @@ public:
                     s = LayoutSession();
                 }
                 p.writer = k == kCarPlay ? s.pid : 0;
-                /* Android Auto's stream without aapd's areas: the map alone */
-                if (k == kAa && !s.declared)
+                /* Android Auto's stream of aapd's plan (its file says so)
+                 * without areas: the map alone */
+                if (k == kAa && !s.declared && ss.exists && !why)
                     s = aa_fallback_session(src_crop_);
                 /* never later than now: the wall clock may have gone back
                  * since it was written (the time set after boot) */

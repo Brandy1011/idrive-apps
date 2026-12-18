@@ -656,6 +656,27 @@ inside 0
 releases 2" ] && grep -q 'did not take area 1 (its answer has other margins or insets)' "$W/err" \
     && ok "aa layouts: a phone answering with other margins: woc/map's sent back, nothing noticed" || bad "aa layouts other: '$out' $(cat "$W/err")"
 areset
+out=$(export WOC_TEST_AAL=stable; arun "$W/pa" 1200 "100:ready" "300:req=select 2 1")
+[ "$(echo "$out" | grep -c 'SetStableContentInsets')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 2 1 0" ] \
+    && ok "aa layouts: a phone rounding the stable insets: the area taken, nothing sent again" || bad "aa layouts stable: '$out' $(cat "$W/err")"
+areset
+out=$(export WOC_TEST_AAL=other; arun "$W/pa" 1300 "100:ready" "200:req=select 2 1" "400:end" "500:ready" "600:req=select 3 1" "800:end" "900:ready")
+[ "$(cat "$AW/run/aa.session")" = "woclayoutsession 1
+stream 1920 1080
+off the phone refused a layout in two sessions
+end" ] && ok "aa layouts: refused in two sessions: off, the session file says so" || bad "aa layouts refused off: $(cat "$AW/run/aa.session" "$W/err")"
+areset
+printf 'woclayouts 1\ngen 0123456789abcdef\nlayout a.app/wide 1634 720 1000 560 316 80\nend\n' > "$AW/catalogue"
+out=$(arun "$W/pa" 400 "100:ready")
+grep -q '^gen builtin fallback 0123456789abcdef$' "$AW/run/aa.session" && grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel$' "$AW/run/aa.session" \
+    && ok "aa layouts: a catalogue that does not check (carplay's rules): the built-ins, the session file says in place of which" || bad "aa layouts bad catalogue: $(cat "$AW/run/aa.session" "$W/err")"
+areset
+printf 'woclayouts 1\ngen 0123456789abcdef\nlayout a.app/crop 1280 564 592 432 336 84\nend\n' > "$AW/catalogue"
+sed 's/ 0 0 500 234 6 12 / 0 0 400 234 6 12 /' "$W/pa" > "$W/pac"   # woc/map's crop 1024x564 of its 1280x564 UI
+out=$(arun "$W/pac" 400 "100:ready")
+! grep -q 'a.app/crop' "$AW/run/aa.session" && grep -q 'an area of woc/map.s margins with another picture' "$W/err" \
+    && ok "aa layouts: a layout of woc/map's margins and insets but another rect: left out" || bad "aa layouts map alias: $(cat "$AW/run/aa.session" "$W/err")"
+areset
 printf 'woclayouts 1\ngen 0123456789abcdef\nlayout a.app/wide 1632 720 1000 560 316 80\nlayout a.app/full 1920 720 1920 720 0 0\nend\n' > "$AW/catalogue"
 out=$(arun "$W/pa" 900 "100:ready" "300:req=select 2 2")
 [ "$out" = "SetMargins() 0 360 0 288 -> 0

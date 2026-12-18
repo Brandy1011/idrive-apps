@@ -1070,9 +1070,10 @@ update, until the Patch button; one boot recovery turned off stays off
 for the file it turned off, and the next install plans another build
 again, on trial.
 
-**The library.** `libwocpatch.so` (C, libc and libdl only, exporting only
-the open functions its redirects take, `setsockopt`, the two its guidance
-hooks take and `CinemoCreateCarPlay`, below) runs as
+**The library.** `libwocpatch.so` (C, libc, libdl and libpthread only,
+exporting only the open functions its redirects take, `setsockopt`, the two
+its guidance hooks take, `CinemoCreateCarPlay` and
+`CinemoCreateAndroidAuto`, below) runs as
 a constructor of a preloaded library, after the libraries' own
 constructors and before carplay's: its static initialisers (Edit 5's site
 is one) and `main` have not run. It reads the plan and applies every edit
@@ -2275,7 +2276,8 @@ the line names.
   `woc/map`'s margins and insets, the ones aapd registered. Each `select
   <seq> <index>` written to `layouts/aa.request` calls `GetDisplay(1)`,
   then `SetMargins`, `SetContentInsets` and `SetStableContentInsets` with
-  the parts that differ from the phone's (none: nothing is sent), then
+  the parts that differ from the phone's (none, or the area the phone's
+  last answer took, whose values it may round: nothing is sent), then
   `Release`, and writes `active <seq> <index> <result>` to
   `layouts/aa.active` (`-1` no such area, `0xd` no session, `-2`
   refused). One change is in flight at a time; a request meanwhile waits
@@ -2288,14 +2290,23 @@ the line names.
   3 s. The session is sent all of `woc/map`'s margins and insets once and
   takes no other area; after two such sessions the layouts are off for the
   rest of aapd's run. Nothing is retried in a loop.
+- `aa.session` says `off <why>` from aapd's start until a session's areas
+  are written, and whenever the hook is off: the stream is the plan's, and
+  the render serves it as `woc/map`. Without the file (a stock aapd, whose
+  `HIGH_1080P` stream is 1920x1080 too, or a plan without the line) the
+  render takes no layout.
 
 The areas: `woc/map` (index 0) the line's UI and safe area, its rect for
 the render the line's crop; `woc/panel` (1) the stream's top 1920x720, all
 of it safe; each catalogue layout its size at (0,0) with its safe area,
 sorted by id. Margins are the stream less the area, content and stable
 insets the area less its safe area. Layouts with the same margins and
-insets share an area. The session file is carplay.session's with a
-`stream 1920 1080` line after its first line.
+insets share an area; one with `woc/map`'s margins and insets whose rect
+is not `woc/map`'s crop is left out (the phone could not tell them apart).
+The catalogue is read with carplay's rules and code (`lay_catalogue`); one
+on file that does not check gives the built-ins with `gen builtin fallback
+<its gen, or ->`. The session file is carplay.session's with a `stream
+1920 1080` line after its first line.
 
 The phone takes each of the three requests on its own (one RESIZE each;
 the emulator's Android Auto 18.1 answers each with `0x800A` within

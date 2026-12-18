@@ -19,9 +19,11 @@
  *     each session's start. Without one declaring areas (an older preload,
  *     areas not declared, a missing or garbled file) there is no layout:
  *     nothing is served or asked for, and the stream is decoded as it
- *     always was. For Android Auto, without its file, aa_fallback_session:
- *     woc/map alone, never asked for (a 1920x1080 stream whose plan's hook
- *     is off still shows the map);
+ *     always was. For Android Auto, with its file saying off (aapd's plan
+ *     has the aa-layouts line, its hook off or no session yet),
+ *     aa_fallback_session: woc/map alone, never asked for; without the file
+ *     (stock aapd, whose 1920x1080 is BMW's own geometry, or a plan
+ *     without the line) no layout;
  *   - the catalogue (set_catalogue; kCatalogueFile, parse_catalogue): every
  *     installed layout's size and safe area, for a wanted one the session
  *     lacks or has at another (re-registered: the catalogue's only until a
@@ -119,7 +121,7 @@ struct LayoutSession {
  * than woc/map's (made at its own size) a multiple of 4 wide. */
 const char *parse_session(const std::string &text, LayoutSession *out);
 
-/* Android Auto's session without aapd's file: a 1920x1080 stream with
+/* Android Auto's session while aapd's file says off: a 1920x1080 stream with
  * woc/map alone, src_crop's rect when it is one of a 1280x720 picture
  * (the UI is at the same place in both), else 1280x564 at (0,0); asks
  * nothing. */

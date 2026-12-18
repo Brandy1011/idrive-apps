@@ -56,6 +56,7 @@
 'use strict';
 
 var E = require('./carplay_locate.js').elf;
+var X86 = require('./x86_flow.js');
 
 var AA_CLASS = '17CinemoAndroidAuto', AA_IFACE = '18ICinemoAndroidAuto';
 var DISPLAY_CLASS = '24CinemoAndroidAutoDisplay', DISPLAY_IFACE = '25ICinemoAndroidAutoDisplay';
@@ -393,17 +394,38 @@ function aapdFind(im, getdisplaySlot) {
      * from the vtable (mov r,[rax+slot*8]) and calls it with edx set */
     var init = loadsOf(im, INIT_DISPLAYS), g = init.length ? im.func(init[0]) : null;
     if (!g) return fail('Application::initAlternateDisplays(): not found');
-    var buf = im.buf, disp = getdisplaySlot * 8, idx = [];
-    E.scan(buf, g.off, g.end, [null, 0x8b, null, disp & 0xff, (disp >>> 8) & 0xff, 0, 0]).forEach(function (q) {
-        if ((buf[q] & 0xfb) !== 0x48 || (buf[q + 2] & 0xc0) !== 0x80) return;
-        var reg = ((buf[q] & 4) ? 8 : 0) + ((buf[q + 2] >> 3) & 7);
-        /* call reg after it, `mov edx,imm32` within NEAR_INDEX before that */
-        for (var c = q + 7; c + 3 <= Math.min(g.end, q + 0x80); c++) {
-            var isCall = reg < 8 ? buf[c] === 0xff && buf[c + 1] === (0xd0 | reg) : buf[c] === 0x41 && buf[c + 1] === 0xff && buf[c + 2] === (0xd0 | (reg & 7));
-            if (!isCall) continue;
-            var sets = E.scan(buf, Math.max(q + 7, c - NEAR_INDEX), c, [0xba, null, null, null, null]);
-            if (sets.length) idx.push(buf.readUInt32LE(sets[sets.length - 1] + 1));
-            break;
+    var buf = im.buf, disp = getdisplaySlot * 8, idx = [], ins = [];
+    for (var p = g.off; p < g.end;) {
+        var d = X86.decode(buf, p, g.end);
+        if (!d) break;
+        d.at = p;
+        ins.push(d);
+        p += d.len;
+    }
+    /* the instruction's opcode byte, past its prefixes and REX */
+    function opAt(d) {
+        var q = d.at;
+        while (q < d.at + d.len && [0x66, 0xf2, 0xf3, 0x2e, 0x3e, 0x26, 0x36, 0x64, 0x65, 0xf0].indexOf(buf[q]) >= 0) q++;
+        var rex = (buf[q] & 0xf0) === 0x40 ? buf[q++] : 0;
+        return { rex: rex, op: buf[q], next: buf[q + 1] };
+    }
+    ins.forEach(function (d, k) {
+        /* mov r64,[r+slot*8] */
+        var o = opAt(d);
+        if (!(o.op === 0x8b && (o.rex & 8) && d.mem && !d.store && d.mem.index < 0 && d.mem.base >= 0 && d.mem.disp === disp && d.w.length === 1)) return;
+        var reg = d.w[0];
+        /* the call through it, then the last write of edx before that */
+        for (var n = k + 1; n < ins.length && ins[n].at < d.at + 0x80; n++) {
+            var c = ins[n], co = opAt(c);
+            if (c.w.indexOf(reg) >= 0 && c.kind !== 'icall') return;
+            if (c.kind !== 'icall' || co.op !== 0xff || co.next !== (0xd0 | (reg & 7)) || ((co.rex & 1) << 3 | (co.next & 7)) !== reg) continue;
+            for (var m = n - 1; m > k; m--) {
+                if (ins[m].w.indexOf(2) < 0) continue;
+                var mo = opAt(ins[m]);
+                if (mo.op === 0xba && !(mo.rex & 1) && ins[m].at >= c.at - NEAR_INDEX) idx.push(buf.readUInt32LE(ins[m].at + ins[m].len - 4));
+                break;
+            }
+            return;
         }
     });
     if (idx.length !== 1 && (on('display-index') || !idx.length)) return fail('Application::initAlternateDisplays(): ' + (idx.length ? idx.length + ' calls of GetDisplay' : 'no call of GetDisplay with a constant index'));

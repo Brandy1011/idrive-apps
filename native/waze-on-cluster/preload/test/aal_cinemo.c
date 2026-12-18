@@ -32,7 +32,8 @@
  * display's lock as Cinemo does while it calls a listener. The registered
  * config (test_aal_registered) is the session's start. WOC_TEST_AAL picks a
  * phone or library that misbehaves: "silent" answers nothing, "other"
- * answers with margins of its own, "busy" has the setters return 0xd with
+ * answers with margins of its own, "stable" with stable insets of its own
+ * (a value it rounds), "busy" has the setters return 0xd with
  * the display ready (its session ending meanwhile). test_aal_log reads what was called. */
 #include <pthread.h>
 #include <stdint.h>
@@ -108,6 +109,7 @@ static void *answer(void *arg) {
     take();
     struct cins m = pm, c = pc, s = ps;
     if (kind && strcmp(kind, "other") == 0) m.r += 2;
+    if (kind && strcmp(kind, "stable") == 0) s.t += 2;
     if (ready && video)
         ((int (*)(void *, uint32_t, int, const struct cins *, int, const struct cins *, int, const struct cins *, int, int))(*(void ***)video)[5])(
             video, 1, 1, &m, 1, &c, 1, &s, 0, 0);

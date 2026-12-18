@@ -2953,7 +2953,9 @@ static void kf_init(void) {
  *     each "select <seq> <index>" written to <run>/aa.request takes that
  *     area: GetDisplay(<cluster display>), then SetMargins,
  *     SetContentInsets and SetStableContentInsets with the parts that
- *     differ from the phone's (nothing when none does), Release, and
+ *     differ from the phone's (nothing when none does, or for the area the
+ *     phone's last answer took: a value it rounds is not sent again),
+ *     Release, and
  *     "active <seq> <index> <result>" in <run>/aa.active (-1: no such area;
  *     0xd: no session). At most one change is in flight; a request
  *     meanwhile waits for it, the latest only. Each session starts at
@@ -2963,20 +2965,21 @@ static void kf_init(void) {
  *   - a refusal: the phone answers a change with other margins or insets,
  *     or not within AAL_REPLY_MS. The session is sent all of woc/map's
  *     margins and insets (once) and takes no other area ("active ... -2"); after AAL_FAILS
- *     refused sessions the layouts are off for the rest of aapd's run.
- *     Nothing is retried in a loop.
+ *     refused sessions the layouts are off for the rest of aapd's run, and
+ *     aa.session says so ("off <why>"). Nothing is retried in a loop.
  *
  * Areas: woc/map's (index 0) is the line's UI, safe area and crop (the
  * render's rect); woc/panel's (1) the stream's top 1920x720, all of it
  * safe; a catalogue layout's its size at (0,0) with its safe area. Margins:
  * the stream less the area; content and stable insets: the area less its
- * safe area. Layouts of one set of margins and insets share an area; at
- * most AAL_MAX areas. */
+ * safe area. Layouts of one set of margins and insets share an area; one
+ * whose margins and insets are woc/map's but whose rect is not woc/map's
+ * crop is left out (the phone could not tell them apart); at most AAL_MAX
+ * areas. The catalogue is read as carplay's (lay_catalogue). A catalogue
+ * on file that does not check gives the built-ins, the session's gen
+ * "builtin fallback <its gen, or ->". */
 
 #define AAL_MAX 2000
-#define AAL_LINES 8192
-#define AAL_FILE_MAX (1024 * 1024)
-#define AAL_ID_MAX 100        /* an id: 64 + 1 + 32 characters and its NUL */
 #define AAL_PANEL_W 1920
 #define AAL_PANEL_H 720
 #define AAL_REPLY_MS 3000
@@ -3031,6 +3034,7 @@ static unsigned long aal_flight_base;
 static unsigned aal_flight_gen;
 static unsigned aal_target;              /* the area the change in flight takes */
 static int aal_back;                     /* the change in flight takes the session back to woc/map */
+static int aal_settled;                  /* the area the phone's answer last took, -1 while a change is in flight */
 static int said_aal_write;
 
 static void __attribute__((format(printf, 1, 2))) aal_say(const char *fmt, ...) {
@@ -3079,6 +3083,15 @@ static void aal_write(const char *name, const char *text, size_t len) {
     errno = saved;
 }
 
+/* Off for the rest of aapd's run, said in the session file too (the main
+ * loop's): the render serves the stream as woc/map alone. */
+static void aal_session_off(const char *why) {
+    char t[300];
+    aal_off(why);
+    int l = snprintf(t, sizeof t, "woclayoutsession 1\nstream %u %u\noff %s\nend\n", aal.n[AG_SW], aal.n[AG_SH], why);
+    if (l > 0) aal_write("aa.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
+}
+
 static void aal_active(unsigned long seq, unsigned index, int r) {
     char t[80];
     int l = snprintf(t, sizeof t, "active %lu %u %d\n", seq, index, r);
@@ -3086,108 +3099,6 @@ static void aal_active(unsigned long seq, unsigned index, int r) {
 }
 
 /* ---- the areas ------------------------------------------------------------- */
-
-struct aal_entry { char id[AAL_ID_MAX]; uint32_t w, h, sw, sh, sx, sy; };
-
-static int aal_entry_cmp(const void *a, const void *b) { return strcmp(((const struct aal_entry *)a)->id, ((const struct aal_entry *)b)->id); }
-
-/* An id, as the render takes it: <owner>/<name>, owner
- * ^[a-z0-9][a-z0-9._-]{0,63}$, name ^[a-z0-9][a-z0-9_-]{0,31}$; not one of
- * the built-ins. */
-static int aal_id_ok(const char *s, size_t len) {
-    const char *slash = memchr(s, '/', len);
-    if (!slash || slash == s || slash - s > 64 || !((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= '0' && s[0] <= '9'))) return 0;
-    for (const char *c = s; c < slash; c++)
-        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '.' || *c == '_' || *c == '-')) return 0;
-    size_t nl = len - (size_t)(slash - s) - 1;
-    if (nl < 1 || nl > 32 || !((slash[1] >= 'a' && slash[1] <= 'z') || (slash[1] >= '0' && slash[1] <= '9'))) return 0;
-    for (const char *c = slash + 1; c < s + len; c++)
-        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-')) return 0;
-    return !(len == 7 && memcmp(s, "woc/map", 7) == 0) && !(len == 9 && memcmp(s, "woc/panel", 9) == 0);
-}
-
-/* A decimal of at most 5 digits: its value, or -1. */
-static long aal_num(const char *s, size_t len) {
-    long v = 0;
-    if (!len || len > 5) return -1;
-    for (size_t i = 0; i < len; i++) {
-        if (s[i] < '0' || s[i] > '9') return -1;
-        v = v * 10 + (s[i] - '0');
-    }
-    return v;
-}
-
-/* The catalogue's layouts into *out (malloc'd, sorted by id), their count
- * in *n and its gen: 0, or -1 with why (the built-ins alone then). */
-static int aal_catalogue(struct aal_entry **out, int *n, char *gen, size_t gcap, char *why, size_t wcap) {
-    struct stat st;
-    *out = NULL;
-    *n = 0;
-    int fd = open(aal.catalogue, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) { snprintf(why, wcap, "no catalogue (%s)", strerror(errno)); return -1; }
-    if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > AAL_FILE_MAX) { close(fd); snprintf(why, wcap, "the catalogue is empty or too large"); return -1; }
-    char *text = malloc((size_t)st.st_size + 1);
-    size_t got = 0;
-    while (text && got < (size_t)st.st_size) {
-        ssize_t r = read(fd, text + got, (size_t)st.st_size - got);
-        if (r < 0 && errno == EINTR) continue;
-        if (r <= 0) break;
-        got += (size_t)r;
-    }
-    close(fd);
-    if (!text || got != (size_t)st.st_size) { free(text); snprintf(why, wcap, "the catalogue cannot be read"); return -1; }
-    struct aal_entry *e = calloc(AAL_LINES, sizeof *e);
-    const char *at = text, *end = text + got;
-    int line = 0, ended = 0, k = 0, bad = 0;
-    gen[0] = 0;
-    while (e && at < end && !bad) {
-        const char *nl = memchr(at, '\n', (size_t)(end - at)), *p = at;
-        size_t l0 = 0, l1 = 0, lx = 0;
-        if (!nl) { bad = 1; snprintf(why, wcap, "the catalogue's last line is not ended"); break; }
-        at = nl + 1;
-        const char *kind = field(&p, nl, &l0), *a1 = field(&p, nl, &l1);
-        if (ended || !kind) { bad = 1; snprintf(why, wcap, "the catalogue: line %d", line + 1); break; }
-        if (line++ == 0) {
-            if (!is(kind, l0, "woclayouts") || !a1 || !is(a1, l1, "1") || field(&p, nl, &lx)) { bad = 1; snprintf(why, wcap, "not a version 1 catalogue"); }
-        } else if (is(kind, l0, "gen")) {
-            if (gen[0] || !a1 || l1 != 16 || field(&p, nl, &lx) || l1 >= gcap) { bad = 1; snprintf(why, wcap, "the catalogue's gen"); break; }
-            for (size_t i = 0; i < l1; i++) if (hexval((unsigned char)a1[i]) < 0) bad = 1;
-            if (bad) { snprintf(why, wcap, "the catalogue's gen"); break; }
-            memcpy(gen, a1, l1);
-            gen[l1] = 0;
-        } else if (is(kind, l0, "layout")) {
-            long v[6];
-            for (int i = 0; i < 6; i++) { size_t lv; const char *f = field(&p, nl, &lv); v[i] = f ? aal_num(f, lv) : -1; }
-            if (!a1 || !aal_id_ok(a1, l1) || l1 >= AAL_ID_MAX || field(&p, nl, &lx) || v[0] < 64 || v[0] > AAL_PANEL_W || v[1] < 32 ||
-                v[1] > AAL_PANEL_H || (v[0] | v[1]) & 1 || v[2] < 8 || v[3] < 16 || v[4] < 0 || v[5] < 0 || v[4] + v[2] > v[0] || v[5] + v[3] > v[1]) {
-                bad = 1;
-                snprintf(why, wcap, "the catalogue's line %d is not a layout", line);
-                break;
-            }
-            if (k >= AAL_LINES) { bad = 1; snprintf(why, wcap, "the catalogue has more than %d layouts", AAL_LINES); break; }
-            memcpy(e[k].id, a1, l1);
-            e[k].id[l1] = 0;
-            e[k].w = (uint32_t)v[0]; e[k].h = (uint32_t)v[1]; e[k].sw = (uint32_t)v[2]; e[k].sh = (uint32_t)v[3];
-            e[k].sx = (uint32_t)v[4]; e[k].sy = (uint32_t)v[5];
-            k++;
-        } else if (is(kind, l0, "end")) {
-            if (a1) { bad = 1; snprintf(why, wcap, "the catalogue's end"); break; }
-            ended = 1;
-        } else {
-            bad = 1;
-            snprintf(why, wcap, "the catalogue's line %d", line);
-        }
-    }
-    free(text);
-    if (!e) { snprintf(why, wcap, "no memory for the catalogue"); return -1; }
-    if (!bad && (!ended || !gen[0])) { bad = 1; snprintf(why, wcap, "the catalogue is cut short"); }
-    qsort(e, (size_t)k, sizeof *e, aal_entry_cmp);
-    for (int i = 1; !bad && i < k; i++) if (strcmp(e[i].id, e[i - 1].id) == 0) { bad = 1; snprintf(why, wcap, "the catalogue holds %s twice", e[i].id); }
-    if (bad) { free(e); return -1; }
-    *out = e;
-    *n = k;
-    return 0;
-}
 
 static void aal_free(struct aal_area *t, int n) {
     for (int i = 0; t && i < n; i++) free(t[i].ids);
@@ -3205,13 +3116,20 @@ static struct aal_area aal_area_of(uint32_t w, uint32_t h, uint32_t sw, uint32_t
  * catalogue's; and the catalogue's gen ("builtin" without one). */
 static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
     const uint32_t *g = aal.n;
-    struct aal_entry *e = NULL;
+    struct lay_entry *e = NULL;
     int ne = 0;
     char why[160] = "";
-    if (aal_catalogue(&e, &ne, gen, gcap, why, sizeof why) < 0) {
+    if (lay_catalogue(aal.catalogue, &e, &ne, gen, gcap, why, sizeof why) < 0) {
         static char said[160];
         if (strcmp(said, why) != 0) { snprintf(said, sizeof said, "%s", why); aal_say("%s: the built-in layouts alone", why); }
-        snprintf(gen, gcap, "builtin");
+        /* in place of a catalogue on file that does not check */
+        if (strncmp(why, "no catalogue", 12) != 0) {
+            char was[24];
+            snprintf(was, sizeof was, "%s", gen[0] ? gen : "-");
+            snprintf(gen, gcap, "builtin fallback %s", was);
+        } else {
+            snprintf(gen, gcap, "builtin");
+        }
     }
     struct aal_area *t = calloc((size_t)ne + 2, sizeof *t);
     if (!t) { free(e); return NULL; }
@@ -3225,26 +3143,37 @@ static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
     uint32_t y1 = g[AG_FY] + g[AG_FH] < g[AG_CY] + g[AG_CH] ? g[AG_FY] + g[AG_FH] : g[AG_CY] + g[AG_CH];
     if (x1 > x0 && y1 > y0) { m.sx = x0 - g[AG_CX]; m.sy = y0 - g[AG_CY]; m.sw = x1 - x0; m.sh = y1 - y0; }
     t[0] = m;
-    int k = 1, dropped = 0;
+    int k = 1, dropped = 0, oom = !t[0].ids;
     if (g[AG_SW] >= AAL_PANEL_W && g[AG_SH] >= AAL_PANEL_H) {
         t[1] = aal_area_of(AAL_PANEL_W, AAL_PANEL_H, AAL_PANEL_W, AAL_PANEL_H, 0, 0);
         t[1].ids = strdup("woc/panel");
         k = 2;
+        oom = oom || !t[1].ids;
     }
-    for (int i = 0; i < ne; i++) {
+    for (int i = 0; !oom && i < ne; i++) {
         if (e[i].w > g[AG_SW] || e[i].h > g[AG_SH]) { dropped++; continue; }
         struct aal_area a = aal_area_of(e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy);
         int j = 0;
         for (; j < k; j++) if (ins_eq(&t[j].m, &a.m) && ins_eq(&t[j].c, &a.c)) break;
+        /* woc/map's margins and insets with another picture (its crop is
+         * not the layout's rect): the phone could not tell them apart */
+        if (j < k && (t[j].x != a.x || t[j].y != a.y || t[j].w != a.w || t[j].h != a.h)) { dropped++; continue; }
         if (j == k && k >= AAL_MAX) { dropped++; continue; }
-        if (j == k) { a.ids = strdup(e[i].id); t[k++] = a; continue; }
+        if (j == k) {
+            if (!(a.ids = strdup(e[i].id))) { oom = 1; break; }
+            t[k++] = a;
+            continue;
+        }
         size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = t[j].ids ? malloc(l) : NULL;
-        if (ids) { snprintf(ids, l, "%s,%s", t[j].ids, e[i].id); free(t[j].ids); t[j].ids = ids; }
+        char *ids = malloc(l);
+        if (!ids) { oom = 1; break; }
+        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
+        free(t[j].ids);
+        t[j].ids = ids;
     }
     free(e);
-    for (int i = 0; i < k; i++) if (!t[i].ids) { aal_free(t, k); return NULL; }
-    if (dropped) aal_say("the catalogue %s: %d layouts left out (larger than the stream, or past %d areas)", gen, dropped, AAL_MAX);
+    if (oom) { aal_free(t, k); return NULL; }
+    if (dropped) aal_say("the catalogue %s: %d layouts left out (larger than the stream, an area of woc/map's margins with another picture, or past %d areas)", gen, dropped, AAL_MAX);
     *n = k;
     return t;
 }
@@ -3341,6 +3270,7 @@ static void aal_phone(struct aal_ins *m, struct aal_ins *c, struct aal_ins *s, u
 }
 
 static int aal_timeout(void *data);
+static int aal_on_main(void);
 static void aal_apply(void);
 static int aal_disp_ok(void **vt, void *obj);
 
@@ -3362,7 +3292,7 @@ static int aal_send(unsigned idx, int all, int *sent) {
     if (r != 0 || !d) return r ? r : 0xd;
     void **dvt = NULL;
     if (((uintptr_t)d & 7) || safe_copy(&dvt, d, sizeof dvt) < 0 || !dvt || ((uintptr_t)dvt & 7) || !checked(&aal_disp_types, dvt, d, aal_disp_ok)) {
-        aal_off(aal_why[0] ? aal_why : "the cluster display is not CinemoAndroidAutoDisplay of the plan's library");
+        aal_session_off(aal_why[0] ? aal_why : "the cluster display is not CinemoAndroidAutoDisplay of the plan's library");
         return -1;
     }
     struct aal_cins mm = cins_of(&a->m), cc = cins_of(&a->c);
@@ -3404,10 +3334,12 @@ static void aal_answered(void) {
     const struct aal_area *a = &aal_tab[aal_target];
     if (aal_back) return;
     if (!ins_eq(&pm, &a->m) || !ins_eq(&pc, &a->c)) { aal_refused("its answer has other margins or insets"); return; }
+    aal_settled = (int)aal_target;
     aal_apply();
 }
 
 static int aal_timeout(void *data) {
+    if (!aal_on_main()) return 0;
     if ((unsigned)(uintptr_t)data == aal_flight_gen && aal_flight) {
         aal_flight = 0;
         if (!aal_back) aal_refused("no answer");
@@ -3428,10 +3360,13 @@ static void aal_apply(void) {
         if (aal_seq != aal_seq_done && aal_seq != aal_seq_waits) { aal_active(aal_seq, aal_want, 0xd); aal_seq_waits = aal_seq; }
         return;
     }
-    int sent = 0, r = aal_send(aal_want, 0, &sent);
+    /* the area the phone took last: settled as it answered (a value it
+     * rounds is not sent again) */
+    int sent = 0, r = (int)aal_want == aal_settled ? 0 : aal_send(aal_want, 0, &sent);
     if (r == 0 && sent) {
         aal_flight = sent;
         aal_target = aal_want;
+        aal_settled = -1;
         aal_back = 0;
         unsigned gen = ++aal_flight_gen;
         kf_g_timeout(AAL_REPLY_MS, aal_timeout, (void *)(uintptr_t)gen);
@@ -3472,10 +3407,10 @@ static void aal_request(void) {
 static void aal_ready(void) {
     if (aal_session) return;
     int n = 0;
-    char gen[24];
+    char gen[48];
+    if (aal_fails >= AAL_FAILS) { aal_session_off("the phone refused a layout in two sessions"); return; }
     struct aal_area *t = aal_build(&n, gen, sizeof gen);
-    if (!t) { aal_say("no memory for the areas"); return; }
-    if (aal_fails >= AAL_FAILS) { aal_off("the phone refused a layout in two sessions"); aal_free(t, n); return; }
+    if (!t) { aal_say("no memory for the areas"); aal_session_off("no memory for the areas"); return; }
     struct aal_area *old = aal_tab;
     int oldn = aal_n;
     lock(&aal_lock);
@@ -3495,6 +3430,7 @@ static void aal_ready(void) {
     aal_flight = 0;
     aal_back = 0;
     aal_want = 0;
+    aal_settled = 0;
     aal_seq_floor = aal_seq;
     aal_say("session: %d areas (catalogue %s)", n, gen);
 }
@@ -3505,7 +3441,13 @@ static void aal_events(void) {
     while ((n = read(aal_ev[0], b, sizeof b)) > 0) {
         for (ssize_t i = 0; i < n; i++) {
             if (b[i] == 'R') aal_ready();
-            else if (b[i] == 'E') { aal_session = 0; aal_flight = 0; aal_back = 0; }
+            else if (b[i] == 'E') {
+                /* an 'R' read before it in this drain set it again */
+                lock(&aal_lock);
+                aal_live = 0;
+                unlock(&aal_lock);
+                aal_session = 0; aal_flight = 0; aal_back = 0;
+            }
             else if (b[i] == 'U') aal_answered();
         }
     }
@@ -3535,6 +3477,7 @@ static int aal_ev_io(void *chan, int cond, void *data) {
 static int aal_add(void) { return aal_wd = inotify_add_watch(aal_ino, aal.run, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR); }
 static int aal_retry(void *data) {
     (void)data;
+    if (!aal_on_main()) { aal_retrying = 0; return 0; }
     if (aal_add() < 0) return 1;
     aal_retrying = 0;
     aal_say("watching %s", aal.run);
@@ -3746,9 +3689,14 @@ static void aal_init(const struct aal_plan *v, uintptr_t base) {
     char path[PATH_MAX_ + 32];
     snprintf(path, sizeof path, "%s/aa.session", aal.run);
     unlink(path);
-    if (off) { aal_say("off: %s", off); return; }
+    /* the stream is this plan's from aapd's start: the render serves it as
+     * woc/map until a session's areas are written */
+    if (off) { aal_session_off(off); return; }
     aal_say("stream %ux%u, the cluster display %u; waiting for aapd's Android Auto object", aal.n[AG_SW], aal.n[AG_SH], aal.n[AF_DISPLAY]);
     __atomic_store_n(&aal_on, 1, __ATOMIC_RELEASE);
+    char t[160];
+    int l = snprintf(t, sizeof t, "woclayoutsession 1\nstream %u %u\noff no session yet\nend\n", aal.n[AG_SW], aal.n[AG_SH]);
+    if (l > 0 && l < (int)sizeof t) aal_write("aa.session", t, (size_t)l);
 }
 
 /* ---- The cluster's map colours and view ---------------------------------- *

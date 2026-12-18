@@ -414,8 +414,10 @@ previous runtime layouts stay, and `err` says why.
 
 - `{"cmd":"layouts"}` → `layouts-reply`: `catalogue` (`gen`, `layouts`),
   `session` (carplay's: `gen`, `fallback`, `declared`, `off`, `layouts`,
-  `stale`: a file whose `pid` is not a running carplay, taken as none), `active`
-  (`carplay.active`), `pending`, `waiting_for_connection`, `refusals`
+  `stale`: a file whose `pid` is not a running carplay, taken as none),
+  `aa_session` (aapd's, the same), `active` (`carplay.active`), `aa_active`
+  (`aa.active`), `pending`, `waiting_for_connection`,
+  `aa_waiting_for_connection`, `refusals`
   (`id`, `reason`), `waiting` (why owners are not being checked now) and
   `owners`.
 - `{"cmd":"layout-set","owner":"<id>","layouts":[...]}` and
@@ -477,15 +479,15 @@ catalogue holds at most 8192 layouts in 1048576 bytes"). The areas are
 listed in order of their first layout's id.
 With no layout there is no file.
 
-**Applies at next phone connection.** carplay hands the phone the catalogue
-when the phone connects, never during a session. While a CarPlay session
-runs with areas that lack a layout of the catalogue, or have it at another
-size or safe area, the status has `layouts_pending` true and the app shows
-`Map layouts: Applies at next phone connection`; not when the session's
-built-ins stand in for that catalogue (the phone or Cinemo refused it, or
-it did not check: `carplay.session` says `gen builtin fallback <gen>`), as
-it would not apply then either, and not while the file's `pid` is not a
-running carplay.
+**Applies at next phone connection.** carplay and aapd hand the phone the
+catalogue when the phone connects, never during a session. While a CarPlay
+or Android Auto session runs with areas that lack a layout of the
+catalogue, or have it at another size or safe area, the status has
+`layouts_pending` true and the app shows `Map layouts: Applies at next
+phone connection`; not when the session's built-ins stand in for that
+catalogue (refused, or it did not check: `carplay.session` or `aa.session`
+says `gen builtin fallback <gen>`), as it would not apply then either, and
+not while the file's `pid` is not a running carplay.
 
 **The render's side.** When carplay's preload declares view areas, the
 phone's cluster stream is one 1920x720 picture and the phone draws its map
@@ -535,8 +537,10 @@ On Android Auto (aapd's plan with an `aa-layouts` line, PATCH.md
   (aapd starts each session at `woc/map` and tells the render so) and on
   each change. A notice that comes after a session's file was written but
   before the render read it counts for that session.
-- Without `aa.session` (aapd's hook off, or before its first session) a
-  1920x1080 stream is still served as `woc/map`, at `src_crop`'s rect.
+- While `aa.session` says `off` (aapd's hook off, or before its first
+  session) the 1920x1080 stream is served as `woc/map`, at `src_crop`'s
+  rect. Without the file (a stock aapd's 1920x1080 stream, BMW's own
+  geometry) no layout is taken.
 
 CarPlay's and Android Auto's layouts are kept apart: each picture takes the
 layout of the projection whose stream is its sequence's size (1920x720 or

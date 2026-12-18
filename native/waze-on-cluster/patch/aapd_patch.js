@@ -581,7 +581,9 @@ function layoutsLine(buf, dpi, card) {
     try { lib = fs.readFileSync(CINEMO_AA); } catch (e) { return { why: CINEMO_AA + ': ' + e.code }; }
     try { r = L.lib(lib); } catch (e) { return { why: 'locating ' + CINEMO_AA + ': ' + e.message }; }
     if (!r.ok) return { why: CINEMO_AA + ': ' + r.reason };
-    if (!/^[0-9a-f]{2,128}$/.test(r.buildId || '')) return { why: CINEMO_AA + ': no build-id' };
+    /* what inmem.js and the daemon read on the line (each number 1 to 40 hex
+     * digits) and the library takes (whole bytes): else no line */
+    if (!/^(?:[0-9a-f]{2}){1,20}$/.test(r.buildId || '')) return { why: CINEMO_AA + ': no build-id of 1 to 20 bytes' };
     try { a = L.aapd(buf, r.facts.getdisplay); } catch (e) { return { why: 'locating aapd\'s listener: ' + e.message }; }
     if (!a.ok) return { why: 'aapd: ' + a.reason };
     var m = conf.mapLayout(card, dpi), g = [m.stream.w, m.stream.h];

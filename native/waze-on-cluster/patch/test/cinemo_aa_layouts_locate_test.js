@@ -16,7 +16,8 @@
  * Perturbations: each changes a copy of a reference in memory where one
  * fact is anchored (a log text, a class's name, the setters' order, the
  * refusal's 0xd, Release's code, SetCallbacks' implementation, a
- * listener's argument list, a thunk's adjustment, the display's index),
+ * listener's argument list, a thunk's adjustment, the display's index and
+ * its register written again before the call),
  * and the locator must refuse the copy. Nothing is written to disk; no
  * Cinemo or BMW bytes are held here.
  *
@@ -142,6 +143,8 @@ var CASES = [
         var o = 0x2c8020 - 0x0;   /* aapd's code segment is loaded at its file offset */
         if (b[o] !== 0x48 || b[o + 1] !== 0x83 || b[o + 2] !== 0xef || b[o + 3] !== 0x30) throw new Error('not the thunk');
         b[o + 3] = 0x28; }],
+    ['aapd: GetDisplay\'s index register written again before the call (rdx = r12)', 'aapd', function (b) {
+        swap(b, [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6], [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe2, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6]); }],
     ['aapd: GetDisplay\'s index out of range', 'aapd', function (b) {
         swap(b, [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6], [0xba, 0x09, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6]); }],
 ];

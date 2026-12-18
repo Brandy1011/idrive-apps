@@ -372,6 +372,16 @@ ok('not pending when the built-ins stand in for the catalogue (refused or not re
 w.session('gen builtin fallback 0123456789abcdef' +
     '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
 ok('pending when they stood in for another catalogue', lw.list(true).pending);
+fs.unlinkSync(path.join(w.run, 'carplay.session'));
+write(path.join(w.run, 'aa.session'), 'woclayoutsession 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n' +
+    'area 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+var la = lw.list(false, true);
+ok('pending: an Android Auto session without the catalogue\'s layouts', la.pending && la.aa_waiting_for_connection.length === 2 &&
+   la.aa_session.declared, JSON.stringify(la.aa_waiting_for_connection));
+ok('not pending with no Android Auto phone', !lw.list(false, false).pending);
+write(path.join(w.run, 'aa.session'), 'woclayoutsession 1\nstream 1920 1080\ngen builtin fallback ' + wgen +
+    '\narea 0 1280 564 0 0 592 432 336 84 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+ok('not pending when aapd\'s built-ins stand in for the catalogue', !lw.list(false, true).pending);
 lw.stop();
 
 /* the owners file failing: the error, the owners before kept */
