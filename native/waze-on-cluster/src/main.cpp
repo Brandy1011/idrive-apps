@@ -43,6 +43,7 @@
 #include "guidance_link.h"
 #include "turn_card_setting.h"
 #include "head_unit.h"
+#include "keyframe_ask.h"
 #include "keys.h"
 #include "log.h"
 #include "block_pack.h"
@@ -383,6 +384,10 @@ int serve(Config cfg)
     int64_t errs_logged_ms = -60000;
     const AltScreen alt((uint16_t)cfg.num("alt_screen_port"), (uint32_t)cfg.num("alt_screen_uid"));
     StreamLiveness liveness(vc.stall_ms);
+    KeyframeAsk keyframe_ask;
+    const std::string keyframe_request = cfg.str("keyframe_request");
+    uint64_t keyframe_seq = 0;
+    bool keyframe_said = false;   /* a request that could not be written, said once an episode */
     std::string last_detail;
     std::string status;
     std::string last_status_json;
@@ -548,6 +553,21 @@ int serve(Config cfg)
                 log_info("waze: %s", FrameTiming::describe(tm).c_str());
             }
             producer.track_keyframe_wait(now);
+            /* While the picture is lost on CarPlay's cluster stream, ask
+             * carplay to request a keyframe from the phone (keyframe_ask.h). */
+            std::string ask_line;
+            const KeyframeAsk::Ask ask = keyframe_ask.sample(
+                now, producer.stream_lost() || producer.keyframe_stall_ms(now) >= StreamHealth::kLostMs,
+                !keyframe_request.empty() && alt_state == AltScreen::Connected, producer.last_frame_ms(), &ask_line);
+            if (!ask_line.empty())
+                log_info("%s", ask_line.c_str());
+            if (!keyframe_ask.asks())
+                keyframe_said = false;
+            if (ask != KeyframeAsk::None &&
+                !write_request(keyframe_request, KeyframeAsk::request_text(ask, ++keyframe_seq), &err) && !keyframe_said) {
+                log_warn("waze: the keyframe request could not be written: %s", err.c_str());
+                keyframe_said = true;
+            }
             const std::string detail = producer.stream_detail();
             if (producer.stream_lost() && detail != last_detail)
                 log_warn("waze: stream lost: %s", detail.c_str());
@@ -572,7 +592,9 @@ int serve(Config cfg)
              * request once the idle snapshot is written. */
             if (active || last_active || status_changed || detail_changed || last_probe_txt.empty()) {
                 const std::string probe_txt =
-                    producer.probe_report() + "stream: " + (detail.empty() ? "whole" : detail) + "\n" + feed.report();
+                    producer.probe_report() + "stream: " + (detail.empty() ? "whole" : detail) +
+                    (keyframe_ask.asks() ? "; " + std::to_string(keyframe_ask.asks()) + " keyframe requests" : std::string()) +
+                    "\n" + feed.report();
                 if (probe_txt != last_probe_txt) {
                     write_sibling_file(cfg.str("fifo_path"), "probe.txt", probe_txt);
                     last_probe_txt = probe_txt;

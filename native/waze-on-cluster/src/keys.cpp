@@ -38,6 +38,9 @@ void define_keys(cld::Config *cfg)
     /* The phone's own guidance from libwocpatch's hooks (guidance_hook.h);
      * "": none. */
     cfg->define("guidance_socket", "/run/waze-on-cluster/guidance.sock");
+    /* The keyframe request libwocpatch's hook in carplay watches
+     * (keyframe_ask.h); "": none. */
+    cfg->define("keyframe_request", "/run/waze-on-cluster/keyframe/request");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");
     cfg->define("features_file", "/var/opt/waze-on-cluster/features.conf");

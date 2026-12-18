@@ -131,8 +131,13 @@ cluster stream is live. When the stream ends, stays blank for `blank_ms`
 (10 s) or freezes for `freeze_ms` (10 s), the slot goes back to the
 cluster's own content until the next picture. The render runs from boot and
 decodes whether or not the map is shown, since the phone sends a keyframe
-only when its stream starts: a render that missed the start shows nothing
-until the phone reconnects. While cluster-render reports the map's target
+only when its stream starts. A render that missed the start, or whose
+decoder gave up, has no picture (status `Stream lost`): with CarPlay it
+asks the phone for a keyframe through carplay, at once and then less and
+less often while the picture stays lost, and the map returns at the next
+keyframe, usually within seconds, with no reconnect (PATCH.md "Keyframe
+cadence"). With Android Auto, or without the patch in memory, the map
+returns when the phone reconnects. While cluster-render reports the map's target
 parked, waiting or unavailable (the cluster shows other content in the slot,
 the slot is locked, the HUD gives way to BMW's lists and pop-ups), or its host hides it,
 one picture a second is made and none is sent; the newest goes the moment
