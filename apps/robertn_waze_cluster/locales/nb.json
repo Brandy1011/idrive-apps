@@ -113,6 +113,9 @@
     "Auto": "Auto",
     "Day": "Dag",
     "Night": "Natt",
-    "Map colours: {0}": "Kartfarger: {0}"
+    "Map colours: {0}": "Kartfarger: {0}",
+    "Same map view on both screens": "Samme kartvisning på begge skjermer",
+    "(after reconnecting)": "(etter ny tilkobling)",
+    "Turned off: CarPlay kept disconnecting": "Slått av: CarPlay koblet fra gang på gang"
   }
 }

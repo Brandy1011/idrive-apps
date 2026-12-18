@@ -115,6 +115,9 @@
     "Auto": "Automatisch",
     "Day": "Dag",
     "Night": "Nacht",
-    "Map colours: {0}": "Kaartkleuren: {0}"
+    "Map colours: {0}": "Kaartkleuren: {0}",
+    "Same map view on both screens": "Zelfde kaartweergave op beide schermen",
+    "(after reconnecting)": "(na opnieuw verbinden)",
+    "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken"
   }
 }

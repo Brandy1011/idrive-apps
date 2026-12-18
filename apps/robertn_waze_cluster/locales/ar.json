@@ -113,6 +113,9 @@
     "Auto": "تلقائي",
     "Day": "نهار",
     "Night": "ليل",
-    "Map colours: {0}": "ألوان الخريطة: {0}"
+    "Map colours: {0}": "ألوان الخريطة: {0}",
+    "Same map view on both screens": "نفس عرض الخريطة على الشاشتين",
+    "(after reconnecting)": "(بعد إعادة الاتصال)",
+    "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا"
   }
 }

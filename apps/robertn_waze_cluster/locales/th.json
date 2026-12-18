@@ -113,6 +113,9 @@
     "Auto": "อัตโนมัติ",
     "Day": "กลางวัน",
     "Night": "กลางคืน",
-    "Map colours: {0}": "สีแผนที่: {0}"
+    "Map colours: {0}": "สีแผนที่: {0}",
+    "Same map view on both screens": "มุมมองแผนที่เดียวกันทั้งสองหน้าจอ",
+    "(after reconnecting)": "(หลังเชื่อมต่อใหม่)",
+    "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ"
   }
 }

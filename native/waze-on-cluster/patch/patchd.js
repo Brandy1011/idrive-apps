@@ -101,9 +101,13 @@
  *                                   is to be moved to them) and own_settings, or
  *                                   reason. own_settings (also in each status):
  *                                   whether any driver has own map settings.
- *                  {"cmd":"carplay-view","colours":"auto"|"day"|"night"}
- *                                   the colours of CarPlay's cluster map (auto:
- *                                   the car's own day and night), saved in
+ *                  {"cmd":"carplay-view","colours":"auto"|"day"|"night","same_view":0|1}
+ *                                   (either or both) the colours of CarPlay's
+ *                                   cluster map (auto: the car's own day and
+ *                                   night), applied live, and whether the
+ *                                   cluster shows the same map view as the
+ *                                   head unit's screen, taken at the phone's
+ *                                   next connection; saved in
  *                                   CARPLAY_VIEW_FILE and handed to the preload
  *                                   (VIEW_SETTINGS); not held back by an
  *                                   operation. carplay-view-reply carries ok
@@ -155,9 +159,13 @@
  *                    wifi: {band: "5" | "2.4", iface, freq (MHz)} while
  *                    CarPlay runs over Wi-Fi and its band is known, else
  *                    null (wifi_band.js); a status goes out when it changes
- *                    carplay_view: {colours, supported (the preload's
- *                    hooks in carplay: true on, false off, null not known),
- *                    hooks_why (why they are off, else null)}; a status goes
+ *                    carplay_view: {colours, same_view, dropped (the
+ *                    preload turned same_view off: CarPlay kept
+ *                    disconnecting; until it is ticked again), supported
+ *                    (the preload's hooks in carplay: true on, false off,
+ *                    null not known), hooks_why (why they are off, else
+ *                    null), panels_info (the same view the running or last
+ *                    connection got: 0|1, null for none yet)}; a status goes
  *                    out when the preload's report changes
  *                    conflict: why the patch is not applied when the tool is
  *                    installed (a head unit that refuses our parts: "not
@@ -1277,8 +1285,9 @@ function status(extra, aaExtra, opts) {
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
         ensureViewFiles();
-        msg.carplay_view = viewMsg();
-        if (sock) reply(sock, msg); else send(msg);
+        var vs = readViewState(), dropped = viewDrop(vs);
+        msg.carplay_view = viewMsg(vs);
+        if (sock && !dropped) reply(sock, msg); else send(msg);
     }
     readState(function (s) { st = s; done(); }, fresh);
     readAaState(function (a) { aa = a; done(); }, fresh);
@@ -2586,10 +2595,13 @@ function recordReboots(times) {
 }
 
 /* CarPlay's cluster map view, which the preload's hooks in carplay apply
- * (wocpatch.c): the colours of the map (auto: the car's own day and night).
- * The owner's choice is kept in CARPLAY_VIEW_FILE, written whole only when
- * the owner changes it; global, not per driver profile. The preload reads
- * VIEW_SETTINGS (RAM, root's, 0644):
+ * (wocpatch.c): the colours of the map (auto: the car's own day and night)
+ * and whether the cluster shows the same map view as the head unit's screen
+ * (same_view; "panels" to the preload), which the phone takes at its next
+ * connection. The owner's choice is kept in CARPLAY_VIEW_FILE, written
+ * whole only when the owner changes it or the preload drops same_view;
+ * global, not per driver profile. The preload reads VIEW_SETTINGS (RAM,
+ * root's, 0644):
  *
  *   wocview 1
  *   colours auto|day|night
@@ -2607,26 +2619,35 @@ function recordReboots(times) {
  *   panels-dropped 0|1
  *   end
  *
- * Anything else, an empty file or none is unknown. */
+ * panels-info: whether the running or last connection got the same view (-:
+ * none yet); panels-dropped 1: the preload gave it up because CarPlay kept
+ * disconnecting. patchd then turns same_view off and keeps dropped (shown
+ * until the owner ticks it again). Anything else, an empty file or none is
+ * unknown. */
 var CARPLAY_VIEW_FILE = path.join(STATE_DIR, 'carplay-view.json');
 var VIEW_SETTINGS = path.join(inmem.RUN_DIR, 'carplay-view');
 var VIEW_STATE = path.join(inmem.RUN_DIR, 'carplay-view.state');
 var VIEW_COLOURS = ['auto', 'day', 'night'];
-var carplayView = { colours: 'auto' };
+var carplayView = { colours: 'auto', same_view: 0, dropped: false };
 var viewWatch = null;      /* fs.watch of RUN_DIR while VIEW_STATE is there */
 var viewWriteError = null; /* the last failure to write the files in RUN_DIR, logged once */
+/* VIEW_STATE as it was when the owner last ticked same_view: a drop it
+ * reports is from before, and does not count. */
+var viewTickedOver = null;
 
 function readCarplayView() {
-    var v = { colours: 'auto' }, j;
+    var v = { colours: 'auto', same_view: 0, dropped: false }, j;
     try { j = JSON.parse(fs.readFileSync(CARPLAY_VIEW_FILE, 'utf8')); } catch (e) {
         if (e.code !== 'ENOENT') log('WARNING: CarPlay map view: ' + CARPLAY_VIEW_FILE + ' unreadable (' + e.message + '); the defaults are in effect');
         return v;
     }
     if (j && VIEW_COLOURS.indexOf(j.colours) >= 0) v.colours = j.colours;
+    if (j && (j.same_view === 0 || j.same_view === 1)) v.same_view = j.same_view;
+    if (j && j.dropped === true) v.dropped = true;
     return v;
 }
-function carplayViewText(v) { return JSON.stringify({ colours: v.colours }) + '\n'; }
-function viewSettingsText(v) { return 'wocview 1\ncolours ' + v.colours + '\npanels 0\nend\n'; }
+function carplayViewText(v) { return JSON.stringify({ colours: v.colours, same_view: v.same_view, dropped: v.dropped }) + '\n'; }
+function viewSettingsText(v) { return 'wocview 1\ncolours ' + v.colours + '\npanels ' + v.same_view + '\nend\n'; }
 
 /* VIEW_STATE's report: {hooks: true|false, why, panelsInfo: 0|1|null,
  * dropped: 0|1}, or null when it is not one. */
@@ -2653,8 +2674,12 @@ function parseViewState(text) {
     return 'hooks' in s && 'panelsInfo' in s && 'dropped' in s ? s : null;
 }
 function readViewState() { return parseViewState(readText(VIEW_STATE)); }
+/* VIEW_STATE's text and when it was written. */
+function viewStateKey() {
+    try { return fs.statSync(VIEW_STATE).mtime.getTime() + ':' + fs.readFileSync(VIEW_STATE, 'utf8'); } catch (e) { return null; }
+}
 
-/* RUN_DIR, made 0755 if missing, as inmem.js does; null when it is not
+/* RUN_DIR, made 0755 if missing, as inmem.js does; throws when it is not
  * root's folder. */
 function viewDir() {
     var d = inmem.RUN_DIR;
@@ -2714,36 +2739,54 @@ function watchViewState() {
 }
 var lastViewState;
 function viewStateChanged() {
-    var key = readText(VIEW_STATE);
+    var key = viewStateKey();
     if (key === lastViewState) return;
     lastViewState = key;
+    viewDrop(readViewState());
     if (clients.length) status();
 }
 
-/* carplay_view in a status or reply. */
-function viewMsg() {
-    var s = readViewState();
-    return { colours: carplayView.colours, supported: s ? s.hooks : null, hooks_why: s && !s.hooks ? s.why : null };
+/* The preload gave up same_view (report s) while it is on: off, and
+ * dropped, saved. True when it changed. */
+function viewDrop(s) {
+    if (!s || s.dropped !== 1 || carplayView.same_view !== 1 || viewStateKey() === viewTickedOver) return false;
+    var next = { colours: carplayView.colours, same_view: 0, dropped: true };
+    try { saveFile(CARPLAY_VIEW_FILE, carplayViewText(next)); } catch (e) { log('saving the CarPlay map view failed: ' + e.message); }
+    carplayView = next;
+    log('CarPlay map view: same view on both screens turned off: CarPlay kept disconnecting');
+    writeViewFiles();
+    return true;
 }
 
-/* {"cmd":"carplay-view","colours":...}: saved, handed to the preload,
- * answered with the settings, and a status to every client. */
+/* carplay_view in a status or reply, from report s. */
+function viewMsg(s) {
+    return { colours: carplayView.colours, same_view: carplayView.same_view, dropped: carplayView.dropped,
+             supported: s ? s.hooks : null, hooks_why: s && !s.hooks ? s.why : null, panels_info: s ? s.panelsInfo : null };
+}
+
+/* {"cmd":"carplay-view","colours":...,"same_view":...}: saved, handed to
+ * the preload, answered with the settings, and a status to every client.
+ * Ticking same_view clears dropped. */
 function carplayViewCmd(msg, sock) {
     function no(why) { reply(sock, { ev: 'carplay-view-reply', ok: false, reason: why }); }
-    if (!('colours' in msg)) { no('nothing to change'); return; }
-    if (VIEW_COLOURS.indexOf(msg.colours) < 0) { no('colours must be auto, day or night'); return; }
-    var next = { colours: msg.colours };
-    if (next.colours !== carplayView.colours) {
+    if (!('colours' in msg) && !('same_view' in msg)) { no('nothing to change'); return; }
+    if ('colours' in msg && VIEW_COLOURS.indexOf(msg.colours) < 0) { no('colours must be auto, day or night'); return; }
+    if ('same_view' in msg && msg.same_view !== 0 && msg.same_view !== 1) { no('same_view must be 0 or 1'); return; }
+    var next = { colours: 'colours' in msg ? msg.colours : carplayView.colours,
+                 same_view: 'same_view' in msg ? msg.same_view : carplayView.same_view,
+                 dropped: msg.same_view === 1 ? false : carplayView.dropped };
+    if (msg.same_view === 1 && carplayView.same_view !== 1) viewTickedOver = viewStateKey();
+    if (next.colours !== carplayView.colours || next.same_view !== carplayView.same_view || next.dropped !== carplayView.dropped) {
         try { saveFile(CARPLAY_VIEW_FILE, carplayViewText(next)); } catch (e) {
             log('saving the CarPlay map view failed: ' + e.message);
             no('saving failed: ' + e.message);
             return;
         }
         carplayView = next;
-        log('CarPlay map view: colours ' + next.colours);
+        log('CarPlay map view: colours ' + next.colours + ', same view on both screens ' + (next.same_view ? 'on' : 'off'));
         writeViewFiles();
     } else ensureViewFiles();
-    reply(sock, { ev: 'carplay-view-reply', ok: true, carplay_view: viewMsg() });
+    reply(sock, { ev: 'carplay-view-reply', ok: true, carplay_view: viewMsg(readViewState()) });
     status();
 }
 

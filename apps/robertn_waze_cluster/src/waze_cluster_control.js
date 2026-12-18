@@ -37,9 +37,12 @@
  *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
  *                        Android Auto's, with a normal head-unit restart
- *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"}
+ *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"} |
+ *                       {"cmd":"carplay-view","same_view":0|1}
  *                        the colours of CarPlay's cluster map (auto: the car's
- *                        own day and night), applied live
+ *                        own day and night), applied live; the same map view on
+ *                        the cluster as on the head unit's screen, taken at the
+ *                        phone's next connection
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
  *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
  *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi"}
@@ -69,10 +72,14 @@
  *                       wifi: {"band":"5"|"2.4","iface","freq"} while CarPlay runs
  *                        over Wi-Fi and its band is known, else null (absent from
  *                        a daemon before it)
- *                       carplay_view: {"colours","supported","hooks_why"}
- *                        (supported: true while patchd's hooks in carplay run,
- *                        false when they are off for hooks_why, null when not
- *                        known; absent from a daemon before it)
+ *                       carplay_view: {"colours","same_view","dropped","supported",
+ *                        "hooks_why","panels_info"} (supported: true while
+ *                        patchd's hooks in carplay run, false when they are off
+ *                        for hooks_why, null when not known; dropped: patchd
+ *                        turned same_view off because CarPlay kept
+ *                        disconnecting; panels_info: the same_view the running
+ *                        or last connection got, null for none yet; absent
+ *                        from a daemon before it)
  *                       {"ev":"reboot-reply","ok":true|false,"reason"}
  *                       {"ev":"carplay-view-reply","ok":true|false,"carplay_view","reason"}
  *                       {"ev":"refused","cmd","reason"}  a command not taken
@@ -386,6 +393,11 @@ function renderShows(rs, s) {
 /* After a zoom or turn-card value that waits for the next head-unit start. */
 function afterRestart(waits) {
     return waits ? ` ${t('(after restart)')}` : '';
+}
+
+/* After a CarPlay setting that waits for the phone's next connection. */
+function afterReconnect(waits) {
+    return waits ? ` ${t('(after reconnecting)')}` : '';
 }
 
 class WazeClusterControl extends EventEmitter {
@@ -1031,6 +1043,40 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
+    /* Same map view on both screens, ticked: the one asked while patchd
+     * has not answered, else patchd's; null while it cannot be set. */
+    sameView() {
+        const v = this.carplayView();
+        if (!this.canSetCarplayView()) {
+            return null;
+        }
+        return this._sameViewAsked !== null ? this._sameViewAsked : v.same_view === 1;
+    }
+
+    /* Marked while the running or last connection got the other setting. */
+    sameViewText() {
+        const v = this.carplayView(), same = this.sameView();
+        const got = v && (v.panels_info === 0 || v.panels_info === 1) ? v.panels_info === 1 : null;
+        return t('Same map view on both screens') + afterReconnect(same !== null && got !== null && same !== got);
+    }
+
+    /* The line under it while patchd turned it off; '' otherwise. */
+    sameViewDroppedText() {
+        const v = this.carplayView();
+        return this.sameView() === false && v.dropped === true ? t('Turned off: CarPlay kept disconnecting') : '';
+    }
+
+    /* Flips it; patchd's answer decides the tick. */
+    toggleSameView() {
+        const same = this.sameView();
+        if (same !== null) {
+            this._sameViewAsked = !same;
+            this._viewInFlight++;
+            this.patch.send({ cmd: 'carplay-view', same_view: this._sameViewAsked ? 1 : 0 });
+            this.emit('change');
+        }
+    }
+
     /* ---- BMW's turn box ---- */
     /* Whether BMW's turn box is hidden while the map shows, as the render
      * last said; null while it has not (not connected, or a tool without
@@ -1371,6 +1417,7 @@ class WazeClusterControl extends EventEmitter {
         this._inEffect = { carplay: false, androidAuto: false };
         this._cardAsked = null;      /* the turn card an aa-card change asked for, while it runs */
         this._coloursAsked = null;   /* the map colours a carplay-view change asked for, while it runs */
+        this._sameViewAsked = null;  /* the same view a carplay-view change asked for, while it runs */
         this._viewInFlight = 0;      /* carplay-view changes sent and not yet answered */
     }
 
@@ -1454,6 +1501,7 @@ class WazeClusterControl extends EventEmitter {
             this._viewInFlight = Math.max(0, this._viewInFlight - 1);
             if (this._viewInFlight === 0) {
                 this._coloursAsked = null;
+                this._sameViewAsked = null;
             }
             if (msg.carplay_view && this.patchStatus) {
                 this.patchStatus = Object.assign({}, this.patchStatus, { carplay_view: msg.carplay_view });

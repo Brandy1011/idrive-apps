@@ -113,6 +113,9 @@
     "Auto": "Otomatik",
     "Day": "Gündüz",
     "Night": "Gece",
-    "Map colours: {0}": "Harita renkleri: {0}"
+    "Map colours: {0}": "Harita renkleri: {0}",
+    "Same map view on both screens": "İki ekranda aynı harita görünümü",
+    "(after reconnecting)": "(yeniden bağlanınca)",
+    "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti"
   }
 }

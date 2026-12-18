@@ -113,6 +113,9 @@
     "Auto": "Samodejno",
     "Day": "Dan",
     "Night": "Noč",
-    "Map colours: {0}": "Barve zemljevida: {0}"
+    "Map colours: {0}": "Barve zemljevida: {0}",
+    "Same map view on both screens": "Enak prikaz zemljevida na obeh zaslonih",
+    "(after reconnecting)": "(po ponovni povezavi)",
+    "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal"
   }
 }

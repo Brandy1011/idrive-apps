@@ -115,6 +115,9 @@
     "Auto": "自動",
     "Day": "白天",
     "Night": "夜間",
-    "Map colours: {0}": "地圖顏色：{0}"
+    "Map colours: {0}": "地圖顏色：{0}",
+    "Same map view on both screens": "兩個螢幕顯示相同地圖檢視",
+    "(after reconnecting)": "（重新連線後）",
+    "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線"
   }
 }

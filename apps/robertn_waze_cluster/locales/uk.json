@@ -113,6 +113,9 @@
     "Auto": "Авто",
     "Day": "День",
     "Night": "Ніч",
-    "Map colours: {0}": "Кольори карти: {0}"
+    "Map colours: {0}": "Кольори карти: {0}",
+    "Same map view on both screens": "Однаковий вигляд карти на обох екранах",
+    "(after reconnecting)": "(після перепідключення)",
+    "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався"
   }
 }

@@ -6,6 +6,10 @@ CarPlay has **Map colours**: **Auto** follows the car's day and night,
 **Day** or **Night** keeps the cluster map in those colours. Needs the
 waze-on-cluster released with it; with an older one the row is greyed.
 
+CarPlay has **Same map view on both screens**, taken at the iPhone's next
+connection. If CarPlay keeps disconnecting with it, it turns itself off and
+the row under it says so.
+
 ## 0.7.2
 
 While BMW's navigation guides a route of its own, the cluster and HUD maps

@@ -113,6 +113,9 @@
     "Auto": "自動",
     "Day": "昼",
     "Night": "夜",
-    "Map colours: {0}": "地図の色：{0}"
+    "Map colours: {0}": "地図の色：{0}",
+    "Same map view on both screens": "両方の画面で同じ地図表示",
+    "(after reconnecting)": "（再接続後）",
+    "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました"
   }
 }

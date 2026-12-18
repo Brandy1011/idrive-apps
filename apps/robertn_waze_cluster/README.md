@@ -100,6 +100,11 @@ The app is in the head unit's display language.
 - **Map colours** (CarPlay only): **Auto** (the default) follows the car's
   day and night; **Day** or **Night** keeps the cluster map in those colours.
   Each press picks the next.
+- **Same map view on both screens** (CarPlay only): the cluster shows the
+  map as the head unit's screen does. It takes effect when the iPhone next
+  connects; until then the row says **(after reconnecting)**. If CarPlay
+  keeps disconnecting with it, it turns itself off and says so under the
+  row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
 - **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
   bigger text.

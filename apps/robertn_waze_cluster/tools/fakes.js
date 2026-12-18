@@ -269,7 +269,7 @@ class FakePatch extends LineServer {
         this.active = null;
         this.current = undefined;
         this.profileMute = false;
-        /* CarPlay's cluster map view: {colours, supported, hooks_why}; undefined: a daemon without it */
+        /* CarPlay's cluster map view: {colours, same_view, dropped, supported, hooks_why, panels_info}; undefined: a daemon without it */
         this.carplayView = undefined;
         this.viewMute = false;     /* carplay-view commands received and not answered */
         this._rebooting = false;
@@ -335,11 +335,15 @@ class FakePatch extends LineServer {
     /* patchd's carplay-view: saved, answered, a status to every client. */
     _carplayView(msg, socket) {
         if (this.carplayView === undefined) return;
-        if (!['auto', 'day', 'night'].includes(msg.colours)) {
-            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'colours must be auto, day or night' });
+        if (('colours' in msg && !['auto', 'day', 'night'].includes(msg.colours)) || ('same_view' in msg && ![0, 1].includes(msg.same_view))) {
+            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'a bad value' });
             return;
         }
-        this.carplayView = Object.assign({}, this.carplayView, { colours: msg.colours });
+        const v = Object.assign({}, this.carplayView);
+        if ('colours' in msg) v.colours = msg.colours;
+        if ('same_view' in msg) v.same_view = msg.same_view;
+        if (msg.same_view === 1) v.dropped = false;
+        this.carplayView = v;
         this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
         this._broadcast(this._status());
     }

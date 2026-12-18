@@ -5,6 +5,10 @@
 The app's **Map colours** (Auto, Day or Night) reach CarPlay's cluster map
 and apply at once.
 
+The app's **Same map view on both screens** reaches CarPlay at the iPhone's
+next connection, and is turned off again when CarPlay keeps disconnecting
+with it.
+
 ## 0.16.9
 
 Save logs' wifi-power.txt also holds connman's errors when the car's P2P

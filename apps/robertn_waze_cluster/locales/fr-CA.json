@@ -113,6 +113,9 @@
     "Auto": "Auto",
     "Day": "Jour",
     "Night": "Nuit",
-    "Map colours: {0}": "Couleurs de la carte : {0}"
+    "Map colours: {0}": "Couleurs de la carte : {0}",
+    "Same map view on both screens": "Même vue de carte sur les deux écrans",
+    "(after reconnecting)": "(après reconnexion)",
+    "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse"
   }
 }

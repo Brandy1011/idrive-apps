@@ -40,7 +40,10 @@
  * patchd before it, or with patchd gone. Map colours: greyed with a dash
  * from a patchd without it and while patchd's hooks in carplay are off or
  * not known; each press the next of Auto, Day and Night, shown at once and
- * then as patchd answers, patchd's again after a refusal.
+ * then as patchd answers, patchd's again after a refusal. Same map view on
+ * both screens: greyed alike, ticked at once and then as patchd answers,
+ * marked (after reconnecting) while the phone's connection has the other
+ * setting, the line under it while patchd turned it off, gone once ticked.
  * The Logs page's client (src/logs_control.js): the socket absent before the
  * logs service runs, Save logs sending one save and the list, the address
  * and the status following the service, its errors, and closing.
@@ -1491,6 +1494,53 @@ test('Map colours: a change patchd refuses shows patchd\'s colours again', async
     assert.strictEqual(c.mapColoursText(), 'Map colours: Night');
     [...patch._clients][0].write(JSON.stringify({ ev: 'carplay-view-reply', ok: false, reason: 'saving failed: EROFS' }) + '\n');
     await until('patchd\'s again', () => c.mapColoursText() === 'Map colours: Day');
+    c.close();
+});
+
+test('Same map view on both screens: greyed from a patchd without it and while the hooks do not run; the tick patchd\'s, marked until a connection has it; ' +
+    'the line while patchd turned it off, gone once ticked again', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.patchStatus);
+    assert.deepStrictEqual([c.sameView(), c.sameViewText(), c.sameViewDroppedText()], [null, 'Same map view on both screens', ''], 'a patchd without it');
+    c.toggleSameView();
+    patch.setCarplayView({ colours: 'auto', same_view: 1, dropped: false, supported: false, hooks_why: 'x', panels_info: 0 });
+    await until('the hooks off', () => c.carplayView() && c.carplayView().supported === false);
+    assert.deepStrictEqual([c.sameView(), c.sameViewText(), c.canSetCarplayView()], [null, 'Same map view on both screens', false], 'greyed, unticked, unmarked');
+    c.toggleSameView();
+    await sleep(30);
+    assert.strictEqual(patch.count('carplay-view'), 0, 'nothing sent while greyed');
+    patch.setCarplayView({ same_view: 0, supported: true, hooks_why: null, panels_info: null });
+    await until('hooks on', () => c.canSetCarplayView());
+    assert.deepStrictEqual([c.sameView(), c.sameViewText()], [false, 'Same map view on both screens'], 'no connection yet: unmarked');
+    patch.viewMute = true;
+    c.toggleSameView();
+    assert.deepStrictEqual([c.sameView(), c.sameViewText()], [true, 'Same map view on both screens'], 'ticked at once');
+    await until('sent', () => patch.count('carplay-view') === 1);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-view'), [{ cmd: 'carplay-view', same_view: 1 }]);
+    patch.viewMute = false;
+    patch._carplayView({ same_view: 1 }, [...patch._clients][0]);
+    await until('patchd has it', () => c.carplayView().same_view === 1);
+    patch.setCarplayView({ panels_info: 0 });
+    await until('the connection has the other', () => c.sameViewText() === 'Same map view on both screens (after reconnecting)');
+    patch.setCarplayView({ panels_info: 1 });
+    await until('the connection has it', () => c.sameViewText() === 'Same map view on both screens');
+    c.toggleSameView();
+    await until('unticked, the connection has the other', () => c.carplayView().same_view === 0 &&
+        c.sameView() === false && c.sameViewText() === 'Same map view on both screens (after reconnecting)');
+    /* patchd turns it off */
+    patch.setCarplayView({ same_view: 0, dropped: true, panels_info: 1 });
+    await until('the line', () => c.sameViewDroppedText() === 'Turned off: CarPlay kept disconnecting');
+    assert.strictEqual(c.sameView(), false);
+    patch.viewMute = true;
+    c.toggleSameView();
+    assert.deepStrictEqual([c.sameView(), c.sameViewDroppedText()], [true, ''], 'ticked again: no line');
+    patch.viewMute = false;
+    patch._carplayView({ same_view: 1 }, [...patch._clients][0]);
+    await until('dropped cleared', () => c.carplayView().dropped === false && c.sameView() === true && c.sameViewDroppedText() === '');
+    patch.setCarplayView({ supported: null });
+    await until('the hooks not known', () => !c.canSetCarplayView());
+    assert.deepStrictEqual([c.sameView(), c.sameViewDroppedText()], [null, ''], 'greyed: no tick, no line');
     c.close();
 });
 
