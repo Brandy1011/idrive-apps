@@ -50,7 +50,15 @@
  *   UpdateViewArea
  *             its log text "[0x%p]->UpdateViewArea(...)" once (the preload
  *             finds the slot by it, as it finds SetInitialInfoResponse's and
- *             SetCallbacks').
+ *             SetCallbacks'); its arguments (uuid, durationMs, index,
+ *             adjacent, count) followed by their registers: the public
+ *             function logs "uuid=%s, duration=%u, area=%u" with the first
+ *             three and hands its implementation all five (the count and
+ *             the list swapped), which hands the list and count down its
+ *             calls to the one function that reads the list's dwords in a
+ *             loop of its own (`mov r32,[rP]` ... `add rP,4` ... a jump
+ *             back) and keeps the list nowhere but its stack: Cinemo copies
+ *             it before UpdateViewArea returns, so the preload may free it.
  *
  * lib(buf) -> { ok, reason, buildId, facts }. Node 8 on the unit, no dependencies. */
 'use strict';
@@ -159,6 +167,112 @@ function implOf(im, name) {
     });
     if (to.length !== 1) return { err: name + ': ' + to.length + ' implementations called after add rdi' };
     return { pub: fs[0].off, impl: to[0] };
+}
+
+/* ---- UpdateViewArea ---------------------------------------------------------- */
+
+/* Where each argument goes in ins, from regs ({ register: name }) at its
+ * start: [{ to, args: { register: name } }] for each call (the argument
+ * registers loaded with one since the call before), and stores [{ at,
+ * name, stack }] of an argument to memory. Registers and the stack
+ * slots they are kept in are followed in a straight line through moves; a
+ * call clobbers the caller-saved registers, any other write to a register
+ * forgets it (an `add`/`sub` of an immediate keeps it: a pointer walked).
+ * Registers: rax 0, rcx 1, rdx 2, rbx 3, rsp 4, rbp 5, rsi 6, rdi 7, r8-r15. */
+function argFlow(ins, regs) {
+    var r = Object.assign({}, regs), slot = {}, calls = [], stores = [], fresh = {};
+    function key(x) { return x.base + ':' + x.disp; }
+    ins.forEach(function (x) {
+        if (x.kind === 'call') {
+            var args = {};
+            [6, 2, 1, 8, 9, 7].forEach(function (k) { if (r[k] && fresh[k]) args[k] = r[k]; });
+            calls.push({ at: x.at, to: x.to, args: args });
+            [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (k) { delete r[k]; });
+            fresh = {};
+            return;
+        }
+        if ((x.op === 0x89 && x.mod === 3) || x.op === 0x8b) fresh[x.op === 0x89 ? x.rm : x.reg] = true;
+        if (x.op >= 0x58 && x.op <= 0x5f) { delete r[x.op & 7]; delete r[(x.op & 7) + 8]; return; }
+        if (x.op === 0x89 && x.mod === 3) { if (r[x.reg]) r[x.rm] = r[x.reg]; else delete r[x.rm]; return; }
+        if (x.op === 0x89 && x.mod >= 0 && x.index < 0) {
+            if (r[x.reg]) {
+                slot[key(x)] = r[x.reg];
+                stores.push({ at: x.at, name: r[x.reg], stack: x.base === 4 || x.base === 5 });
+            } else delete slot[key(x)];
+            return;
+        }
+        if (x.op === 0x8b && x.mod === 3) { if (r[x.rm]) r[x.reg] = r[x.rm]; else delete r[x.reg]; return; }
+        if (x.op === 0x8b && x.mod >= 0 && x.index < 0) { if (slot[key(x)]) r[x.reg] = slot[key(x)]; else delete r[x.reg]; return; }
+        if (x.op === 0x83 && x.mod === 3 && ((x.reg & 7) === 0 || (x.reg & 7) === 5)) return;
+        if ([0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0 && x.reg >= 0) { delete r[x.reg]; return; }
+        if ([0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0 && x.mod === 3) delete r[x.rm];
+    });
+    return { calls: calls, stores: stores };
+}
+
+function same(args, want) { return Object.keys(want).every(function (k) { return args[k] === want[k]; }); }
+
+/* UpdateViewArea's arguments as the preload hands them: null, or why not. */
+function updateViewArea(im) {
+    var u = implOf(im, 'UpdateViewArea');
+    if (u.err) return u.err;
+    var buf = im.buf, pub = linear(buf, im.func(u.pub));
+    if (!pub) return 'UpdateViewArea: its function does not decode';
+    var flow = argFlow(pub, { 6: 'uuid', 2: 'ms', 1: 'index', 8: 'list', 9: 'count' });
+    /* the parameters' log text, with the first three */
+    var t = texts(buf, 'uuid=%s, duration=%u, area=%u', true);
+    var lea = t.length === 1 ? (E.leaRefs(im, t)[t[0]] || []).filter(function (p) { return p >= u.pub && p < u.pub + FN_MAX; }) : [];
+    var logged = lea.length === 1 && flow.calls.some(function (c) { return c.at > lea[0] && c.at - lea[0] < 0x40 && same(c.args, { 2: 'uuid', 1: 'ms', 8: 'index' }); });
+    if (!logged) return 'UpdateViewArea: its parameters are not logged as uuid, duration, area';
+    var down = flow.calls.filter(function (c) { return c.to === u.impl; });
+    if (down.length !== 1 || !same(down[0].args, { 6: 'uuid', 2: 'ms', 1: 'index', 8: 'count', 9: 'list' }))
+        return 'UpdateViewArea: its implementation does not get (uuid, duration, index, count, list)';
+    /* the list and its count down the implementation's calls, to the one
+     * function reading it */
+    var seen = {}, readers = [], queue = [{ off: u.impl, depth: 0 }];
+    while (queue.length) {
+        var q = queue.shift();
+        if (seen[q.off]) continue;
+        seen[q.off] = true;
+        var f = im.func(q.off), ins = f && f.off === q.off ? linear(buf, f) : null;
+        if (!ins) continue;
+        var fl = argFlow(ins, { 8: 'count', 9: 'list' });
+        if (fl.stores.some(function (x) { return x.name === 'list' && !x.stack; })) return 'UpdateViewArea: its adjacent areas are kept, not copied';
+        if (walksList(ins)) readers.push({ off: q.off, flow: fl });
+        if (q.depth < 3)
+            fl.calls.forEach(function (c) { if (same(c.args, { 8: 'count', 9: 'list' })) queue.push({ off: c.to, depth: q.depth + 1 }); });
+    }
+    if (readers.length !== 1) return 'UpdateViewArea: ' + readers.length + ' functions read its adjacent areas';
+    var passed = readers[0].flow.calls.filter(function (c) { return Object.keys(c.args).some(function (k) { return c.args[k] === 'list'; }); });
+    if (passed.length) return 'UpdateViewArea: its adjacent areas are handed on, not copied';
+    return null;
+
+    /* the list's dwords read in a loop: mov r32,[rP] ... add rP,4 ... a jump back */
+    function walksList(ins) {
+        var r = {}, slot = {};
+        for (var k = 0; k < ins.length; k++) {
+            var x = ins[k];
+            if (x.kind === 'call') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; }); if (k === 0) r[9] = true; continue; }
+            if (k === 0) r[9] = true;
+            if (x.op === 0x89 && x.mod === 3) { r[x.rm] = !!r[x.reg]; continue; }
+            if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { slot[x.base + ':' + x.disp] = !!r[x.reg]; continue; }
+            if (x.op === 0x8b && x.mod === 3) { r[x.reg] = !!r[x.rm]; continue; }
+            if (x.op === 0x8b && x.mod >= 0 && x.index < 0) {
+                if (!x.W && r[x.base] && x.disp === 0) {
+                    var P = x.base;
+                    for (var n = k + 1; n < ins.length && n < k + 12; n++) {
+                        var y = ins[n];
+                        if (y.op === 0x83 && y.W && y.mod === 3 && y.rm === P && (y.reg & 7) === 0 && y.imm === 4) {
+                            for (var m = n + 1; m < ins.length && m < n + 6; m++)
+                                if (ins[m].kind === 'jcc' && ins[m].to <= x.at) return true;
+                        }
+                    }
+                }
+                r[x.reg] = !!slot[x.base + ':' + x.disp];
+            }
+        }
+        return false;
+    }
 }
 
 /* ---- the info's copy ---------------------------------------------------------- */
@@ -331,8 +445,8 @@ function lib(buf) {
     out.buildId = E.noteBuildId(buf, elf.notes);
     var im = new E.Image(buf, elf);
     if (!im.starts.length) return fail(out, 'no function table');
-    var u = texts(buf, '[0x%p]->UpdateViewArea(');
-    if (u.length !== 1) return fail(out, 'UpdateViewArea: its log text found ' + u.length + ' times');
+    var uva = updateViewArea(im);
+    if (uva) return fail(out, uva);
     var s = implOf(im, 'SetInitialInfoResponse');
     if (s.err) return fail(out, s.err);
     var fi = im.func(s.impl), insI = linear(buf, fi);

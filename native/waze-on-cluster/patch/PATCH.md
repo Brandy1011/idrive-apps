@@ -1428,7 +1428,7 @@ code that copies the structs, no list of builds deciding it:
 | a display | uuid `+0x28`; features, maxFPS, pixel size (`+0x18`), physical size (`+0x20`), six dwords from `+0x10`, each size its height, then its width (carplay's 1088x480 cluster reads 480, 1088 there, which the library's log prints as `(1088, 480)`); areas `+0x40`, count `+0x48` (`shl rax,5 ; add rax,[rbp+0x40]` `0xb0464`); initial area `+0x50`; adjacent areas `+0x58`, count `+0x60` (`lea rdx,[rdx+r13*4]` `0xb051e`) |
 | an area | `0x20` bytes: w, h, x, y, its safe area pointer `+0x10` (w, h, x, y, drawUIOutsideSafeArea), the transition byte `+0x18` |
 | `SetCallbacks` (slot 21, `0x18940`) | its implementation `0xa5b70` copies `0xc8` bytes and the context; it logs fnInitialize `+0x0`, fnFinalize `+0x8`, fnSessionStarted `+0x10`, fnVideoSetViewArea `+0xa8` |
-| `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`; `0` done, `0xd` no session (`0xa8950`) |
+| `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`: it logs `uuid=%s, duration=%u, area=%u` with the first three and calls its implementation `0xa8950` with `(uuid, durationMs, index, count, adjacent)`; under its lock that calls the session's `0xa2b30`, which calls `0x93080`, which reads the `count` dwords of `adjacent` into an array of its own (`0x93158`–`0x9316a`) before it returns, so the list is the caller's again once the call returns; `0` done, `0xd` no session |
 
 The library of carplay 23.12.3 (`92b581bb…`) has the same structs; carplay
 23.12.3 itself has no plan. `cinemo_layouts_locate_test.js` locates both
@@ -1461,10 +1461,11 @@ is used unless the library loaded is the build the line names.
   every other area adjacent, the pixel size 1920x720 and a physical size
   at the same pitch (244x92 mm). The info's displays pointer points at the
   copy for the call, as Cinemo copies everything during it, and is put
-  back. When Cinemo returns an error, carplay's info goes to it again as
-  it is, and carplay gets that result; the areas stay off for the rest of
-  carplay's run. Each call writes `/run/waze-on-cluster/layouts/
-  carplay.session`.
+  back. When Cinemo returns an error for the catalogue's areas, the
+  built-ins go to it at once, until the catalogue changes; for the
+  built-ins, carplay's info goes to it again as it is, and carplay gets
+  that result; the areas stay off for the rest of carplay's run. Each call
+  writes `/run/waze-on-cluster/layouts/carplay.session`.
 - `SetCallbacks`: Cinemo gets a copy of carplay's callbacks whose
   fnInitialize, fnFinalize and fnSessionStarted also write one byte to a
   pipe carplay's main loop reads, and whose fnVideoSetViewArea (BMW leaves
@@ -1474,17 +1475,40 @@ is used unless the library loaded is the build the line names.
   <index>` written to `layouts/request` calls `UpdateViewArea(<cluster
   uuid>, 0, index, <every other index>)` and writes `active <seq> <index>
   <result>` to `layouts/carplay.active` (`-1`: no such area declared). `0xd`
-  is tried once more when the next session starts. With no session, the
+  is tried once more when the next session starts, unless other areas were
+  declared since. With no session, the
   areas go to Cinemo again (carplay's last info) when what is wanted
   changes: the catalogue, the render's socket, a refusal. Cinemo calls
   fnFinalize before it sets the session's state back, so a `0xd` then is
   tried again every 250 ms, 20 times at most. carplay handing Cinemo its
   info while a session runs keeps that session's areas.
-- A refusal: a session that ends within 30 s with no cluster view notice,
-  twice within 2 minutes. Refused with the catalogue's layouts, the next
-  sessions get the built-ins until the catalogue changes; refused with the
-  built-ins, carplay's one area for the rest of its run. Nothing is retried
-  in a loop.
+- A refusal: a session that ends within 30 s before any cluster view
+  notice, twice within 2 minutes, with areas that have not given a cluster
+  picture in this carplay run (areas that have are the phone's: a short
+  session then is the connection's). Refused with the catalogue's layouts,
+  the next sessions get the built-ins until the catalogue changes; when
+  the built-ins are then refused too before any picture, it was the
+  connection, and the catalogue is declared again, once for that
+  catalogue. Refused with the built-ins, carplay's one area for the rest
+  of its run. Nothing is retried in a loop.
+
+**carplay's info** (carplay 22.28.3, `ddb33e33…`): the info carplay hands
+`SetInitialInfoResponse` is its info wrapper itself
+(`getCinemoCarPlayInfoPtr` `0x2263c0` refreshes one array of it with
+`0x226300` and returns the wrapper). The wrapper is made once, by
+`ApplicationPrivate::execute`'s lambda (`0x87590`, run once behind the flag
+at `0x5524f0`: `make_shared` at `0x876c2`, kept in the application at
+`+0x118`, its control block at `+0x120`), and freed only with the
+application. `reconfigureCarplay` (`0x85d80`) fills the same wrapper in
+place (`0x207ca0`) and hands it to `SetInitialInfoResponse` (`0x85dfa`), on
+the thread that runs it; `reconfigureIfPossible` (`0x85f30`) runs it from
+the lambdas `start()` connects: the mode change (`0x86000`, connected
+`Qt::AutoConnection` to the application at `0x87cb6`: carplay's main
+thread) and the reconfiguration and provisioning updates (`0x86160`,
+`0x86240`, connected `Qt::DirectConnection` at `0x88847` and `0x887cc`:
+the thread of `ServicePrivate`'s "Reconfiguration update" signal, which
+this has not established), and a language change (`0x86340`). The hook
+hands Cinemo the areas again with the wrapper it kept.
 
 `woc/panel`'s safe area is the whole panel on every build. With the map
 alone (Edit 6) the safe area only places the car arrow, which a whole-frame
@@ -1496,8 +1520,12 @@ to the part of the map the cluster leaves visible.
 
 **The catalogue** (`/var/opt/waze-on-cluster/layouts`, patchd's):
 `woclayouts 1`, `gen <16 hex>`, lines `layout <owner>/<name> <w> <h>
-<safe w> <safe h> <safe x> <safe y>`, `end`. A file missing or not whole:
-the built-ins alone. Areas are ordered by the id of each one's first
+<safe w> <safe h> <safe x> <safe y>`, `end`; an id
+`^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9_-]{0,31}$`, `w` 64–1920 and a
+multiple of 4, `h` an even 32–720 (the cluster renderer's video layer
+sizes), the safe area at least 8x16 inside; at most 8192 layouts and
+1 MiB, which patchd never exceeds. A file missing or not whole: the
+built-ins alone. Areas are ordered by the id of each one's first
 layout; layouts of one geometry share an area, `woc/map`'s and
 `woc/panel`'s included; at most 2000 areas (iOS connects with 2000 at the
 first try), the rest left out and said.

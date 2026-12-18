@@ -15,7 +15,9 @@
  * fact is anchored (the call to SetInitialInfoResponse's implementation,
  * the display count's place, the area lookup's shift, a safe area field,
  * the adjacency list's element size, the callbacks' copy, a callback's log
- * text, UpdateViewArea's log text), and the locator must refuse the copy.
+ * text, UpdateViewArea's log text, its arguments to its implementation,
+ * its parameters' log text, the stride its adjacent areas are read at),
+ * and the locator must refuse the copy.
  * Nothing is written to disk; no Cinemo bytes are held here.
  *
  *   CINEMO_CP_LIB=<libNmeCarPlay.so 22.28.3> [CINEMO_CP_LIBS=<lib>:<lib>] node cinemo_layouts_locate_test.js
@@ -111,6 +113,17 @@ refused('UpdateViewArea\'s log text renamed', function (b) {
     var t = Buffer.from('[0x%p]->UpdateViewArea()\0', 'latin1'), o = b.indexOf(t);
     if (o < 0) throw new Error('no UpdateViewArea text');
     bytes(b, o + 8, '75');
+});
+refused('UpdateViewArea handing its implementation the count twice, not the list', function (b) {
+    b[at(b, 0x1c2ce, '4c8b8de8feffff') + 3] = 0xe0;
+});
+refused('UpdateViewArea\'s adjacent areas read 8 bytes apart', function (b) {
+    b[at(b, 0x9315e, '4983c604') + 3] = 0x08;
+});
+refused('UpdateViewArea\'s parameters logged under other names', function (b) {
+    var t = Buffer.from('uuid=%s, duration=%u, area=%u\0', 'latin1'), o = b.indexOf(t);
+    if (o < 0) throw new Error('no UpdateViewArea parameters text');
+    bytes(b, o + 24, '78');
 });
 refused('SetInitialInfoResponse\'s log text twice', function (b) {
     var t = Buffer.from('[0x%p]->SetInitialInfoResponse()\0', 'latin1'), o = b.indexOf(t), u = Buffer.from('[0x%p]->UpdateViewArea()\0', 'latin1');
