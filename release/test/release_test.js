@@ -28,7 +28,10 @@
  * "requires" of "next" and turns the CHANGELOG's Unreleased section into the
  * version's; an app's staged tree has no version in its folder name.
  * Icons: an app's catalog entry names <id>.png with the sha256 of the PNG
- * its entry point shows; a tool's names none.
+ * its entry point shows; a tool's names none. The gate: waze-on-cluster
+ * publishes only with a successful release-check/waze-on-cluster status on
+ * its source commit, the last commit that changed what it ships or its
+ * packer, which the release commit that stamped it leaves as it was.
  *
  *   node release/test/release_test.js
  */
@@ -40,7 +43,7 @@ const zlib = require('zlib');
 const cp = require('child_process');
 const { buildArtifact } = require('../tool_artifact.js');
 const { components, catalogEntry, catalogTexts, retext, unmetRequires, exportHead, bumpVersion, releaseChangelog, plan, writePlan,
-    prLabels, highWater, regression, setHighest } = require('../release.js');
+    prLabels, highWater, regression, setHighest, sourceCommit, gateProblem } = require('../release.js');
 const catalog = require('../catalog.js');
 
 /* The members of a tgz the packer wrote (ustar), by name. */
@@ -518,6 +521,53 @@ test('versions: nothing goes below the highest version of a component ever publi
     assert.strictEqual(got(steps), 'a@1.0.1', 'a published version whose tag is gone (its release a draft) gets the next one');
     writePlan(r.root, steps);
     assert.ok(r.log().startsWith('# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nNo changes.\n\n## 1.0.0\n'), r.log());
+});
+
+test('the gate: waze-on-cluster needs a successful release-check/waze-on-cluster on its source; the others publish without one', () => {
+    const c = { id: 'waze-on-cluster', kind: 'tool', version: '0.17.2' };
+    const src = 'a'.repeat(40);
+    const status = (o) => Object.assign({ context: 'release-check/waze-on-cluster', state: 'success', description: 'c'.repeat(64) }, o);
+    assert.strictEqual(gateProblem(c, status({}), src), null, 'a successful status');
+    assert.strictEqual(gateProblem(c, null, src), 'waze-on-cluster@0.17.2: release-check/waze-on-cluster on aaaaaaaaaaaa is missing');
+    assert.match(gateProblem(c, status({ state: 'failure' }), src), /is failure$/);
+    assert.match(gateProblem(c, status({ state: 'pending' }), src), /is pending$/);
+    ['cluster-render', 'robertn_waze_cluster'].forEach((id) => assert.strictEqual(gateProblem({ id, version: '1.0.0' }, null, src), null, id));
+});
+
+test('the gate: the source is the last commit that changed what a tool ships or its packer, not the release commit that stamped it', () => {
+    const r = versionRepo();
+    const tool = (id) => components(r.root).find((c) => c.id === id);
+    const release = () => {
+        const steps = plan(components(r.root), [], r.root);
+        writePlan(r.root, steps);
+        r.g(['commit', '-q', '-am', `release: ${steps.map((p) => `${p.c.id}@${p.version}`).join(', ')}`]);
+        steps.forEach((p) => r.g(['tag', `${p.c.id}@${p.version}`]));
+        return r.g(['rev-parse', 'HEAD']);
+    };
+    const content = r.change('native/a/hook.js', 'console.log(1);\n', 'Fix.');
+    r.change('native/b/component.json', JSON.stringify(Object.assign(r.json('b'), { requires: { a: 'next' } }), null, 2));
+    const stamped = release();
+    assert.strictEqual(r.json('b').requires.a, '1.0.1');
+    assert.strictEqual(sourceCommit(tool('a'), r.root), content, 'the version and the CHANGELOG\'s move');
+    assert.notStrictEqual(sourceCommit(tool('b'), r.root), stamped, 'b\'s "next" resolved');
+    fs.writeFileSync(path.join(r.root, 'native', 'a', 'hook.js'), 'console.log(2);\n');
+    fs.writeFileSync(path.join(r.root, 'native', 'a', 'component.json'),
+        JSON.stringify(Object.assign(r.json('a'), { version: '1.0.2' }), null, 2));
+    r.g(['commit', '-q', '-am', 'release: a@1.0.2']);
+    const mixed = r.g(['rev-parse', 'HEAD']);
+    assert.strictEqual(sourceCommit(tool('a'), r.root), mixed, 'a commit named as a release that changes more than the version');
+    fs.mkdirSync(path.join(r.root, 'release'));
+    const packer = r.change('release/tool_artifact.js', '// packs\n');
+    assert.strictEqual(sourceCommit(tool('a'), r.root), packer, 'the packer');
+    // waze-on-cluster's build takes the cluster renderer's sources, but not its component.json, notes or tests
+    fixtureTool(r.root, Object.assign({}, FIXTURE, { id: 'waze-on-cluster', version: '1.0.0', requires: undefined }));
+    fs.mkdirSync(path.join(r.root, 'native', 'cluster-render', 'test'), { recursive: true });
+    fs.mkdirSync(path.join(r.root, 'native', 'cluster-render', 'src'));
+    const compiled = r.change('native/cluster-render/src/log.cpp', '// log\n');
+    r.change('native/cluster-render/README.md', 'notes\n');
+    r.change('native/cluster-render/component.json', JSON.stringify(Object.assign({}, FIXTURE, { id: 'cluster-render', requires: undefined }), null, 2));
+    r.change('native/cluster-render/test/log_test.cpp', '// test\n');
+    assert.strictEqual(sourceCommit(tool('waze-on-cluster'), r.root), compiled, 'what its build takes from the cluster renderer');
 });
 
 let failed = 0;
