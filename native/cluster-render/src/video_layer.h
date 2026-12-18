@@ -63,6 +63,7 @@
 #include "layer.h"
 #include "map_upload.h"
 #include "occlusion.h"
+#include "stage_times.h"
 
 namespace crs {
 
@@ -152,6 +153,8 @@ public:
 
     const VideoParams &video() const { return p_; }
     bool dictionary() const { return dictionary_; }
+    /* Its upload's steps are timed into t (stage_times.h); null: not. */
+    void time_steps(StageTimes *t) { times_ = t; }
 
     /* Another client's layer asks for this one's bandwidth (PROTOCOL.md
      * "Bandwidth for a layer"): updates at most cap a second while cap is
@@ -262,6 +265,7 @@ private:
         std::vector<crk::PixelRect> rects;
     };
 
+    Stage stage_write(int64_t now_ms, bool paced);
     Stage stage_exact(int64_t now_ms, bool fresh);
     Stage stage_blocks(int64_t now_ms, bool fresh);
     bool ensure_block_resources();
@@ -333,6 +337,13 @@ private:
     int64_t spacing_due_ms_ = -1;
     uint32_t refined_rows_ = 0;   /* committed prefix of the hidden atlas for this picture */
     Staged staged_;
+    StageTimes *times_ = nullptr;
+    StageTimes::Mark step_start() const { return times_ ? StageTimes::now() : StageTimes::Mark(); }
+    void step_end(Step s, const StageTimes::Mark &m, uint64_t helpers_ns = 0)
+    {
+        if (times_)
+            times_->end(s, m, helpers_ns);
+    }
 
     uint64_t age_ms_ = 0;   /* the sent frames' ages at their flush, summed */
     uint64_t sent_ = 0, same_ = 0, quiet_ = 0, superseded_ = 0, settled_ = 0, failed_ = 0, refused_ = 0,
