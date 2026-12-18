@@ -1272,8 +1272,10 @@ afresh.
 
 - `carplay-view`, written by `patchd` (rename), read whole by the thread
   when it changes (inotify on the folder): `wocview 1`, `colours
-  auto|day|night`, `panels 0|1`, `end`. Any other text counts as Auto and no
-  panels.
+  auto|day|night`, `panels 0|1`, `end`. With any other text, or none, the
+  cluster's colours stay as carplay has them (BMW's: always dark) and no
+  panels are added. `patchd`'s default is night (Dark), the cluster as BMW
+  ships it.
 - `carplay-view.state`, made empty by `patchd` for carplay's user, written
   whole by the library: `wocviewstate 1`, `pid <carplay's>`, `hooks on`
   or `hooks off <why>`, `panels-info 0|1|-` (what the last `/info` had),

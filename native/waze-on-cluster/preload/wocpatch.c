@@ -1381,7 +1381,8 @@ static void guidance_init(void) {
  *     turns the setting off), until the settings turn them on again.
  *
  * The settings file (patchd's, read whole): "wocview 1", "colours
- * auto|day|night", "panels 0|1", "end"; any other text keeps Auto and no
+ * auto|day|night", "panels 0|1", "end"; any other text, or none, leaves the
+ * cluster's colours as carplay has them (no command, /info's own) and no
  * panels. The state file (made by patchd for carplay's user; written whole,
  * in one write, never created here): "wocviewstate 1", "pid <carplay's>",
  * "hooks on" or "hooks off <why>", "panels-info 0|1|-" (what the last
@@ -1460,8 +1461,9 @@ static int view_slot;            /* SetNightMode's slot */
 static int view_wake = -1;       /* the thread's pipe: a write wakes it */
 #define VA(i) ((void *)(view_base + vp.f[i]))
 
-/* The settings in effect: colours 0 Auto, 1 Day, 2 Night; panels 0 or 1. */
-static int view_colours, view_panels;
+/* The settings in effect: colours -1 none (the cluster's as carplay has
+ * them), 0 Auto, 1 Day, 2 Night; panels 0 or 1. */
+static int view_colours = -1, view_panels;
 /* The car's mode as BMW last set it (-1: not set) */
 static int car_mode = -1;
 /* The cluster's uuid, as the last /info had it */
@@ -1528,12 +1530,13 @@ static void view_off(const char *why) {
     view_state();
 }
 
-/* The settings file: 0 when it is whole and one of its forms. */
+/* The settings file: 0 when it is whole and one of its forms; else -1,
+ * colours -1 and no panels. */
 static int view_read(int *colours, int *panels) {
     static const char *const names[3] = { "auto", "day", "night" };
     char t[128], want[128];
     size_t n;
-    *colours = 0;
+    *colours = -1;
     *panels = 0;
     if (read_file(vp.conf, t, sizeof t - 1, &n) < 0) return -1;
     t[n] = 0;
@@ -1548,6 +1551,7 @@ static int view_read(int *colours, int *panels) {
 /* The cluster's mode for the colours in effect: 0 day, 1 night, -1 not known. */
 static int cluster_mode(void) {
     int c = __atomic_load_n(&view_colours, __ATOMIC_ACQUIRE);
+    if (c < 0) return -1;
     if (c == 1) return 0;
     if (c == 2) return 1;
     int m = __atomic_load_n(&car_mode, __ATOMIC_ACQUIRE);
@@ -1766,7 +1770,7 @@ static void *view_thread(void *arg) {
     for (int reread = 1;;) {
         if (reread) {
             int c, p, was_c = __atomic_load_n(&view_colours, __ATOMIC_ACQUIRE);
-            if (view_read(&c, &p) < 0) { c = 0; p = 0; }
+            if (view_read(&c, &p) < 0) { c = -1; p = 0; }
             if (p && !__atomic_load_n(&view_panels, __ATOMIC_ACQUIRE)) {
                 /* turned on again: the safeguard starts afresh */
                 lock(&state_lock);

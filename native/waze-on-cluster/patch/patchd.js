@@ -2630,7 +2630,7 @@ var CARPLAY_VIEW_FILE = path.join(STATE_DIR, 'carplay-view.json');
 var VIEW_SETTINGS = path.join(inmem.RUN_DIR, 'carplay-view');
 var VIEW_STATE = path.join(inmem.RUN_DIR, 'carplay-view.state');
 var VIEW_COLOURS = ['auto', 'day', 'night'];
-var carplayView = { colours: 'auto', same_view: 0, dropped: false };
+var carplayView = { colours: 'night', same_view: 0, dropped: false };
 var viewWatch = null;      /* fs.watch of RUN_DIR while VIEW_STATE is there */
 var viewWriteError = null; /* the last failure to write the files in RUN_DIR, logged once */
 /* VIEW_STATE as it was when the owner last ticked same_view: a drop it
@@ -2638,7 +2638,7 @@ var viewWriteError = null; /* the last failure to write the files in RUN_DIR, lo
 var viewTickedOver = null;
 
 function readCarplayView() {
-    var v = { colours: 'auto', same_view: 0, dropped: false }, j;
+    var v = { colours: 'night', same_view: 0, dropped: false }, j;
     try { j = JSON.parse(fs.readFileSync(CARPLAY_VIEW_FILE, 'utf8')); } catch (e) {
         if (e.code !== 'ENOENT') log('WARNING: CarPlay map view: ' + CARPLAY_VIEW_FILE + ' unreadable (' + e.message + '); the defaults are in effect');
         return v;

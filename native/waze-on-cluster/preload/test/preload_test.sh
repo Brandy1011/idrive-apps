@@ -285,10 +285,16 @@ vrun() {   # vrun <plan> [steps]
 CL=dd44b566-fa53-4893-b573-b6344b262958 MAIN=13997179-6b5c-4b0c-b182-4de0b4b3ff43
 rm -f "$W/view.conf"
 out=$(vrun "$W/pv" hooked info night0 state2 wait commands info)
+[ "$out" = "night hooked
+info cluster nightMode 1 keys 1
+night 0 -> 0
+info cluster nightMode 1 keys 1" ] && grep -q '^hooks on$' "$W/view.state" \
+    && ok "view: no settings file: nothing sent, the cluster's nightMode as carplay has it" || bad "view no file: '$out' $(cat "$W/err" "$W/view.state")"
+out=$(vrun "$W/pv" auto wait hooked info night0 state2 wait commands info)
 [ "$(echo "$out" | sed -n 1,3p)" = "night hooked
 info cluster nightMode 1 keys 1
 night 0 -> 0" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" && [ "$(echo "$out" | tail -1)" = "info cluster nightMode 0 keys 1" ] \
-    && grep -q '^hooks on$' "$W/view.state" && ok "view: Auto, no settings file: the car's day sent to the cluster at the session's start, /info follows it" || bad "view auto: '$out' $(cat "$W/err" "$W/view.state")"
+    && ok "view: Auto: the car's day sent to the cluster at the session's start, /info follows it" || bad "view auto: '$out' $(cat "$W/err" "$W/view.state")"
 out=$(vrun "$W/pv" night info state2 wait commands info day wait commands info)
 echo "$out" | grep -q "^command setNightMode nightMode true uuid $CL\$" && echo "$out" | grep -q '^info cluster nightMode 1 keys 1$' \
     && [ "$(echo "$out" | tail -2)" = "command setNightMode nightMode false uuid $CL

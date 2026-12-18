@@ -8,9 +8,9 @@ top**.
 Android Auto's **Zoom** is a slider: to the left shows more map, to the
 right bigger text.
 
-CarPlay has **Cluster map colours**, a drop-down: **Auto** follows the
-car's day and night, **Light** or **Dark** keeps the cluster map in those
-colours. Needs the waze-on-cluster released with it; with an older one the
+CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
+keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
+**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
 row is greyed.
 
 CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's

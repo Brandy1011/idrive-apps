@@ -126,16 +126,18 @@ function report(text) { fs.writeFileSync(STATE, text); }
 
 (async function () {
     await listening(1);
-    ok('at the start: the settings file, its exact text', read(SETTINGS) === settings('auto'));
+    ok('at the start: the settings file, its exact text, night (the cluster as BMW ships it)', read(SETTINGS) === settings('night'));
     ok('the settings file and its folder readable by all (0644, 0755)', mode(SETTINGS) === 0o644 && mode(RUN) === 0o755);
     var st = fs.statSync(STATE);
     ok('the state file: empty, 0644, carplay.service\'s user\'s', st.size === 0 && mode(STATE) === 0o644 && st.uid === UID && st.gid === GID);
     ok('nothing saved at the start', !fs.existsSync(SAVED));
     var c = client();
     var s = await c.wait('status', function (m) { return m.ev === 'status'; });
-    ok('the status: auto, not the same view, the preload\'s hooks not known', viewIs(s.carplay_view,
-        { colours: 'auto', same_view: 0, dropped: false, supported: null, hooks_why: null, panels_info: null }));
+    ok('the status: night, not the same view, the preload\'s hooks not known', viewIs(s.carplay_view,
+        { colours: 'night', same_view: 0, dropped: false, supported: null, hooks_why: null, panels_info: null }));
 
+    var r0 = await c.ask({ cmd: 'carplay-view', colours: 'auto' });
+    ok('auto: the reply carries it', r0.ok === true && r0.carplay_view.colours === 'auto');
     var r = await c.ask({ cmd: 'carplay-view', colours: 'night' });
     ok('night: the reply carries it', r.ok === true && r.carplay_view.colours === 'night');
     ok('night: saved whole', read(SAVED) === saved('night', 0, false) && mode(SAVED) === 0o644);

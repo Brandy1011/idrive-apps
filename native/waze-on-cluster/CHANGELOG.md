@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-The app's **Map colours** (Auto, Day or Night) reach CarPlay's cluster map
-and apply at once.
+The app's **Cluster map colours** (Auto, Light or Dark; Dark, the cluster as
+BMW ships it, by default) reach CarPlay's cluster map and apply at once.
 
-The app's **Same map view on both screens** reaches CarPlay at the iPhone's
+The app's **Same Apple Maps view on both screens** reaches CarPlay at the iPhone's
 next connection, and is turned off again when CarPlay keeps disconnecting
 with it.
 

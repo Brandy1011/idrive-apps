@@ -97,9 +97,9 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
-- **Cluster map colours** (CarPlay only): **Auto** (the default) follows
-  the car's day and night; **Light** or **Dark** keeps the cluster map in
-  those colours.
+- **Cluster map colours** (CarPlay only): **Dark** (the default) keeps the
+  cluster map dark, as BMW has it; **Light** keeps it light; **Auto**
+  follows the car's day and night.
 - **Same Apple Maps view on both screens** (CarPlay only): the cluster
   shows Apple Maps as the head unit's screen does. It takes effect when the
   iPhone next connects; until then the row says **(from next connection)**.
