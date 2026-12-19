@@ -5,7 +5,7 @@ iDrive 7, or iDrive 8 with CarPlay. It can also show it on the head-up
 display (experimental).
 
 - **CarPlay:** Waze, Apple Maps, Google Maps or Yandex Maps.
-- **Android Auto:** Google Maps.
+- **Android Auto** on iDrive 7 supports Google Maps.
 
 Whether your car and its software are supported can differ for CarPlay and
 Android Auto. The app's **Status** for each tells you.
@@ -23,7 +23,28 @@ Android Auto. The app's **Status** for each tells you.
    to **Map view**.
 4. Connect your phone and start navigation.
 
-## What happens automatically
+## iDrive 8 with CarPlay
+
+Start with **Cluster**. Select the cluster's map view, connect CarPlay
+and open your map app. The phone and BMW decide when a stream is
+available. Try starting a route if the app sends no map while idle.
+The app listens automatically, including after reconnecting.
+
+- **Built in** means BMW already offers a cluster display. Leave it as is.
+- On a limited set of cars with CarPlay 23.12.3 and cluster coding 7,
+  **Patched** means the phone can be offered a display. The cluster still
+  needs to request and decode it. This is experimental.
+- **Waiting for the phone** means there is no live map stream. Select
+  **Cluster and HUD** to mirror a live map. The HUD cannot start a map
+  independently. Use **Size** and **Position** to adjust the copy.
+- If the car is unsupported or the map stays blank, save logs after
+  reconnecting. Include the phone app, route state and cluster view in
+  the report. Leave BMW's coding alone.
+
+The Android Auto, turn card, map colour and Apple Maps view controls
+below apply to iDrive 7. BMW controls these features on iDrive 8.
+
+## What happens automatically on iDrive 7
 
 - Installing the app turns the map on for CarPlay and for Android Auto,
   each where your car supports it. You don't need to press anything.

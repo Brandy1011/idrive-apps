@@ -17,14 +17,16 @@ iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
 
-On an iDrive 8 head unit (MGU21) with CarPlay 23.12.3 and an IC box coded
-`KI_KOMBI_VARIANT` 7, the patch is the variant edit alone: CarPlay then
-offers the cluster display, and BMW's own chain asks for the stream at the
-size and layout the IC box gives its map area, and the IC box decodes and
-draws it, as on cars coded 9 ([patch/PATCH.md](patch/PATCH.md)
-"carplay.conf"); the app shows `Cluster map: Shown by the cluster`. The
-capture and decode below then serve the HUD alone ("The HUD on iDrive 8"
-below). Android Auto on iDrive 8 is refused.
+On iDrive 8 (MGU21) **BMW controls the cluster**. With the verified
+CarPlay 23.12.3 build, coding 9 (IC high) and 10 (IC mid) already offer a
+cluster display. On coding 7, that build classifies the display as OTHER.
+The experimental in-memory change lets CarPlay offer the high display.
+It cannot provide a missing decoder, map slot or request from the
+cluster. No enabling change is available for other builds, unreadable
+coding or other variants. See [the firmware evidence](patch/PATCH.md#carplayconf-carplay-23123).
+Android Auto stays stock on iDrive 8.
+
+The display patches, layout selection and turn cards below apply to iDrive 7.
 
 Both send the cluster map only as H.264 video, with no map data, so this is
 a video pipeline:
@@ -298,25 +300,23 @@ unless **Keep HUD map over BMW's pop-ups** is ticked. **Own settings for
 this driver** gives the driver profile in use its own copy of these
 settings.
 
-**The HUD on iDrive 8.** The cluster asks for CarPlay's cluster stream and
-draws the map itself, so the render draws nothing on the cluster there and
-its status reads `native` (`Cluster map: Shown by the cluster`). It joins
-the stream the cluster decodes, AVB stream 15, as one more receiver, as on
-iDrive 7; a receiver only listens, so the stream is started, laid out and
-stopped by the cluster's requests alone. The picture is the cluster
-display, 1920x900, whatever layout the cluster asks for (a layout moves
-where the phone draws inside it, never its size). The HUD shows its part
-around the phone's safe area, 916x526 at 502,192 (`id8_src_crop`, scaled to
-`id8_tex_size`, 612x352), which holds the safe area of `/etc/carplay.conf`
-and of M cars' road layouts in `/etc/carplay_bmw_m.conf`; a picture of
-another size is shown whole. **Show on** offers **Cluster**, and **Cluster
-and HUD**; **Size** (Standard is the widest, 85 % of the 353x203 HUD) and
-**Position** work as on iDrive 7. BMW's turn box has no hold and the HUD
-no pop-ups the map gives way to, so **Hide BMW's turn box** and **Keep HUD
-map over BMW's pop-ups** are unavailable. The cluster asks for the stream
-while it shows CarPlay's map and stops it otherwise; while there is no
-stream the HUD map is down and the HUD shows BMW's own content, as when
-the phone is not connected.
+**The HUD on iDrive 8.** The service joins AVB stream 15 automatically
+and retries if the bus is unavailable. It rejoins after suspend. BMW
+starts, resizes and stops the stream. The receiver neither claims the
+cluster layer nor forces a phone app or a route. A fresh decoded frame
+is required even with a connected alternate screen. The app shows
+**Waiting for the phone** without a stream. **Shown by the cluster**
+means BMW is responsible for a live stream, without confirming visible pixels.
+
+**Cluster and HUD** mirrors the stream on the HUD at 612×352. The high
+display crop covers the standard, M road and sport safe areas (1376×790
+at 48,58 in 1920×900). It stays fixed through Check Control layout
+changes, so the map may be off centre. The mid display uses 800×460 at
+560,150 in 1920×720. Other sizes and Android Auto guidance are excluded.
+**Size** defaults to 85% of the HUD width. **Position** moves the map.
+BMW retains control of the turn box and pop-ups. Check their visibility
+and the actual HUD framing in the car before relying on this feature.
+
 **BMW's own route.** While BMW's navigation guides a route of its own, the
 map is off on the cluster and the HUD, so they show BMW's map and route,
 and it comes back where **Show on** puts it once the route ends. The tool

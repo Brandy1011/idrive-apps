@@ -829,8 +829,16 @@ form.
 
 carplay 23.12.3 (iDrive 8) describes the cluster display from
 `/etc/carplay.conf`, or `/etc/carplay_bmw_m.conf` on an M car, and builds
-the second stream's sink and ShowUI's URL from it, so it has no site for
-Edits 2, 4, 5 or 6. Its patch is Edit 1 alone: no self-start, no geometry,
+the second stream's sink and ShowUI's URL from it. Both configurations
+set `2ND_VIDEO_MAIN_SUGGEST_URL` to `maps:/car/instrumentcluster` and
+`2ND_VIDEO_MAP_SUGGEST_URL` to `maps:/car/instrumentcluster/map`.
+Neither configured value is empty. This does not establish which
+suggestion a particular phone sends, or whether the app accepts ShowUI.
+Compare the suggestion, AVAILABLE, the cluster request, decoder readiness
+and first frame in that order. A gap before a request cannot be fixed by
+changing the URL of a later ShowUI.
+
+Its patch is Edit 1 alone: no self-start, no geometry,
 no copy of carplay.conf, and nothing is redirected. In the build with
 build-id `b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5` (6 642 928 bytes,
 sha256 `1df38d19…`; file offset equals virtual address in its first
@@ -841,7 +849,7 @@ sha256 `1df38d19…`; file offset equals virtual address in its first
 | variant (slot 7 of 12, table `0x54a114`) | `0x54a130` | `ec b0 ee ff` → OTHER | `bc b0 ee ff` (slot 9's, IC_HIGH) |
 
 **The cluster draws the map.** On iDrive 8 the cluster map is BMW's own
-chain, which nothing but carplay's converter ties to the coding:
+chain. The coding check found in the head unit is in carplay's converter.
 
 - carplay maps `KI_KOMBI_VARIANT` (byte 0 of the `KOMBI_HUD` coding block,
   bits 1–6) to its internal variant and offers the cluster display only for
@@ -860,7 +868,7 @@ chain, which nothing but carplay's converter ties to the coding:
   (`ProjectedModeGuiding`, `streamCommandChanged`).
 - carplay's `requestStream(const ProjectedModeStreamConfig&)` starts the
   stream once the decoder status is 1, laid out as asked: the picture
-  stays the display's 1920x900, and `resizeStream` picks the view and safe
+  stays at 1920×900 on high or 1920×720 on mid, and `resizeStream` picks the view and safe
   areas of carplay.conf for the size asked (wider than 1106: a road
   layout, else sport; taller than 475: without a Check Control message,
   else with one; only `carplay_bmw_m.conf` has more than one), to
@@ -869,7 +877,7 @@ chain, which nothing but carplay's converter ties to the coding:
   and `SHOW_UI_OPTIONS` (`showCompass=user&showETA=yes&showSpeedLimit=no`).
 - The IC box decodes the stream and DidUi shows it in the cluster's map
   area, with BMW's own placeholder while the stream is not running. The IC
-  box (`IC_G5-BOX`) runs the same software in every series that has one.
+  box (`IC_G5-BOX`) software family alone does not establish a car's capabilities.
 
 Hmi8 is not part of it: its CarPlay applet has no cluster content (its
 projected-mode cluster widget is Android Auto's). So the stream, its size,
@@ -896,9 +904,10 @@ the constructor (the function loading its name) must call
 `/etc/carplay.conf` and `avb://media_transport.avb_streaming.15` must be
 their own strings, each loaded. Edit 1 is found as on any build. `plan`
 refuses `--panel mid`, `--res`, `--safe`, `--sink` and `--capture` on such
-a build; `status` and `probe` show `selfstart: CLUSTER (…)` and `res:
-CLUSTER (…)`, and `want: the cluster's geometry`, which patchd reports as
-`res_want` and `safe_want` null.
+a build. A plan also requires MainApp-21, readable coding 7 and the exact
+stock CarPlay SHA-256
+`1df38d199a6521aa5bfd0fef313ea4cbfb78caa6b753a5cad8a8df0bf04bde5a`.
+A model name, a widget content ID or matching strings alone are insufficient.
 
 Android Auto on iDrive 8 (aapd 23.16.5) is refused: `aapd_patch.js plan`
 says `not supported on this car (Android Auto on iDrive 8)`.
