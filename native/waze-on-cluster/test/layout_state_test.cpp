@@ -241,6 +241,12 @@ int main()
         expect(st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1600 && st.serve().crop.crop.x == 160 &&
                    st.serve().crop.out_w == 1600,
                "another size than the session's: from the panel at the catalogue's size");
+        /* the same size, another safe area: the catalogue's only too */
+        parse_catalogue("woclayouts 1\nlayout robertn_cluster/wide 1632 720 1000 560 300 80\nend\n", &c);
+        st.set_catalogue(c);
+        expect(!st.request(8, &req) && st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1632 &&
+                   st.serve().crop.crop.x == 144,
+               "another safe area than the session's: from the panel");
     }
     {
         /* A phone that connects again starts at the first area: the render
@@ -296,6 +302,26 @@ int main()
         st.set_desired("");
         expect(st.request(4, &req) && st.notice(notice(1088, 480, 50)) == nullptr && st.serve().id == "woc/map",
                "shared rect: woc/map again");
+    }
+    {
+        /* The HUD's part of a layout's picture: woc/map's shape and size
+         * around the safe area's centre, held inside the picture. */
+        HudPart p = hud_part(1632, 720, SafeArea{1000, 560, 316, 80}, 1088, 480);
+        expect(p.w == 1088 && p.h == 480 && p.x == 272 && p.y == 120, "hud part: 1088x480 around the safe area");
+        p = hud_part(1920, 720, SafeArea{400, 300, 0, 0}, 1088, 480);
+        expect(p.w == 1088 && p.h == 480 && p.x == 0 && p.y == 0, "hud part: held inside the picture");
+        p = hud_part(640, 480, SafeArea{640, 480, 0, 0}, 1088, 480);
+        expect(p.w == 640 && p.h == 282 && p.x == 0 && p.y == 98, "hud part: the largest of its shape in a small one");
+        LayoutState st(1088, 480);
+        st.set_session(session(kWithApp), 0);
+        std::vector<CatalogueLayout> c;
+        parse_catalogue("woclayouts 1\nlayout robertn_cluster/round 800 600 600 500 100 50\nend\n", &c);
+        st.set_catalogue(c);
+        expect(!st.serve().crop.hud.set(), "hud part: none for woc/map");
+        st.set_desired("robertn_cluster/round");
+        st.notice(notice(1920, 720, 10));
+        const HudPart &r = st.serve().crop.hud;
+        expect(r.w == 800 && r.h == 352 && r.x == 0 && r.y == 124, "hud part: a catalogue layout's, around its safe area");
     }
     {
         /* A file's stamp changes with its contents. */
