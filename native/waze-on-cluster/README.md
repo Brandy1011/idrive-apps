@@ -849,10 +849,13 @@ Node targets that passed with matching inputs can be reused across worktrees
 of this clone. The keys include the patch code and helpers, individual test,
 unit files, configuration, release tags, Node version, platform, host daemons
 and supplied firmware contents. Within a run, identical firmware scans
-are shared separately for each patcher. Android Auto tests reuse compiled
-CLI code and give each test daemon a worker for status, plan and overlay
-commands. Tests that inject process failures and delayed reads keep their
-own subprocesses. CI and filtered runs bypass reuse.
+are shared separately for each patcher. The CarPlay, Android Auto and activation
+tests reuse compiled CLI code. Each test daemon in the Android Auto and
+activation suites gets a worker for status, plan and overlay commands.
+Tests that inject process failures and delayed reads keep their own
+subprocesses. CI and filtered runs bypass reuse.
+The boot recovery tests run their cases several at a time, each in its own
+folder and processes.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
 the named target always runs. Use `make test` for fresh verification.
 

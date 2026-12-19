@@ -115,6 +115,7 @@ var IP = inmem.paths('carplay');
 
 var BIN = path.join(dir, 'bin');
 fs.mkdirSync(BIN);
+fs.writeFileSync(path.join(BIN, 'journalctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 /* Every systemctl, kill or reboot is recorded. systemctl answers what
  * patchd reads: carplay's main PID (4242 while it runs), the unit's
  * environment (BMW's preload) and user, and no drop-in loaded. */
@@ -169,6 +170,7 @@ var ENV = Object.assign({}, process.env, {
     WOC_REBOOT_CMD: path.join(BIN, 'reboot'),
     WOC_REMOUNT_LOCK: path.join(SOCKDIR, 'remount.lock'),
 });
+if (process.env.WOC_SCANS) ENV.NODE_OPTIONS = (ENV.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(path.join(__dirname, 'fast_cli.js'));
 
 /* One hook run: { code, result (the last stdout line as JSON), out }. */
 function hook(which) {
@@ -180,6 +182,7 @@ function hook(which) {
 }
 function sha(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 function disk() { return sha(fs.readFileSync(TGT)); }
+function stockBytes() { return fs.readFileSync(TGT).equals(SRCBUF); }
 function ino(f) { try { return fs.statSync(f).ino; } catch (e) { return null; } }
 function marker() { try { return JSON.parse(fs.readFileSync(PENDING, 'utf8')); } catch (e) { return null; } }
 function ro() { return /\bro\b/.test(fs.readFileSync(MOUNTS, 'utf8')); }
@@ -194,7 +197,14 @@ function verify() {
     return cp.spawnSync(process.execPath, [PATCHER, 'verify', '--target', TGT], { encoding: 'utf8' }).stdout;
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
-function patcher(args) { return cp.execFileSync(process.execPath, [earlier.scriptFor(args, PATCHER)].concat(args), { encoding: 'utf8' }); }
+function patcher(args) {
+    var argv = [earlier.scriptFor(args, PATCHER)].concat(args);
+    if (!process.env.WOC_SCANS) return cp.execFileSync(process.execPath, argv, { encoding: 'utf8' });
+    var r = require('./fast_cli.js').run(argv);
+    process.stderr.write(r.stderr);
+    if (r.code) throw new Error('Command failed: ' + argv.join(' ') + '\n' + r.stderr);
+    return r.stdout;
+}
 /* The patch in memory: its record (null without one), the plan, and
  * whether carplay's next start this boot is armed. */
 function rec() { return inmem.readRecord('carplay'); }
@@ -277,9 +287,14 @@ function daemonCommand(msg, done) {
     });
 }
 /* CarPlay's Patch or Remove patch button: its outcome (patchd may not
- * restart carplay here: no drop-in loaded). */
+ * restart carplay here: no drop-in loaded). A status already under way
+ * when the button is pressed is no outcome: one follows its busy status. */
 function button(msg) {
-    return daemonCommand(msg, function (m) { return m.ev === 'refused' || (m.ev === 'status' && (m.state === 'error' || m.carplay === 'deferred' || (m.state !== 'busy' && !m.carplay))); });
+    var busy = false;
+    return daemonCommand(msg, function (m) {
+        if (m.ev === 'status' && m.state === 'busy') busy = true;
+        return m.ev === 'refused' || (busy && m.ev === 'status' && (m.state === 'error' || m.carplay === 'deferred' || (m.state !== 'busy' && !m.carplay)));
+    });
 }
 
 var MARK = path.join(STATE, 'highf-repatched');
@@ -311,7 +326,7 @@ async function install() {
     r = hook('activate');
     m = marker();
     ok('fresh: activate exits 0', r.code === 0, r.out);
-    ok('fresh: carplay on disk as it ships, nothing of ours beside it', disk() === sha(SRCBUF) && !fs.existsSync(BAK) && !fs.existsSync(RUNNING));
+    ok('fresh: carplay on disk as it ships, nothing of ours beside it', stockBytes() && !fs.existsSync(BAK) && !fs.existsSync(RUNNING));
     ok('fresh: the plan and its record, enabled, on trial', !!rec() && rec().enabled === true && rec().trial === true && rec().proven === false &&
         /^wocplan 1\n/.test(planText() || '') && planText().indexOf('edit variant 2ba4f0 ecf2f7ff bcf2f7ff\n') > 0, JSON.stringify(rec()));
     ok('fresh: carplay\'s next start armed, the unit\'s preload first', armed() &&
@@ -349,7 +364,7 @@ async function install() {
      * plan and its record gone, a revert pending. */
     r = hook('deactivate');
     m = marker();
-    ok('removal while running the patch: exit 0, carplay on disk as it ships', r.code === 0 && disk() === sha(SRCBUF), r.out);
+    ok('removal while running the patch: exit 0, carplay on disk as it ships', r.code === 0 && stockBytes(), r.out);
     ok('removal while running the patch: the next start disarmed, the plan and its record gone', !armed() && rec() === null && planText() === null);
     ok('removal while running the patch: the marker is the removal\'s revert, a start is asked for',
         m && m.action === 'revert' && m.by === 'removal' && /next head-unit start/.test(r.result.reboot || ''), JSON.stringify([m, r.result]));
@@ -370,7 +385,7 @@ async function install() {
     ok('after the start carplay runs as it ships', headUnitStart() === 'stock' && !armed());
     r = hook('activate');
     ok('reinstall after the start: planned and armed again, pending', r.code === 0 && marker() && marker().action === 'apply' && armed() &&
-        disk() === sha(SRCBUF), JSON.stringify(r.result));
+        stockBytes(), JSON.stringify(r.result));
 
     /* Installed and removed before the head-unit start: carplay's memory is
      * stock, so nothing is pending. */
@@ -378,7 +393,7 @@ async function install() {
     r = hook('activate');
     ok('undo: activate leaves an apply pending', r.code === 0 && marker().action === 'apply');
     r = hook('deactivate');
-    ok('undo: deactivate disarms, nothing pending', r.code === 0 && disk() === sha(SRCBUF) && !armed() && rec() === null &&
+    ok('undo: deactivate disarms, nothing pending', r.code === 0 && stockBytes() && !armed() && rec() === null &&
         marker() === null && !r.result.reboot && !r.result.removeWhenUnused, JSON.stringify([r.result, marker()]));
 
     /* Removal with carplay not running: nothing to wait for. */
@@ -387,7 +402,7 @@ async function install() {
     headUnitStart();
     stops();
     r = hook('deactivate');
-    ok('removal, carplay not running: disarmed, nothing pending', r.code === 0 && disk() === sha(SRCBUF) && !armed() && rec() === null &&
+    ok('removal, carplay not running: disarmed, nothing pending', r.code === 0 && stockBytes() && !armed() && rec() === null &&
         marker() === null && !r.result.reboot, JSON.stringify(r.result));
 
     /* CarPlay's Remove patch button pressed (the record kept, turned off by
@@ -403,13 +418,13 @@ async function install() {
     st = await daemonStatus();
     ok('Remove patch: patchd reports it removed by the user', st.state === 'original' && st.removed === 'user' && !st.pending, JSON.stringify(st));
     r = hook('activate');
-    ok('reverted: activate leaves it off', r.code === 0 && disk() === sha(SRCBUF) && !r.result.reboot && !armed() && rec().enabled === false &&
+    ok('reverted: activate leaves it off', r.code === 0 && stockBytes() && !r.result.reboot && !armed() && rec().enabled === false &&
         /turned off/.test(r.result.status), JSON.stringify(r.result));
     r = hook('deactivate');
-    ok('reverted: deactivate deletes the record, nothing to restart', r.code === 0 && disk() === sha(SRCBUF) && !r.result.reboot &&
+    ok('reverted: deactivate deletes the record, nothing to restart', r.code === 0 && stockBytes() && !r.result.reboot &&
         rec() === null && marker() === null && ro(), JSON.stringify(r.result));
     r = hook('deactivate');
-    ok('original: deactivate has nothing to do', r.code === 0 && disk() === sha(SRCBUF) && !r.result.reboot, JSON.stringify(r.result));
+    ok('original: deactivate has nothing to do', r.code === 0 && stockBytes() && !r.result.reboot, JSON.stringify(r.result));
 
     /* CarPlay's Remove patch button's revert still pending when the tool is
      * removed: the revert becomes the removal's, so an install before the
@@ -420,7 +435,7 @@ async function install() {
     await button({ cmd: 'revert' });
     r = hook('deactivate');
     ok('pending Remove patch, then removal: the revert is the removal\'s', r.code === 0 && rec() === null && marker() && marker().action === 'revert' &&
-        marker().by === 'removal' && /next head-unit start/.test(r.result.reboot || '') && disk() === sha(SRCBUF), JSON.stringify(r.result));
+        marker().by === 'removal' && /next head-unit start/.test(r.result.reboot || '') && stockBytes(), JSON.stringify(r.result));
     r = hook('activate');
     ok('pending Remove patch, then removal: an install before the start arms the plan the running carplay holds, nothing pending',
         r.code === 0 && armed() && marker() === null && !r.result.reboot, JSON.stringify(r.result));
@@ -459,7 +474,7 @@ async function migration() {
     earlierPatch();
     headUnitStart();
     r = hook('activate');
-    ok('earlier release\'s patch as it wrote it: reverted from our backup, the backup dropped, the plan armed, pending', r.code === 0 && disk() === sha(SRCBUF) &&
+    ok('earlier release\'s patch as it wrote it: reverted from our backup, the backup dropped, the plan armed, pending', r.code === 0 && stockBytes() &&
         !fs.existsSync(BAK) && armed() && rec().enabled === true && marker() && marker().action === 'apply' && mem() === 'mixed', JSON.stringify(r.result));
     st = await daemonStatus();
     ok('earlier release\'s patch as it wrote it: patchd reports the pending apply of the plan, its safe area and the map alone', st.pending === 'apply' &&
@@ -470,7 +485,7 @@ async function migration() {
     headUnitStart();
     patchedIno = ino(TGT);
     r = hook('activate');
-    ok('earlier release\'s patch with the plan\'s bytes: reverted from our backup, the backup dropped, the plan armed, nothing pending', r.code === 0 && disk() === sha(SRCBUF) &&
+    ok('earlier release\'s patch with the plan\'s bytes: reverted from our backup, the backup dropped, the plan armed, nothing pending', r.code === 0 && stockBytes() &&
         !fs.existsSync(BAK) && !fs.existsSync(TGT + '.woc-orig.json') && armed() && rec().enabled === true && marker() === null && !r.result.reboot,
         JSON.stringify(r.result));
     ok('earlier release\'s patch with the plan\'s bytes: carplay\'s running file stays linked while it runs, / read-only', ino(RUNNING) === patchedIno && mem() === 'patched' && ro());
@@ -492,7 +507,7 @@ async function migration() {
     fs.writeFileSync(TGT, older);
     headUnitStart();
     r = hook('activate');
-    ok('older patch: reverted from our backup, the plan armed, pending', r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) && armed() &&
+    ok('older patch: reverted from our backup, the plan armed, pending', r.code === 0 && stockBytes() && !fs.existsSync(BAK) && armed() &&
         mem() === 'mixed' && marker() && marker().action === 'apply' && /next head-unit start/.test(r.result.reboot || ''), JSON.stringify([r.result, mem()]));
 
     /* The patches 0.9.11-0.10.1 (the map URL alone) and 0.10.2-0.10.3 (the
@@ -516,7 +531,7 @@ async function migration() {
         st = await daemonStatus();
         ok(what + ': patchd reports patched, the URLs needing the Patch button', st.state === 'patched' && st.mapurl === 'outdated' && !st.pending, JSON.stringify(st));
         r = hook('activate');
-        ok(what + ': activate reverts the file and arms the plan, pending', r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) && armed() &&
+        ok(what + ': activate reverts the file and arms the plan, pending', r.code === 0 && stockBytes() && !fs.existsSync(BAK) && armed() &&
             marker() && marker().action === 'apply', JSON.stringify(r.result));
         headUnitStart();
         st = await daemonStatus();
@@ -527,7 +542,7 @@ async function migration() {
         fs.writeFileSync(TGT, relBuf);
         headUnitStart();
         r = hook('deactivate');
-        ok(what + ': removal reverts to the original, drops our backup', r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK), r.out);
+        ok(what + ': removal reverts to the original, drops our backup', r.code === 0 && stockBytes() && !fs.existsSync(BAK), r.out);
     }
 
     /* The patcher fails after replacing the binary in a removal (here: the
@@ -541,7 +556,7 @@ async function migration() {
     fs.mkdirSync(TGT + '.woc-orig.json');
     r = hook('deactivate');
     ok('failure after the write: the removal refused, exit 1, the file reverted, carplay\'s file still linked, / read-only',
-        r.code === 1 && /^CarPlay not undone \([\s\S]*dropping [\s\S]*woc-orig\.json/.test(r.result.status || '') && disk() === sha(SRCBUF) &&
+        r.code === 1 && /^CarPlay not undone \([\s\S]*dropping [\s\S]*woc-orig\.json/.test(r.result.status || '') && stockBytes() &&
         ino(RUNNING) === patchedIno && ro(), JSON.stringify(r.result));
     fs.rmdirSync(TGT + '.woc-orig.json');
 
@@ -570,7 +585,7 @@ async function migration() {
     stops();
     r = cp.spawnSync(process.execPath, ['-e', 'var r = require(process.argv[1]); r.restoreTarget(r.TARGETS.carplay, true, 2, function (e, o) { process.stdout.write(String(e || o)); });',
         path.join(__dirname, '..', 'recovery.js')], { env: ENV, encoding: 'utf8' });
-    ok('boot recovery\'s restore: the original, / read-only', r.stdout === 'restored' && disk() === sha(SRCBUF) && ro(), r.stdout + r.stderr);
+    ok('boot recovery\'s restore: the original, / read-only', r.stdout === 'restored' && stockBytes() && ro(), r.stdout + r.stderr);
     st = await daemonStatus();
     ok('boot recovery\'s restore: patchd reports the original and the failed starts it was made at', st.state === 'original' && st.recovered === 2 && !st.pending, JSON.stringify(st));
     before = disk();
@@ -584,11 +599,11 @@ async function migration() {
     fresh(SRCBUF);
     earlierPatch();
     patcher(['revert', '--target', TGT, '--yes']);
-    ok('earlier release\'s Remove patch: the original, our backup beside it', disk() === sha(SRCBUF) && fs.existsSync(TGT + '.woc-orig'));
+    ok('earlier release\'s Remove patch: the original, our backup beside it', stockBytes() && fs.existsSync(TGT + '.woc-orig'));
     st = await daemonStatus();
     ok('earlier release\'s Remove patch: patchd reports it removed by the user', st.state === 'original' && st.removed === 'user' && !st.recovered, JSON.stringify(st));
     r = hook('activate');
-    ok('earlier release\'s Remove patch: an install leaves it off', r.code === 0 && disk() === sha(SRCBUF) && !armed() && /the patch was turned off/.test(r.result.status || ''), JSON.stringify(r.result));
+    ok('earlier release\'s Remove patch: an install leaves it off', r.code === 0 && stockBytes() && !armed() && /the patch was turned off/.test(r.result.status || ''), JSON.stringify(r.result));
 
     /* Boot recovery turned the patch in memory off at its threshold: patchd
      * reports it, and an install leaves it off. */
@@ -648,7 +663,7 @@ async function conflicts() {
     fs.linkSync(TGT, RUNNING);
     r = hook('deactivate');
     ok('a link that is carplay\'s own file at removal: dropped, nothing handed over, / read-only',
-        r.code === 0 && !fs.existsSync(RUNNING) && !r.result.removeWhenUnused && disk() === sha(SRCBUF) && ro(), JSON.stringify(r.result));
+        r.code === 0 && !fs.existsSync(RUNNING) && !r.result.removeWhenUnused && stockBytes() && ro(), JSON.stringify(r.result));
 
     /* An unused link the removal cannot drop itself (/ will not remount
      * read-write) goes to the deploy tool rather than staying behind. */
@@ -749,7 +764,7 @@ async function conflicts() {
     headUnitStart();
     [BAK, TGT + '.woc-orig.json'].forEach(function (f) { fs.unlinkSync(f); });
     r = hook('deactivate');
-    ok('the proven build patched, no backup: deactivate restores it byte-exact, exit 0', r.code === 0 && disk() === sha(SRCBUF), JSON.stringify(r.result));
+    ok('the proven build patched, no backup: deactivate restores it byte-exact, exit 0', r.code === 0 && stockBytes(), JSON.stringify(r.result));
     fresh(other);
     patcher(['apply', '--target', TGT, '--panel', 'high', '--unproven', '--yes']);
     headUnitStart();
@@ -796,7 +811,7 @@ async function conflicts() {
     fs.mkdirSync(path.join(UNITS, 'carplay.service.d'));
     fs.writeFileSync(dropin, '[Service]\nExecStart=\nExecStart=/bin/sh -c \'exec /var/opt/other/carplay "$$@"\' -- -c /etc/cinemo/cinemo_options.xml\n');
     r = hook('activate');
-    ok('foreign start: activate plans nothing, conflict names the drop-in', r.code === 0 && disk() === sha(SRCBUF) && rec() === null && !armed() &&
+    ok('foreign start: activate plans nothing, conflict names the drop-in', r.code === 0 && stockBytes() && rec() === null && !armed() &&
         /carplay\.service starts \/bin\/sh/.test(r.result.conflict || '') && r.result.conflict.indexOf('60-other.conf') >= 0 && !r.result.reboot,
         JSON.stringify(r.result));
     st = await daemonStatus();
@@ -812,7 +827,7 @@ async function conflicts() {
     fresh(SRCBUF);
     fs.writeFileSync(RW_FAILS, '');
     r = hook('activate');
-    ok('remount fails, the pristine build: the plan armed all the same, / never remounted', r.code === 0 && disk() === sha(SRCBUF) && armed() &&
+    ok('remount fails, the pristine build: the plan armed all the same, / never remounted', r.code === 0 && stockBytes() && armed() &&
         remounts().length === 0, JSON.stringify(r.result));
     fs.unlinkSync(RW_FAILS);
     fresh(SRCBUF);
@@ -833,7 +848,7 @@ async function conflicts() {
         fresh(SRCBUF);
         headUnit.set(c[1]);
         r = hook('activate');
-        ok(c[0] + ': activate plans nothing, no backup, no marker, conflict', r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) &&
+        ok(c[0] + ': activate plans nothing, no backup, no marker, conflict', r.code === 0 && stockBytes() && !fs.existsSync(BAK) &&
             rec() === null && !armed() && marker() === null && !r.result.reboot && r.result.conflict === c[2] && ro(), JSON.stringify(r.result));
         headUnit.set(headUnit.HIGH);
     });
@@ -842,14 +857,14 @@ async function conflicts() {
     fresh(SRCBUF);
     headUnit.vsomeip3(false);
     r = hook('activate');
-    ok('no libvsomeip3: activate plans nothing, no backup, no marker, conflict', r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) &&
+    ok('no libvsomeip3: activate plans nothing, no backup, no marker, conflict', r.code === 0 && stockBytes() && !fs.existsSync(BAK) &&
         rec() === null && !armed() && marker() === null && !r.result.reboot && r.result.conflict === NO3 && ro(),
         JSON.stringify(r.result));
     st = await daemonStatus();
     ok('no libvsomeip3: patchd reports the original and the conflict', st.state === 'original' && st.conflict === NO3, JSON.stringify(st));
     m = await daemonCommand({ cmd: 'apply', panel: 'high', mode: 'avb' }, function (x) { return x.ev === 'refused'; });
     ok('no libvsomeip3: patchd refuses CarPlay\'s Patch button, nothing planned', m.reason === NO3.slice('not supported on this car ('.length, -1) &&
-        disk() === sha(SRCBUF) && rec() === null && marker() === null && ro(), JSON.stringify(m));
+        stockBytes() && rec() === null && marker() === null && ro(), JSON.stringify(m));
     headUnit.vsomeip3(true);
     [['MID', headUnit.MID], ['HIGH F', headUnit.HIGHF]].forEach(function (v) {
         fresh(SRCBUF);
@@ -865,7 +880,7 @@ async function conflicts() {
     ok('no hwvariant=: patchd reports the original and the conflict', st.state === 'original' && st.conflict === NOT, JSON.stringify(st));
     m = await daemonCommand({ cmd: 'apply', panel: 'high', mode: 'avb' }, function (x) { return x.ev === 'refused'; });
     ok('no hwvariant=: patchd refuses CarPlay\'s Patch button, nothing planned', m.reason === headUnit.REFUSED &&
-        disk() === sha(SRCBUF) && rec() === null && marker() === null && ro(), JSON.stringify(m));
+        stockBytes() && rec() === null && marker() === null && ro(), JSON.stringify(m));
     headUnit.set(headUnit.HIGH);
     hook('activate');
     headUnitStart();
@@ -874,7 +889,7 @@ async function conflicts() {
     ok('no hwvariant=, patched before: activate leaves it, conflict, nothing pending', r.code === 0 && mem() === 'patched' && marker() === null &&
         r.result.conflict === NOT, JSON.stringify(r.result));
     r = hook('deactivate');
-    ok('no hwvariant=, patched before: deactivate turns it off, the revert pending', r.code === 0 && disk() === sha(SRCBUF) && rec() === null && !armed() &&
+    ok('no hwvariant=, patched before: deactivate turns it off, the revert pending', r.code === 0 && stockBytes() && rec() === null && !armed() &&
         marker() && marker().action === 'revert' && ro(), JSON.stringify(r.result));
     headUnit.set(headUnit.HIGH);
 
@@ -895,21 +910,21 @@ async function conflicts() {
     await button({ cmd: 'revert' });
     headUnitStart();
     r = hook('activate');
-    ok('HIGH F, marker present: a Remove patch since stays', r.code === 0 && disk() === sha(SRCBUF) && marker() === null && !armed() && /turned off/.test(r.result.status),
+    ok('HIGH F, marker present: a Remove patch since stays', r.code === 0 && stockBytes() && marker() === null && !armed() && /turned off/.test(r.result.status),
         JSON.stringify(r.result));
     restored(headUnit.HIGH);
     r = hook('activate');
-    ok('HIGH: an original with our backup stays off, no marker', r.code === 0 && disk() === sha(SRCBUF) && marker() === null && !armed() &&
+    ok('HIGH: an original with our backup stays off, no marker', r.code === 0 && stockBytes() && marker() === null && !armed() &&
         /turned off/.test(r.result.status) && !fs.existsSync(MARK), JSON.stringify(r.result));
     restored(headUnit.HIGHF);
     fs.writeFileSync(TGT + '.woc-orig.json', JSON.stringify({ sha256_original: '0'.repeat(64) }));
     r = hook('activate');
-    ok('HIGH F, untrusted backup: nothing planned, CarPlay left for the next install', r.code === 0 && disk() === sha(SRCBUF) && marker() === null &&
+    ok('HIGH F, untrusted backup: nothing planned, CarPlay left for the next install', r.code === 0 && stockBytes() && marker() === null &&
         !armed() && !fs.existsSync(MARK), JSON.stringify(r.result));
     restored(headUnit.HIGHF);
     fs.unlinkSync(TGT + '.woc-orig.json');
     r = hook('activate');
-    ok('HIGH F, a backup without its record: nothing planned', r.code === 0 && disk() === sha(SRCBUF) && marker() === null && !armed(), JSON.stringify(r.result));
+    ok('HIGH F, a backup without its record: nothing planned', r.code === 0 && stockBytes() && marker() === null && !armed(), JSON.stringify(r.result));
     try { fs.unlinkSync(MARK); } catch (e) {}
     headUnit.set(headUnit.HIGH);
 }
@@ -959,7 +974,7 @@ async function coding() {
     }
     r = earlierRelease(asThisVersion(Buffer.from(current)));
     ok('migration: this version\'s patch recorded proven by an earlier release: reverted, the plan proven (the car ran these bytes healthy), nothing pending',
-        r.code === 0 && !r.result.reboot && disk() === sha(SRCBUF) && JSON.stringify(trial()) === JSON.stringify({ enabled: true, proven: true, trial: false }) &&
+        r.code === 0 && !r.result.reboot && stockBytes() && JSON.stringify(trial()) === JSON.stringify({ enabled: true, proven: true, trial: false }) &&
         marker() === null, JSON.stringify([r.result, trial()]));
     /* Another tool's change besides our earlier patch (status: foreign
      * yes): carplay, the earlier patch and our backup untouched, nothing
@@ -987,7 +1002,7 @@ async function coding() {
         r = hook('activate');
         var counted = null; try { counted = JSON.parse(fs.readFileSync(st, 'utf8')); } catch (e) {}
         ok('migration: a new plan while boot recovery counts a failure: carplay stock, the plan on trial and armed, the count reset',
-            r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) && JSON.stringify(trial()) === TRIAL && armed() && marker() && marker().action === 'apply' &&
+            r.code === 0 && stockBytes() && !fs.existsSync(BAK) && JSON.stringify(trial()) === TRIAL && armed() && marker() && marker().action === 'apply' &&
             !!counted && counted.fails === 0, JSON.stringify([r.result, trial(), counted]));
         try { fs.unlinkSync(st); } catch (e) {}
     })();
@@ -1008,7 +1023,7 @@ async function coding() {
     olderPatches.forEach(function (o) {
         r = o[1]();
         ok('migration: ' + o[0] + ' recorded proven: reverted, the plan on trial, pending', r.code === 0 && marker() && marker().action === 'apply' &&
-            disk() === sha(SRCBUF) && !fs.existsSync(BAK) && armed() && mem() === 'mixed' && JSON.stringify(trial()) === TRIAL, JSON.stringify([r.result, trial(), mem()]));
+            stockBytes() && !fs.existsSync(BAK) && armed() && mem() === 'mixed' && JSON.stringify(trial()) === TRIAL, JSON.stringify([r.result, trial(), mem()]));
     });
 
     /* The plan cannot be made (an I/O error, not a refusal) once an earlier
@@ -1028,7 +1043,7 @@ async function coding() {
     r = hook('activate');
     var waiting = rec();
     ok('plan failure: carplay put back as it ships, our backup gone, nothing armed, the record waits for a plan with the error',
-        r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) && !armed() && (!fs.existsSync(IP.plan) || fs.statSync(IP.plan).isDirectory()) && !!waiting && waiting.enabled === true &&
+        r.code === 0 && stockBytes() && !fs.existsSync(BAK) && !armed() && (!fs.existsSync(IP.plan) || fs.statSync(IP.plan).isDirectory()) && !!waiting && waiting.enabled === true &&
         waiting.needsPlan === true && /EISDIR|directory/i.test(waiting.error || '') && ro(), JSON.stringify([r.result, waiting]));
     ok('plan failure: the install says carplay runs as it ships and why, no conflict', /could not be planned/.test(r.result.status || '') && !r.result.conflict,
         JSON.stringify(r.result));
@@ -1052,7 +1067,7 @@ async function coding() {
     var planned = rec(), counted = null;
     try { counted = JSON.parse(fs.readFileSync(require('../recovery.js').TARGETS.carplay.state, 'utf8')); } catch (e) {}
     ok('plan failure: the watcher\'s start plans it again, the record describes the stock file, its count afresh', !!planned && planned.enabled === true &&
-        !planned.needsPlan && !!inmem.current('carplay') && disk() === sha(SRCBUF) && !!counted && counted.fails === 0, JSON.stringify([planned, counted]));
+        !planned.needsPlan && !!inmem.current('carplay') && stockBytes() && !!counted && counted.fails === 0, JSON.stringify([planned, counted]));
     inmem.disarm('carplay');
     var decided = await new Promise(function (res) {
         var R = require('../recovery.js');
@@ -1072,7 +1087,7 @@ async function coding() {
     var bootStep = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'recovery.js'), 'boot', 'carplay'], { env: ENV, encoding: 'utf8', timeout: 60000 });
     var toPlan = rec();
     ok('a patch in carplay\'s file at the boot step: put back as it ships before carplay starts, planned there and that start armed',
-        bootStep.status === 0 && /in-memory patch planned/.test(bootStep.stdout) && /carplay boot check: armed/.test(bootStep.stdout) && disk() === sha(SRCBUF) &&
+        bootStep.status === 0 && /in-memory patch planned/.test(bootStep.stdout) && /carplay boot check: armed/.test(bootStep.stdout) && stockBytes() &&
         armed() && !!toPlan && toPlan.enabled === true && !toPlan.needsPlan && !!inmem.current('carplay') &&
         JSON.stringify(toPlan.args) === JSON.stringify(['--panel', 'high']) && ro(),
         JSON.stringify([bootStep.stdout.slice(-600), toPlan]));
@@ -1083,7 +1098,7 @@ async function coding() {
     watcher2.kill('SIGTERM');
     await new Promise(function (res) { if (watcher2.exitCode !== null || watcher2.signalCode !== null) res(); else watcher2.on('exit', res); });
     ok('a patch in carplay\'s file at the boot step: the watcher keeps the plan armed, the file as it ships',
-        replanned() && !!inmem.current('carplay') && armed() && disk() === sha(SRCBUF), JSON.stringify(rec()));
+        replanned() && !!inmem.current('carplay') && armed() && stockBytes(), JSON.stringify(rec()));
     noInmem();
 
     /* A coding that cannot be read: the install plans it by itself as on a
@@ -1096,7 +1111,7 @@ async function coding() {
         headUnit.coding(c[1], c[2]);
         r = hook('activate');
         var cm = rec();
-        ok(c[0] + ': the install plans it, pending, on trial, no conflict' + (c[3] ? ', with ' + c[3] : ''), r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) &&
+        ok(c[0] + ': the install plans it, pending, on trial, no conflict' + (c[3] ? ', with ' + c[3] : ''), r.code === 0 && stockBytes() && !fs.existsSync(BAK) &&
             marker() && marker().action === 'apply' && !r.result.conflict && /map patch armed in memory/.test(r.result.status || '') && JSON.stringify(trial()) === TRIAL &&
             armed() && ro() && cm.coding === 'unreadable', JSON.stringify([r.result, trial(), cm && cm.coding]));
         st = await daemonStatus();
@@ -1108,11 +1123,11 @@ async function coding() {
         ok(c[0] + ': the next install keeps the plan, on trial, nothing pending', r.code === 0 && rec().planSha256 === was.planSha256 && JSON.stringify(trial()) === TRIAL &&
             armed() && marker() === null && !r.result.conflict, JSON.stringify([r.result, trial()]));
         r = hook('deactivate');
-        ok(c[0] + ': the removal turns it off as ever', r.code === 0 && disk() === sha(SRCBUF) && rec() === null && !armed() && marker() && marker().action === 'revert' && ro(),
+        ok(c[0] + ': the removal turns it off as ever', r.code === 0 && stockBytes() && rec() === null && !armed() && marker() && marker().action === 'revert' && ro(),
             JSON.stringify(r.result));
         headUnit.coding(7);
         restored(headUnit.HIGHF);
-        ok(c[0] + ', HIGH F restored by 0.8.2: the original with our trusted backup', disk() === sha(SRCBUF) && fs.existsSync(BAK) && marker() === null);
+        ok(c[0] + ', HIGH F restored by 0.8.2: the original with our trusted backup', stockBytes() && fs.existsSync(BAK) && marker() === null);
         headUnit.coding(c[1], c[2]);
         r = hook('activate');
         ok(c[0] + ', HIGH F restored by 0.8.2: the install applies it, on trial', r.code === 0 && r.result.reset === true &&
@@ -1131,7 +1146,7 @@ async function coding() {
         fresh(SRCBUF);
         headUnit.coding(v);
         r = hook('activate');
-        ok('coding ' + v + ': the install plans nothing, no marker, not supported', r.code === 0 && disk() === sha(SRCBUF) && marker() === null && !r.result.reboot &&
+        ok('coding ' + v + ': the install plans nothing, no marker, not supported', r.code === 0 && stockBytes() && marker() === null && !r.result.reboot &&
             r.result.conflict === NOT(v) && rec() === null && !armed() && ro(), JSON.stringify(r.result));
         st = await daemonStatus();
         ok('coding ' + v + ': patchd reports the original and not supported', st.state === 'original' && st.conflict === NOT(v), JSON.stringify(st));
@@ -1188,7 +1203,7 @@ async function coding() {
             var m = rec();
             ok('coding ' + v + ', an earlier release\'s patch on disk (' + c[0] + '): put back as it ships (' + (v === 1 ? 'not supported' : 'the cluster\'s own map takes over') +
                 '), the backup dropped, nothing planned, / read-only',
-                r.code === 0 && disk() === sha(SRCBUF) && !fs.existsSync(BAK) && m === null && !armed() && r.result.conflict === NOT(v) && /put back as it ships/.test(r.result.status || '') && ro(),
+                r.code === 0 && stockBytes() && !fs.existsSync(BAK) && m === null && !armed() && r.result.conflict === NOT(v) && /put back as it ships/.test(r.result.status || '') && ro(),
                 JSON.stringify([r.result, m]));
             hook('deactivate');
         });
@@ -1199,7 +1214,7 @@ async function coding() {
     r = hook('activate');
     fs.unlinkSync(dropin);
     ok('an earlier release\'s patch, carplay.service starting another program: put back as it ships, nothing armed, the conflict', r.code === 0 &&
-        disk() === sha(SRCBUF) && rec() === null && !armed() && /carplay\.service starts \/bin\/sh/.test(r.result.conflict || '') && /put back as it ships/.test(r.result.status || ''),
+        stockBytes() && rec() === null && !armed() && /carplay\.service starts \/bin\/sh/.test(r.result.conflict || '') && /put back as it ships/.test(r.result.status || ''),
         JSON.stringify([r.result, drec()]));
     earlierOnDisk(false, true);
     before = disk();
