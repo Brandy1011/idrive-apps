@@ -263,10 +263,15 @@ async function main() {
     assert.deepStrictEqual([widgets.wocGuide, widgets.wocProfile], Array(2).fill('LT_CheckBox_2Row_1TextDyn'));
     assert.deepStrictEqual([widgets.wocAaCard, widgets.wocHudKeep, widgets.wocCpSameView], Array(3).fill('LT_CheckBox_3Row_1TextDyn'),
         'room for long translations and pending changes');
-    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocTurnCard, widgets.wocTurnCardCp, widgets.wocCpColours, widgets.wocHudSize, widgets.wocAaZoom],
-        ['LT_ValueList_Regular', 'LT_ValueList_Regular', 'LT_ValueList_Regular', 'LT_ValueList_Regular', 'LT_Slider_LeftJustified_Fill_Steps',
-            'LT_Slider_LeftJustified_Fill_Steps'],
-        'where the map shows, the turn card and CarPlay\'s cluster map colours: value lists; the HUD\'s size and Android Auto\'s zoom: sliders');
+    // A native value list can hide the state's preview unless it names the pane itself.
+    for (const id of ['62', '40', '74', '95']) {
+        const list = components[id];
+        assert.strictEqual(widgets[list.name], 'LT_ValueList_Regular');
+        assert.deepStrictEqual(list.properties.Preview, { value: 70, type: 'UInt' });
+        const xml = XML.split(`<component id="${id}" `)[1].split('</component>')[0];
+        assert(xml.includes('<property id="4" value="70"/>'), `${list.name} needs its own preview reference`);
+    }
+    assert.deepStrictEqual([widgets.wocHudSize, widgets.wocAaZoom], Array(2).fill('LT_Slider_LeftJustified_Fill_Steps'));
     assert.deepStrictEqual([components['40'].name, components['40'].rows.map((r) => r.ItemText.value)], ['wocTurnCard', ['Off', 'Below the arrow', 'At the top']]);
     assert.deepStrictEqual(components['74'].rows.map((r) => r.ItemText.value), ['Off', 'Below the arrow', 'At the top', 'From map app (CarPlay)']);
     assert(/<component id="74" type="valueList" widget="LT_ValueList_Regular">\s*<property id="2" value="0"\/>/.test(XML));

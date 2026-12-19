@@ -66,6 +66,10 @@
             "Focusable": {
               "value": 3,
               "type": "UInt"
+            },
+            "Preview": {
+              "value": 70,
+              "type": "UInt"
             }
           },
           "cells": {
@@ -228,6 +232,10 @@
             "Focusable": {
               "value": 3,
               "type": "UInt"
+            },
+            "Preview": {
+              "value": 70,
+              "type": "UInt"
             }
           },
           "cells": {
@@ -283,6 +291,10 @@
             },
             "Focusable": {
               "value": 3,
+              "type": "UInt"
+            },
+            "Preview": {
+              "value": 70,
               "type": "UInt"
             }
           },
@@ -773,6 +785,10 @@
             },
             "Focusable": {
               "value": 3,
+              "type": "UInt"
+            },
+            "Preview": {
+              "value": 70,
               "type": "UInt"
             }
           },
