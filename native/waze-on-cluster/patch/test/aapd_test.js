@@ -58,6 +58,9 @@ var UNPROVEN = (function () {
     b[at] ^= 0xff;
     return b;
 })();
+var section = process.argv[2];
+if (section && !['patcher', 'hooks', 'head-unit', 'socket', 'recovery'].includes(section)) throw Error('Unknown section ' + section);
+function selected(name) { return !section || section === name; }
 var fails = 0;
 function ok(name, cond, detail) {
     process.stdout.write((cond ? 'ok   ' : 'FAIL ') + name + (detail !== undefined && !cond ? '  — ' + detail : '') + '\n');
@@ -132,7 +135,8 @@ function foreignAapd(u) {
 function slowStatus(u) {
     var js = path.join(u.d, 'slow-status.js'), started = path.join(u.d, 'status-started'), go = path.join(u.d, 'status-go');
     fs.writeFileSync(js, 'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "status") { var fs = require("fs"); ' +
-        'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t); }\n');
+        'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; var wait = new Int32Array(new SharedArrayBuffer(4)); ' +
+        'while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t) Atomics.wait(wait, 0, 0, 10); }\n');
     u.env.NODE_OPTIONS = '--require=' + js;
     return { started: function () { return fs.existsSync(started); }, release: function () { fs.writeFileSync(go, ''); } };
 }
@@ -146,7 +150,7 @@ function onlyEdits(a, b) {
 function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.REPORTED_SCREEN_DENSITY; }
 
 /* ---- modes under umask 077: aapd runs as cia_13006 ---- */
-(function modeTests() {
+if (selected('patcher')) (function modeTests() {
     var mask = process.umask(0o077);
     function mode(f) { return fs.statSync(f).mode & 0o7777; }
     function modes(t) { return mode(t.bin).toString(8) + ' ' + mode(t.conf).toString(8); }
@@ -173,7 +177,7 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
 })();
 
 /* ---- the patcher ---- */
-(function patcherTests() {
+if (selected('patcher')) (function patcherTests() {
     var t = unit();
     var s = status(t);
     ok('status: the pristine build, coding 7, nothing to restore, nothing foreign, no list of builds named', /known:\s+yes, pristine build 2dfb9881/.test(s) && !/^proven:/m.test(s) && /^coding:\s+kombi high_4_1$/m.test(s) &&
@@ -760,7 +764,7 @@ function nextStart(t, pid) {
     return started;
 }
 
-(function hooks() {
+if (selected('hooks')) (function hooks() {
     var t = patchdUnit({ recmgr: ['carplay', 'aapd'] });
     var r = hook(t, 'activate');
     var rec = aaRecord(t);
@@ -1714,17 +1718,29 @@ async function recoveryTests() {
     var u = patchdUnit();
     patcher(u, ['apply', '--yes']);
     var remounting = path.join(u.d, 'remounting');
-    fs.writeFileSync(u.env.WOC_MOUNT, '#!/bin/sh\ncase "$*" in *rw*) : > "' + remounting + '";; esac\nsleep 1\ncase "$*" in *rw*) echo "/dev/root / ext4 rw 0 0" > "' + u.mounts + '";; *) echo "/dev/root / ext4 ro 0 0" > "' + u.mounts + '";; esac\n');
+    var proceed = path.join(u.d, 'proceed');
+    fs.writeFileSync(u.env.WOC_MOUNT, [
+        '#!/bin/sh',
+        'case "$*" in',
+        '  *rw*) echo "/dev/root / ext4 rw 0 0" > "' + u.mounts + '"',
+        '        : > "' + remounting + '"',
+        '        while [ ! -f "' + proceed + '" ]; do sleep 0.02; done;;',
+        '  *)    echo "/dev/root / ext4 ro 0 0" > "' + u.mounts + '";;',
+        'esac', ''
+    ].join('\n'));
     var envU = Object.assign({}, u.env, { WOC_BOOT_ID: path.join(u.d, 'bootid') });
     fs.writeFileSync(path.join(u.d, 'bootid'), 'x\n');
     var ch = cp.spawn(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: envU });
     var chOut = '';
     ch.stdout.on('data', function (d) { chOut += d; });
     ch.stderr.on('data', function (d) { chOut += d; });
-    await until(function () { return fs.existsSync(remounting); });
-    ch.kill('SIGTERM');
-    await new Promise(function (res2) { ch.on('exit', res2); });
-    ok('boot step: SIGTERM mid-put-back lets it finish, / read-only', fs.existsSync(remounting) && sha(u.bin) === sha(SRC) && ro(u), chOut);
+    await until(function () { return fs.existsSync(remounting) || ch.exitCode !== null || ch.signalCode !== null; });
+    var signalled = !ro(u) && ch.kill('SIGTERM');
+    fs.writeFileSync(proceed, '');
+    await exited(ch);
+    ok('boot step: SIGTERM mid-put-back lets it finish, / read-only',
+        signalled && ch.exitCode === 0 && fs.existsSync(remounting) && sha(u.bin) === sha(SRC) && ro(u),
+        [ch.exitCode, ch.signalCode, chOut].join(' '));
 
     /* Both boot steps over earlier patches in the same boot: they share the
      * remount lock, and each waits for the other's put-back. */
@@ -1928,9 +1944,9 @@ function headUnitTests() {
 }
 
 (async function () {
-    headUnitTests();
-    await socketTests();
-    await recoveryTests();
+    if (selected('head-unit')) headUnitTests();
+    if (selected('socket')) await socketTests();
+    if (selected('recovery')) await recoveryTests();
     process.stdout.write(fails ? fails + ' FAILED\n' : 'all passed\n');
     process.exit(fails ? 1 : 0);
 })().catch(function (e) { ok('no exception', false, e.stack); process.exit(1); });

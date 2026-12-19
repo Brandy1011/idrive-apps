@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The boot check waits for an ongoing restore to finish if a stop arrives
+as soon as the restore starts.
+
 ## 0.18.2
 
 On iDrive 8, the experimental HUD map follows the CarPlay cluster stream.

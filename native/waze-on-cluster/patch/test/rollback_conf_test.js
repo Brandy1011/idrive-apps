@@ -63,9 +63,13 @@ function lines(text) {
     });
 }
 var KNOWN = {}, READS_FEATURES = {};
-RELEASES.forEach(function (v) {
+var configs = require('./history.js').batch(RELEASES.map(function (v) {
+    return 'waze-on-cluster@' + v + ':native/waze-on-cluster/waze-on-cluster.conf';
+}));
+RELEASES.forEach(function (v, i) {
     var tag = 'waze-on-cluster@' + v;
-    KNOWN[v] = lines(git(['show', tag + ':native/waze-on-cluster/waze-on-cluster.conf'])).map(function (kv) { return kv[0]; });
+    KNOWN[v] = lines(configs[i]).map(function (kv) { return kv[0]; });
+    if (['hosted_vpp_scale', 'always_packed'].every(function (k) { return KNOWN[v].includes(k); })) return;
     var hits = '';
     try {
         hits = git(['grep', '-l', '-e', 'features.conf', '-e', 'features_file', tag, '--', 'native/waze-on-cluster',

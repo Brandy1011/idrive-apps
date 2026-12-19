@@ -1319,20 +1319,17 @@ test('the state keeps a log of how each start was counted and of the restore, th
 test('the newest release reads and writes a state this version left, log and all, and counts its starts', async () => {
     const tags = require('./release_tags.js');
     if (tags.list() === null) { process.stdout.write('     (skipped: not in a git checkout)\n'); return; }
-    tags.fetch('waze-on-cluster@*');
+    if (!process.env.WOC_HISTORY) tags.fetch('waze-on-cluster@*');
     const list = tags.list();
     /* the newest release that keeps no log */
     const rels = list.filter((t) => /^waze-on-cluster@\d+\.\d+\.\d+$/.test(t)).sort((a, b) => {
         const x = a.split('@')[1].split('.').map(Number), y = b.split('@')[1].split('.').map(Number);
         return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
     }).reverse();
-    let d = null, newest = null;
-    for (const tag of rels) {
-        const dir = fs.mkdtempSync(path.join(ROOT, 'rel-'));
-        cp.execSync('git archive "' + tag + '" native/waze-on-cluster/patch | tar -x -C "' + dir + '" --strip-components=3', { cwd: path.join(PATCH, '..', '..', '..') });
-        if (!/LOG_MAX/.test(fs.readFileSync(path.join(dir, 'recovery.js'), 'utf8'))) { d = dir; newest = tag; break; }
-    }
-    assert(d, 'a release without the log');
+    const scripts = require('./history.js').batch(rels.map(tag => tag + ':native/waze-on-cluster/patch/recovery.js'));
+    const newest = rels.find((tag, i) => scripts[i] !== null && !/LOG_MAX/.test(scripts[i]));
+    assert(newest, 'a release without the log');
+    const d = earlier.dir(newest);
     const w = makeWorld();
     w.runs = true;
     w.install('carplay', 'proven');
@@ -2906,7 +2903,7 @@ test('the boot step restores what an older release patched where the locator now
         fs.writeFileSync(w.T.carplay.target, f.patched);
         fs.chmodSync(w.T.carplay.target, 0o755);
         backup(w.T.carplay.target, f.original);
-        fs.writeFileSync(w.T.carplay.state, JSON.stringify({ fails: 1, unknown: 0, arm: { boot: 'A', patch: 'unknown', crashes: 1 } }));
+        fs.writeFileSync(w.T.carplay.state, JSON.stringify({ fails: THRESHOLD.unknown - 1, unknown: 0, arm: { boot: 'A', patch: 'unknown', crashes: 1 } }));
         const r = runBootStep(w, 'carplay', 'B');
         assert(/carplay boot check: restored/.test(r.stdout), f.name + ': ' + r.stdout + r.stderr);
         assert(fs.readFileSync(w.T.carplay.target).equals(f.original), f.name + ': the original');

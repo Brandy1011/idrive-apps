@@ -1643,6 +1643,9 @@ function runBoot(name) {
     }
     rec = new Recovery({ target: t, bootStep: true, restore: function (fails, cb, why) { restoreTarget(t, true, fails, cb, BOOT_LOCK_WAIT_MS, why); },
         repairModes: function (cb) { repairModes(t, BOOT_LOCK_WAIT_MS, cb); } });
+    /* startBoot can launch the remount before it returns. A stop from
+     * that point on must wait until the restore has finished. */
+    process.on('SIGTERM', function () { rec.whenRestored(exitBoot); });
     rec._bootMtimes = mtimes;
     function done(r) {
         log(t.name + ' boot check: ' + r.action + (r.patch ? ' (' + r.patch + ' patch, ' + r.fails + ' failed)' : '') +
@@ -1676,8 +1679,6 @@ function runBoot(name) {
             }, BOOT_CODING_WAIT_MS, BOOT_PLAN_MS);
         });
     });
-    /* A stop mid-restore lets the restore finish (it exits then). */
-    process.on('SIGTERM', function () { rec.whenRestored(exitBoot); });
 }
 
 /* A patch in memory whose plan is still to be made (inmem.js planFailed: a
