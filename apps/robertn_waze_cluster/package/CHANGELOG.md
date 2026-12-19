@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0
+
 Highlight a setting to see an illustration and a short explanation beside it.
 **Show on**, **Turn card** and **Cluster map colours** open in place so you
 can preview each choice before applying it.
