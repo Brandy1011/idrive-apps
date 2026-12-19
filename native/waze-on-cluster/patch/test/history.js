@@ -106,7 +106,12 @@ function prepare(all, versions = versionsAtHand()) {
 
 let manifest;
 function read() {
-    if (!manifest) manifest = process.env.WOC_HISTORY ? JSON.parse(fs.readFileSync(process.env.WOC_HISTORY, 'utf8')) : prepare(true);
+    if (manifest) return manifest;
+    if (process.env.WOC_HISTORY) return manifest = JSON.parse(fs.readFileSync(process.env.WOC_HISTORY, 'utf8'));
+    // Make exports command-line variables to individually selected targets.
+    const mode = process.env.HISTORY || 'latest';
+    if (!['latest', 'all'].includes(mode)) throw Error('Unknown history mode: ' + mode);
+    manifest = prepare(mode === 'all');
     return manifest;
 }
 
