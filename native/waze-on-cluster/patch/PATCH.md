@@ -1428,7 +1428,7 @@ code that copies the structs, no list of builds deciding it:
 | a display | uuid `+0x28`; features, maxFPS, pixel size (`+0x18`), physical size (`+0x20`), six dwords from `+0x10`, each size its height, then its width (carplay's 1088x480 cluster reads 480, 1088 there, which the library's log prints as `(1088, 480)`); areas `+0x40`, count `+0x48` (`shl rax,5 ; add rax,[rbp+0x40]` `0xb0464`); initial area `+0x50`; adjacent areas `+0x58`, count `+0x60` (`lea rdx,[rdx+r13*4]` `0xb051e`) |
 | an area | `0x20` bytes: w, h, x, y, its safe area pointer `+0x10` (w, h, x, y, drawUIOutsideSafeArea), the transition byte `+0x18` |
 | `SetCallbacks` (slot 21, `0x18940`) | its implementation `0xa5b70` copies `0xc8` bytes and the context; it logs fnInitialize `+0x0`, fnFinalize `+0x8`, fnSessionStarted `+0x10`, fnVideoSetViewArea `+0xa8` |
-| `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`: it logs `uuid=%s, duration=%u, area=%u` with the first three and calls its implementation `0xa8950` with `(uuid, durationMs, index, count, adjacent)`; under its lock that calls the session's `0xa2b30`, which calls `0x93080`, which reads the `count` dwords of `adjacent` into an array of its own (`0x93158`–`0x9316a`, from `adjacent`, `jne` back until `adjacent + (count - 1) * 4 + 4` from the 32-bit count, skipped by `je` for a count of 0 at `0x93140`) before it returns, so the list is the caller's again once the call returns; `0` done, `0xd` no session |
+| `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`: it logs `uuid=%s, duration=%u, area=%u` with the first three and calls its implementation `0xa8950` with `(uuid, durationMs, index, count, adjacent)`; under its lock that calls the session's `0xa2b30`, which calls `0x93080`, which reads the `count` dwords of `adjacent`; `0` done, `0xd` no session |
 
 The library of carplay 23.12.3 (`92b581bb…`) has the same structs; carplay
 23.12.3 itself has no plan. `cinemo_layouts_locate_test.js` locates both
@@ -1474,7 +1474,11 @@ is used unless the library loaded is the build the line names.
 - From glib's main context, on carplay's main thread: each `select <seq>
   <index>` written to `layouts/request` calls `UpdateViewArea(<cluster
   uuid>, 0, index, <every other index>)` and writes `active <seq> <index>
-  <result>` to `layouts/carplay.active` (`-1`: no such area declared). `0xd`
+  <result>` to `layouts/carplay.active` (`-1`: no such area declared). The
+  other indices come from one array per table size, `[0..n-1, 0..n-1]`,
+  from `index + 1`, `n - 1` of them, which the hook never frees (at most
+  16 KB each, and a table's size changes only with the catalogue): Cinemo
+  may copy the list or keep it, the list stays valid either way. `0xd`
   is tried once more when the next session starts, unless other areas were
   declared since; otherwise the last select Cinemo took (other than area
   0) is made again when the next session starts with the same areas, as
@@ -1557,10 +1561,14 @@ every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
 `0x2263c0` from `0x85df5` and `0x87948`) therefore runs on carplay's main
 thread, as do the hook's own calls from glib's main context, one at a
 time. The hook hands Cinemo the areas again with the wrapper it kept;
-should carplay ever call off its main thread, the hook stops declaring
-areas and never hands Cinemo carplay's info itself again in that run:
-carplay's own table stands, so the hook calls no `UpdateViewArea` from
-then and `carplay.session` says `off`.
+should carplay ever call off its main thread, that call goes to Cinemo
+untouched and the hook stops: it never hands Cinemo carplay's info itself
+again in that run and calls no `UpdateViewArea` (`carplay.active` answers
+`-1`). carplay's own table stands; `carplay.session` keeps the areas it
+listed until carplay's next call on its main thread, which writes `off`,
+and the render's `woc/map` is area 0's rect, the one the phone then has.
+carplay's info is a heap object (the wrapper above), read and written
+through the displays pointer field by field.
 
 `woc/panel`'s safe area is the whole panel on every build. With the map
 alone (Edit 6) the safe area only places the car arrow, which a whole-frame
@@ -1590,7 +1598,8 @@ one without a gen), lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe 
 carplay writes it (and `carplay.active`) by rename in the render's
 `layouts` folder, `hmi_5000:video` mode `2775`, writable by carplay's
 user (`cia_13002`, group `video`). The boot step
-(`waze-on-cluster-boot.service`) makes it before carplay starts, the render
+(`waze-on-cluster-boot.service`) makes it and sets its owner and mode before
+carplay starts, the render
 at its start when it is missing. A folder carplay cannot watch or write is
 said once, and carplay keeps its one area. The render takes the file only
 while the process it names runs as `carplay`.

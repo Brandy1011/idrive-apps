@@ -54,12 +54,8 @@
  *             adjacent, count) followed by their registers: the public
  *             function logs "uuid=%s, duration=%u, area=%u" with the first
  *             three and hands its implementation all five (the count and
- *             the list swapped), which hands the list and count down its
- *             calls to the one function that reads the list's dwords in a
- *             loop of its own (`mov r32,[rP]` ... `add rP,4` ... a jump
- *             back, ending at rP + count * 4 and skipped for a count of 0)
- *             and keeps the list nowhere but its stack: Cinemo copies
- *             it before UpdateViewArea returns, so the preload may free it.
+ *             the list swapped). The preload's lists stay alive until
+ *             carplay exits, whatever Cinemo does with them (PATCH.md).
  *
  * lib(buf) -> { ok, reason, buildId, facts }. Node 8 on the unit, no dependencies. */
 'use strict';
@@ -174,15 +170,14 @@ function implOf(im, name) {
 /* ---- UpdateViewArea ---------------------------------------------------------- */
 
 /* Where each argument goes in ins, from regs ({ register: name }) at its
- * start: [{ to, args: { register: name } }] for each call (the argument
- * registers loaded with one since the call before), and stores [{ at,
- * name, stack }] of an argument to memory. Registers and the stack
+ * start: [{ at, to, args: { register: name } }] for each call (the argument
+ * registers loaded with one since the call before). Registers and the stack
  * slots they are kept in are followed in a straight line through moves; a
  * call clobbers the caller-saved registers, any other write to a register
  * forgets it (an `add`/`sub` of an immediate keeps it: a pointer walked).
  * Registers: rax 0, rcx 1, rdx 2, rbx 3, rsp 4, rbp 5, rsi 6, rdi 7, r8-r15. */
 function argFlow(ins, regs) {
-    var r = Object.assign({}, regs), slot = {}, calls = [], stores = [], fresh = {};
+    var r = Object.assign({}, regs), slot = {}, calls = [], fresh = {};
     function key(x) { return x.base + ':' + x.disp; }
     ins.forEach(function (x) {
         if (x.kind === 'call') {
@@ -196,20 +191,14 @@ function argFlow(ins, regs) {
         if ((x.op === 0x89 && x.mod === 3) || x.op === 0x8b) fresh[x.op === 0x89 ? x.rm : x.reg] = true;
         if (x.op >= 0x58 && x.op <= 0x5f) { delete r[x.op & 7]; delete r[(x.op & 7) + 8]; return; }
         if (x.op === 0x89 && x.mod === 3) { if (r[x.reg]) r[x.rm] = r[x.reg]; else delete r[x.rm]; return; }
-        if (x.op === 0x89 && x.mod >= 0 && x.index < 0) {
-            if (r[x.reg]) {
-                slot[key(x)] = r[x.reg];
-                stores.push({ at: x.at, name: r[x.reg], stack: x.base === 4 || x.base === 5 });
-            } else delete slot[key(x)];
-            return;
-        }
+        if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { if (r[x.reg]) slot[key(x)] = r[x.reg]; else delete slot[key(x)]; return; }
         if (x.op === 0x8b && x.mod === 3) { if (r[x.rm]) r[x.reg] = r[x.rm]; else delete r[x.reg]; return; }
         if (x.op === 0x8b && x.mod >= 0 && x.index < 0) { if (slot[key(x)]) r[x.reg] = slot[key(x)]; else delete r[x.reg]; return; }
         if (x.op === 0x83 && x.mod === 3 && ((x.reg & 7) === 0 || (x.reg & 7) === 5)) return;
         if ([0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0 && x.reg >= 0) { delete r[x.reg]; return; }
         if ([0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0 && x.mod === 3) delete r[x.rm];
     });
-    return { calls: calls, stores: stores };
+    return calls;
 }
 
 function same(args, want) { return Object.keys(want).every(function (k) { return args[k] === want[k]; }); }
@@ -220,119 +209,16 @@ function updateViewArea(im) {
     if (u.err) return u.err;
     var buf = im.buf, pub = linear(buf, im.func(u.pub));
     if (!pub) return 'UpdateViewArea: its function does not decode';
-    var flow = argFlow(pub, { 6: 'uuid', 2: 'ms', 1: 'index', 8: 'list', 9: 'count' });
+    var calls = argFlow(pub, { 6: 'uuid', 2: 'ms', 1: 'index', 8: 'list', 9: 'count' });
     /* the parameters' log text, with the first three */
     var t = texts(buf, 'uuid=%s, duration=%u, area=%u', true);
     var lea = t.length === 1 ? (E.leaRefs(im, t)[t[0]] || []).filter(function (p) { return p >= u.pub && p < u.pub + FN_MAX; }) : [];
-    var logged = lea.length === 1 && flow.calls.some(function (c) { return c.at > lea[0] && c.at - lea[0] < 0x40 && same(c.args, { 2: 'uuid', 1: 'ms', 8: 'index' }); });
+    var logged = lea.length === 1 && calls.some(function (c) { return c.at > lea[0] && c.at - lea[0] < 0x40 && same(c.args, { 2: 'uuid', 1: 'ms', 8: 'index' }); });
     if (!logged) return 'UpdateViewArea: its parameters are not logged as uuid, duration, area';
-    var down = flow.calls.filter(function (c) { return c.to === u.impl; });
+    var down = calls.filter(function (c) { return c.to === u.impl; });
     if (down.length !== 1 || !same(down[0].args, { 6: 'uuid', 2: 'ms', 1: 'index', 8: 'count', 9: 'list' }))
         return 'UpdateViewArea: its implementation does not get (uuid, duration, index, count, list)';
-    /* the list and its count down the implementation's calls, to the one
-     * function reading it */
-    var seen = {}, readers = [], queue = [{ off: u.impl, depth: 0 }];
-    while (queue.length) {
-        var q = queue.shift();
-        if (seen[q.off]) continue;
-        seen[q.off] = true;
-        var f = im.func(q.off), ins = f && f.off === q.off ? linear(buf, f) : null;
-        if (!ins) continue;
-        var fl = argFlow(ins, { 8: 'count', 9: 'list' });
-        if (fl.stores.some(function (x) { return x.name === 'list' && !x.stack; })) return 'UpdateViewArea: its adjacent areas are kept, not copied';
-        if (walksList(ins)) readers.push({ off: q.off, flow: fl });
-        if (q.depth < 3)
-            fl.calls.forEach(function (c) { if (same(c.args, { 8: 'count', 9: 'list' })) queue.push({ off: c.to, depth: q.depth + 1 }); });
-    }
-    if (readers.length !== 1) return 'UpdateViewArea: ' + readers.length + ' functions read its adjacent areas';
-    var passed = readers[0].flow.calls.filter(function (c) { return Object.keys(c.args).some(function (k) { return c.args[k] === 'list'; }); });
-    if (passed.length) return 'UpdateViewArea: its adjacent areas are handed on, not copied';
     return null;
-
-    /* the list's dwords read in a loop: mov r32,[rP] ... add rP,4 ... a
-     * jump back, the loop bounded by the count (bounded) */
-    function walksList(ins) {
-        var r = {}, slot = {}, c = {}, cslot = {}, cAt = [];
-        for (var k = 0; k < ins.length; k++) {
-            var x = ins[k];
-            if (k === 0) { r[9] = true; c[8] = true; }
-            cAt[k] = Object.assign({}, c);
-            if (x.kind === 'call' || x.kind === 'icall') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; delete c[n]; }); continue; }
-            if (x.op === 0x89 && x.mod === 3) { r[x.rm] = !!r[x.reg]; c[x.rm] = !!c[x.reg]; continue; }
-            if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { slot[x.base + ':' + x.disp] = !!r[x.reg]; cslot[x.base + ':' + x.disp] = !!c[x.reg]; continue; }
-            if (x.op === 0x8b && x.mod === 3) { r[x.reg] = !!r[x.rm]; c[x.reg] = !!c[x.rm]; continue; }
-            if (x.op === 0x8b && x.mod >= 0 && x.index < 0) {
-                if (!x.W && r[x.base] && x.disp === 0) {
-                    var P = x.base;
-                    for (var n = k + 1; n < ins.length && n < k + 12; n++) {
-                        var y = ins[n];
-                        if (y.op === 0x83 && y.W && y.mod === 3 && y.rm === P && (y.reg & 7) === 0 && y.imm === 4) {
-                            for (var m = n + 1; m < ins.length && m < n + 6; m++)
-                                if (ins[m].kind === 'jcc' && ins[m].to <= x.at && bounded(ins, cAt, m, P)) return true;
-                        }
-                    }
-                }
-                r[x.reg] = !!slot[x.base + ':' + x.disp];
-                c[x.reg] = !!cslot[x.base + ':' + x.disp];
-                continue;
-            }
-            /* any other write: neither the list nor the count */
-            x.w.forEach(function (n) { delete r[n]; delete c[n]; });
-        }
-        return false;
-    }
-
-    /* The loop jumping back at ins[m] over the list at rP ends where the
-     * count says: `cmp rP,rE` right before the jump, which goes back
-     * while rP has not reached rE (jne, or jb with rP compared to rE: never
-     * an inclusive jbe/jle); rE set before the loop by `lea
-     * rE,[rP+rN*4]` or by `lea eI,[rN-1]` (32-bit) and `lea
-     * rE,[rP+rI*4+4]`, with the count in rN, rP written by no
-     * instruction from there to the loop's head and rE by none in the loop
-     * before the cmp (the decoder's register writes), and the loop skipped
-     * by `test rN,rN` and a je past it. */
-    function bounded(ins, cAt, m, P) {
-        var cmp = ins[m - 1], j = ins[m];
-        if (!cmp || (cmp.op !== 0x39 && cmp.op !== 0x3b) || !cmp.W || cmp.mod !== 3) return false;
-        var end = cmp.reg === P ? cmp.rm : cmp.rm === P ? cmp.reg : -1;
-        if (end < 0 || end === P) return false;
-        /* jcc's condition: jne 5; jb 2 (rP - rE), ja 7 (rE - rP) */
-        var left = cmp.op === 0x39 ? cmp.rm : cmp.reg, cc = j.op & 0xf;
-        if (cc !== 5 && cc !== (left === P ? 2 : 7)) return false;
-        var h = -1;
-        for (var q = 0; q < m; q++) if (ins[q].at === j.to) h = q;
-        if (h < 0) return false;
-        for (q = h; q < m - 1; q++) if (sets(ins[q], end)) return false;
-        var d = last(h, end);
-        if (d < 0) return false;
-        var z = ins[d], N = -1;
-        if (z.op !== 0x8d || !z.W || z.base !== P || z.scale !== 4 || z.index < 0) return false;
-        if (z.disp === 0 && cAt[d][z.index]) N = z.index;
-        else if (z.disp === 4) {
-            var i = last(d, z.index), u = i >= 0 ? ins[i] : null;
-            if (u && u.op === 0x8d && !u.W && !u.op66 && u.mod !== 3 && u.index < 0 && u.disp === -1 && cAt[i][u.base]) N = u.base;
-        }
-        if (N < 0) return false;
-        for (q = d + 1; q < h; q++) if (sets(ins[q], P)) return false;
-        for (q = 0; q + 1 < h; q++) {
-            var t = ins[q], b = ins[q + 1];
-            if (t.op === 0x85 && t.mod === 3 && t.reg === N && t.rm === N && cAt[q][N] && b.kind === 'jcc' && (b.op & 0xf) === 4 && b.to >= j.at + j.len)
-                return true;
-        }
-        return false;
-
-        /* the last instruction before ins[before] that sets register n, or -1 */
-        function last(before, n) {
-            for (var p = before - 1; p >= 0; p--) if (sets(ins[p], n)) return p;
-            return -1;
-        }
-        /* the registers the decoder records x writes; a call's, the ones
-         * it may change */
-        function sets(x, n) {
-            if (x.kind === 'call' || x.kind === 'icall') return [0, 1, 2, 6, 7, 8, 9, 10, 11].indexOf(n) >= 0;
-            return x.w.indexOf(n) >= 0;
-        }
-    }
 }
 
 /* ---- the info's copy ---------------------------------------------------------- */

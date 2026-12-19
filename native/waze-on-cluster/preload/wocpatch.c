@@ -1984,11 +1984,13 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) 
     return 0;
 }
 
-/* Writes text to <run>/<name> whole, by rename (0644). */
+/* Writes text to <run>/<name> whole, by rename (0644), from a temporary
+ * file of the calling thread's (an lay_off_once off carplay's main thread
+ * shares none with the main loop). */
 static void lay_write(const char *name, const char *text, size_t len) {
-    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 40];
+    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 64];
     snprintf(path, sizeof path, "%s/%s", lp.run, name);
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
     int saved = errno, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
     if (fd >= 0) {
         size_t at = 0;
@@ -2022,16 +2024,7 @@ static void lay_drop_table(void) {
     lay_set_uuid("");
 }
 
-/* Written under lay_file_lock: an lay_off_once off carplay's main thread
- * and the main loop never share its temporary file. */
-static int lay_file_lock;
-static void lay_session_file_locked(const char *why);
 static void lay_session_file(const char *why) {
-    lock(&lay_file_lock);
-    lay_session_file_locked(why);
-    unlock(&lay_file_lock);
-}
-static void lay_session_file_locked(const char *why) {
     if (!lay_n) {
         char t[320];
         int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), why);
@@ -2193,7 +2186,7 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
     *kind = 1;
     gen[0] = 0;
     lay_fell[0] = 0;
-    int got = lay_builtins_refused ? -2 : lay_catalogue(lp.catalogue, &e, &ne, gen, gcap, why, sizeof why);
+    int got = lay_catalogue(lp.catalogue, &e, &ne, gen, gcap, why, sizeof why);
     if (got == 0 && strcmp(gen, lay_refused_gen) != 0) *kind = 2;
     /* in place of a catalogue refused, or one on file that does not check */
     else if (got == 0) snprintf(lay_fell, sizeof lay_fell, "%s", gen);
@@ -2316,27 +2309,6 @@ static int lay_cluster(void *info, unsigned char **out, int *n, int *at, char *u
     return 0;
 }
 
-/* Whether the 8 bytes at a may be written: not in a loaded object's
- * segment without write permission or in its relocated read-only data
- * (carplay's info lives on its heap). */
-struct lay_w { uintptr_t a; int bad; };
-static int lay_w_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct lay_w *w = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if ((p->p_type == PT_LOAD || p->p_type == PT_GNU_RELRO) && w->a + 8 > lo && w->a < lo + p->p_memsz &&
-            (p->p_type == PT_GNU_RELRO || !(p->p_flags & PF_W))) w->bad = 1;
-    }
-    return w->bad;
-}
-static int lay_writable(const void *a) {
-    struct lay_w w = { (uintptr_t)a, 0 };
-    dl_iterate_phdr(lay_w_of, &w);
-    return !w.bad;
-}
-
 /* Whether the render's view notice socket takes a datagram (the gate). */
 static int lay_gate(char *why, size_t wcap) {
     char m[40];
@@ -2389,7 +2361,6 @@ static int lay_declare(void *self, void *info, int ours) {
     else if (lay_cinemo_refused) snprintf(why, sizeof why, "Cinemo refused the areas: carplay's one area");
     else if (lay_builtins_refused) snprintf(why, sizeof why, "the phone refused the built-in layouts: carplay's one area");
     else if (!__atomic_load_n(&lay_cb_hooked, __ATOMIC_ACQUIRE)) snprintf(why, sizeof why, "the session callbacks are not hooked");
-    else if (!lay_writable((char *)info + lp.f[LF_DISPLAYS])) snprintf(why, sizeof why, "carplay's info is not writable memory");
     else if (access(lp.run, W_OK) != 0) snprintf(why, sizeof why, "%s cannot be written (%s)", lp.run, strerror(errno));
     else if (lay_gate(why, sizeof why) && lay_cluster(info, &disp, &nd, &at, uuid, why, sizeof why) == 0 &&
              !(t = lay_session && lay_n && !(lay_kind == 2 && strcmp(lay_gen, lay_refused_gen) == 0) ? lay_copy(&n, &kind, gen, sizeof gen)
@@ -2491,14 +2462,11 @@ static int lay_declare(void *self, void *info, int ours) {
 /* SetInitialInfoResponse, as carplay calls it (on its main thread, where
  * the main loop's work runs too). */
 #define LAY_OFFMAIN "carplay hands Cinemo its info off its main thread"
-static void lay_event(char c);
 static int lay_sir_call(void *self, void *info) {
     if (syscall(SYS_gettid) != (long)getpid()) {
         __atomic_store_n(&lay_sir_offmain, 1, __ATOMIC_RELEASE);
         lay_off_once("%s", LAY_OFFMAIN);
-        int r = ((lay_sir_fn)orig_of(*(void ***)self)[lay_slot_sir])(self, info);
-        lay_event('o');                 /* carplay's own table: the main loop drops ours */
-        return r;
+        return ((lay_sir_fn)orig_of(*(void ***)self)[lay_slot_sir])(self, info);
     }
     lay_self = self;
     lay_info = info;
@@ -2602,12 +2570,19 @@ static void lay_select(unsigned long seq, unsigned index) {
         lay_say("select %lu %u: no such area (%d declared)", seq, index, lay_n);
         return;
     }
-    uint32_t *adj = malloc((size_t)lay_n * sizeof *adj);
-    if (!adj) { lay_active(seq, index, -1); return; }
-    unsigned k = 0;
-    for (unsigned i = 0; i < (unsigned)lay_n; i++) if (i != index) adj[k++] = i;
-    int r = ((lay_uva_fn)orig[lay_slot_uva])(obj, uuid, 0, index, adj, k);
-    free(adj);
+    /* every other index: [0..n-1, 0..n-1] from index + 1, n - 1 of them; the
+     * list is never freed (Cinemo may keep it; one per table size) */
+    static uint32_t *adj;
+    static int adj_n;
+    if (adj_n != lay_n) {
+        uint32_t *a = malloc(2 * (size_t)lay_n * sizeof *a);
+        if (!a) { lay_active(seq, index, -1); return; }
+        for (int i = 0; i < 2 * lay_n; i++) a[i] = (uint32_t)(i % lay_n);
+        adj = a;
+        adj_n = lay_n;
+    }
+    unsigned k = (unsigned)lay_n - 1;
+    int r = ((lay_uva_fn)orig[lay_slot_uva])(obj, uuid, 0, index, adj + index + 1, k);
     lay_calls++;
     lay_active(seq, index, r);
     if (lay_calls <= 3 || r != lay_last_r || lay_calls % 20 == 0)
@@ -2650,9 +2625,6 @@ static void lay_events(const char *b, ssize_t n) {
         long now = kf_now();
         switch (b[i]) {
         case 'c': settle = 1; break;
-        case 'o':                       /* carplay's info handed off its main thread */
-            if (lay_n) { lay_drop_table(); lay_session_file(LAY_OFFMAIN); }
-            break;
         case 'i': lay_session = 1; lay_t0 = now; lay_saw = 0; lay_busy_tries = 0; break;
         case 's':
             if (!lay_session) { lay_session = 1; lay_t0 = now; lay_saw = 0; }

@@ -494,8 +494,8 @@ case "$out" in *"sir 2 areas 1 px 1088x480"*) grep -q 'off: carplay hands Cinemo
     && ok "layouts: carplay's info handed off its main thread: off, and never handed again by the preload" || bad "layouts off-main stderr: $(cat "$W/err")";;
     *) bad "layouts off-main: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 900 "100:ev=i" "150:ev=s" "200:req=select 7 1" "300:sirt" "400:req=select 8 1" "500:ev=f" "600:ev=i" "650:ev=s"; echo; cat "$LW/run/carplay.active" "$LW/run/carplay.session")
-case "$out" in *"sir 2 areas 1 px 1088x480"*"uva 1 index 1 "*"active 8 1 -1"*"off carplay hands Cinemo its info off its main thread"*) \
-    ok "layouts: carplay's info handed off its main thread after the areas were declared: no UpdateViewArea from then, the session file says off";;
+case "$out" in *"sir 2 areas 1 px 1088x480"*"uva 1 index 1 "*"active 7 1 -1"*"area 1 1920 720"*) \
+    ok "layouts: carplay's info handed off its main thread after the areas were declared: forwarded untouched, no UpdateViewArea from then (the replay at the next session not called either)";;
     *) bad "layouts off-main after on-main: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 300 "0:cat="; cat "$LW/run/carplay.session")
 case "$out" in *"sir 1 areas 2"*"gen builtin fallback -"*) ok "layouts: an empty catalogue: the built-ins alone, in place of one not read";;
