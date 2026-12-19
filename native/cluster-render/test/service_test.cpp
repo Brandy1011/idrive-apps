@@ -589,10 +589,12 @@ static void guide_hold_choice()
        r.svc->slots().status(0).state == TargetState::Shown && ours && ours->map_status == 1 && box_status(r) == 3);
 }
 
-/* The two HUD losses in Store #371. The afternoon trace averaged 504 KB/s
- * with no holds. Use four 126 KB frames a second. The morning log lacks
- * per-second samples, so model writes stopping at the last reply. */
-static void hud_link_loss(bool restart)
+enum class HudRun { Morning, Restart, SwitchOff, Recovered, Suspended };
+
+/* Store #371. The afternoon trace averaged 504 KB/s with no holds.
+ * Model four 126 KB frames a second. The morning log lacks per-second
+ * samples, so model writes stopping at the last reply. */
+static void hud_link_loss(HudRun run)
 {
     char dir[] = "/tmp/crs-hud-loss.XXXXXX";
     if (!mkdtemp(dir)) {
@@ -610,6 +612,8 @@ static void hud_link_loss(bool restart)
     r.sc.ceiling.path = file;
     r.svc.reset();
     r.start();
+    int64_t boot = 1000000;
+    r.svc->server().boot_clock = [&] { return boot + r.now; };
     cr::Client c("map", r.path);
     r.clients = {&c};
     cr::LayerOptions lo;
@@ -636,33 +640,52 @@ static void hud_link_loss(bool restart)
     ok("HUD video alone: shown, writing without holds, outside the ordinary upload score",
        r.svc->slots().status(1).state == TargetState::Shown && writes.bytes - start.bytes == 30 * 504 * 1024 &&
            writes.holds == start.holds && !gov.active(r.now));
-    if (restart) {
-        draw(8);
-        r.pump(3, 3);
+    if (run == HudRun::SwitchOff) {
+        /* Dec 2: map hidden, HUD released, silence 24.7 s after hide,
+         * service gone 413 ms later, then a long absence. */
+        c.drop(video);
+        r.pump(24659, 1);
+        ok("HUD released before the silence", r.svc->slots().status(1).state == TargetState::Idle);
+        r.svc->heartbeat(true, r.now);
+        r.pump(413, 1);
+        r.port.set_up(false);
+        r.pump(180000, 1000);
+        ok("ordinary switch-off leaves no loss or lower cap", !gov.lost_level() && gov.cap() == 5500u * 1024);
     } else {
-        r.pump(2244 - 250, 1);
-    }
-    r.svc->heartbeat(true, r.now);
-    if (restart) {
-        draw(6);
-        r.pump(94, 1);
-    } else {
-        r.pump(345);
-    }
-    r.port.set_up(false);
-    ok("after the reply gap the HUD loss is pending without scoring a stall",
-       gov.score(r.now) == 0 && gov.lost_level() == 5500u * 1024);
-    r.pump(restart ? 52000 : 212000, 1000);
-    if (restart) {
+        const bool morning = run == HudRun::Morning;
+        if (morning) {
+            r.pump(2244 - 250, 1);
+        } else {
+            draw(8);
+            r.pump(3, 3);
+        }
+        r.svc->heartbeat(true, r.now);
+        if (!morning)
+            draw(6);
+        r.pump(morning ? 344 : 94, 1);
+        r.port.set_up(false);
+        ok("after the reply gap the HUD loss is pending without scoring a stall",
+           gov.score(r.now) == 0 && gov.lost_level() == 5500u * 1024);
+        r.pump(52000, 1000);
         ok("52 seconds away: only the pending loss is on disk",
            gov.cap() == 5500u * 1024 && access(file.c_str(), F_OK) != 0 && !access((file + ".lost").c_str(), F_OK));
-    } else {
-        ok("212 seconds away: one step down", gov.cap() == 5000u * 1024 && gov.removal_level() == 5500u * 1024);
+        if (morning) {
+            r.pump(160000, 1000);
+            ok("212 seconds away: one step down", gov.cap() == 5000u * 1024 && gov.removal_level() == 5500u * 1024);
+        } else if (run == HudRun::Recovered) {
+            r.port.set_up(true);
+        } else if (run == HudRun::Suspended) {
+            r.pump(67000, 1000);
+            boot += 300000;
+            r.pump(1000, 1000);
+            ok("wake on the confirmation tick cancels the loss", !gov.lost_level() && !gov.removal_level());
+        }
     }
     r.svc.reset();
     r.start();
-    ok(restart ? "quick restart counts the pending HUD loss" : "restart remembers the confirmed HUD loss once",
-       r.svc->compositor().governor().cap() == 5000u * 1024 && access((file + ".lost").c_str(), F_OK) != 0);
+    const bool lost = run == HudRun::Morning || run == HudRun::Restart;
+    ok(lost ? "restart remembers the HUD loss once" : "restart after recovery or sleep keeps the full ceiling",
+       r.svc->compositor().governor().cap() == (lost ? 5000u : 5500u) * 1024 && access((file + ".lost").c_str(), F_OK) != 0);
     r.svc.reset();
     unlink(file.c_str());
     unlink((file + ".lost").c_str());
@@ -5629,7 +5652,8 @@ int main()
             c.frame(map, frame.data(), frame.size(), seq);
             lr.pump(200);
             lr.svc->heartbeat(true, lr.now);
-            lr.pump(700);
+            /* The two #395 withdrawals followed silence by 820 and 671 ms. */
+            lr.pump(seq == 2 ? 820 : 671, 1);
             lr.port.watchdog();
             lr.port.set_up(false);
             ok("loss during active upload is pending", gov.lost_level() == gov.cap());
@@ -5671,8 +5695,8 @@ int main()
     layer_remember();
     hud_yield_choice();
     hud_auto_move();
-    hud_link_loss(false);
-    hud_link_loss(true);
+    for (HudRun run : {HudRun::Morning, HudRun::Restart, HudRun::SwitchOff, HudRun::Recovered, HudRun::Suspended})
+        hud_link_loss(run);
     link_loss_controls();
     display_drops();
     loss_guard();

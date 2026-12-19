@@ -75,8 +75,8 @@ void Governor::evidence(Evidence e, int64_t now_ms, const std::string &detail)
     }
     if (!active(now_ms)) {
         if (say)
-            log_info("upload: %s%s%s (no active upload in the main budget, no points%s)", evidence_name(e), detail.empty() ? "" : ": ",
-                     detail.c_str(), more.c_str());
+            log_info("upload: %s%s%s (no active upload in the main budget, no points%s)", evidence_name(e),
+                     detail.empty() ? "" : ": ", detail.c_str(), more.c_str());
         return;
     }
     events_.push_back(Event{now_ms, e, detail});

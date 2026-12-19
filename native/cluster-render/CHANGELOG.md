@@ -5,6 +5,7 @@
 If the cluster stops responding while the map is moving, later drives use
 a lower upload limit even when the map was only on the HUD or had just
 stopped updating.
+
 ## 0.9.13
 
 On iDrive 8, a widget that opts in is shown again after a wake, a layout
