@@ -2292,8 +2292,10 @@ the line names.
   session's. A select racing the session's end is harmless: once the
   session ends Cinemo's setters return `0xd` (they never throw), which is
   answered `0xd` and ends the session's switching.
-- A refusal: the phone answers with other margins or insets, or not within
-  3 s. The session is sent all of `woc/map`'s margins and insets once and
+- A refusal: the phone answers with other margins or insets, or within 3 s
+  has not answered every change and is not at the area's margins and
+  content insets (a phone at them has taken it, whatever it answered). The
+  session is sent all of `woc/map`'s margins and insets once and
   takes no other area; after two such sessions the layouts are off for the
   rest of aapd's run. Nothing is retried in a loop.
 - `aa.session` names aapd's process (`pid <pid>`, its second line), and

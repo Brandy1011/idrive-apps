@@ -2964,7 +2964,8 @@ static void kf_init(void) {
  *     area the render asks for once it has read the session's file (a
  *     request written before is another session's);
  *   - a refusal: the phone answers a change with other margins or insets,
- *     or not within AAL_REPLY_MS. The session is sent all of woc/map's
+ *     or within AAL_REPLY_MS has not answered every part sent and is not
+ *     at the area's margins and content insets. The session is sent all of woc/map's
  *     margins and insets (once) and takes no other area ("active ... -2"); after AAL_FAILS
  *     refused sessions the layouts are off for the rest of aapd's run, and
  *     aa.session says so ("off <why>"). Nothing is retried in a loop;
@@ -3377,11 +3378,16 @@ static void aal_answered(void) {
     aal_apply();
 }
 
+/* The time for the answers out: the phone at the target's margins and
+ * insets has taken it (it may answer fewer than were sent), else refused. */
 static int aal_timeout(void *data) {
     if (!aal_on_main()) return 0;
     if ((unsigned)(uintptr_t)data == aal_flight_gen && aal_flight) {
         aal_flight = 0;
-        if (!aal_back) aal_refused("no answer");
+        if (aal_back) return 0;
+        if (!aal_phone_at((int)aal_target)) { aal_refused("no answer"); return 0; }
+        aal_settled = (int)aal_target;
+        aal_apply();
     }
     return 0;
 }

@@ -665,6 +665,11 @@ inside 0
 releases 2" ] && grep -q 'did not take area 1 (its answer has other margins or insets)' "$W/err" \
     && ok "aa layouts: a phone answering with other margins: woc/map's sent back, nothing noticed" || bad "aa layouts other: '$out' $(cat "$W/err")"
 areset
+printf 'woclayouts 1\ngen 0123456789abcdef\nlayout a.app/wide 1632 720 1000 560 316 80\nend\n' > "$AW/catalogue"
+out=$(export WOC_TEST_AAL=fewer; arun "$W/pa" 3800 "100:ready" "300:req=select 2 2")
+[ "$(echo "$out" | grep -c '^Set')" = 3 ] && [ "$(cat "$AW/run/aa.active")" = "active 2 2 0" ] && ! grep -q 'did not take' "$W/err" \
+    && ok "aa layouts: a phone answering fewer times than asked, at the area's margins and insets: taken, not refused" || bad "aa layouts fewer: '$out' $(cat "$AW/run/aa.active" "$W/err")"
+areset
 out=$(export WOC_TEST_AAL=stable; arun "$W/pa" 1200 "100:ready" "300:req=select 2 1")
 [ "$(echo "$out" | grep -c 'SetStableContentInsets')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 2 1 0" ] \
     && ok "aa layouts: a phone rounding the stable insets: the area taken, nothing sent again" || bad "aa layouts stable: '$out' $(cat "$W/err")"

@@ -752,6 +752,22 @@ int main()
         expect(count("vpp-reset 0,0,1920,720 1920x720") == 1 && r.pictures.back() == 4,
                "a layout VPP could not take at the start: tried again when asked again");
     });
+    isolated("a layout VPP's surface query refuses at the sequence's start", [&] {
+        /* as VPP's set-up refusing it: set up whole, one warning, whole
+         * pictures */
+        fault("VPP_QueryIOSurf", -3, 0, 1);
+        Run r("", 0, true);
+        r.dec.set_layout(panel);
+        uint64_t seq = 0;
+        std::vector<std::string> lines;
+        cld::log_lines_since(&seq, &lines);
+        lines.clear();
+        r.sequence("1920x720", 3, 1);
+        cld::log_lines_since(&seq, &lines);
+        expect(warnings_in(lines) == 1 && count("vpp-init 0,0,1920,720") == 1 && count_prefix("vpp-reset") == 0 &&
+                   count("vpp 0,0,1920,720") == 3 && r.pictures == std::vector<uint8_t>({1, 2, 3}),
+               "a layout VPP's surface query refuses at the start: one warning, VPP set up whole, whole pictures");
+    });
     isolated("a layout VPP cannot take", [&] {
         /* Mid-sequence, its reset and VPP's set-up again both refused: one
          * warning, whole pictures at the output size, not tried again at

@@ -647,6 +647,16 @@ bool Decoder::State::start(const AccessUnit &au)
             first = layout[k];
     if (first.set())
         vpp_for_layout(&vpp, first);
+    /* a layout VPP refuses: the whole output, the layout not asked of this
+     * sequence again */
+    auto refuse_first = [&](const char *call, mfxStatus why) {
+        log_warn("decoder: VPP cannot take the layout %ux%u at %u,%u made at %ux%u (%s): whole pictures at %ux%u until "
+                 "another layout or sequence", first.crop.w, first.crop.h, first.crop.x, first.crop.y, first.out_w,
+                 first.out_h, mfx_error(call, why).c_str(), w, h);
+        layout_refused = first;
+        first = LayoutCrop();
+        vpp = whole;
+    };
 
     /* Decoder output surfaces are VPP input surfaces, so one pool serves both
      * and has to cover both components' suggested counts. */
@@ -657,6 +667,10 @@ bool Decoder::State::start(const AccessUnit &au)
     if (sts < MFX_ERR_NONE)
         return setup_failed(au, by_rect, mfx_error("MFXVideoDECODE_QueryIOSurf", sts));
     sts = MFXVideoVPP_QueryIOSurf(session, &vpp, vpp_req);
+    if (sts < MFX_ERR_NONE && first.set()) {
+        refuse_first("MFXVideoVPP_QueryIOSurf", sts);
+        sts = MFXVideoVPP_QueryIOSurf(session, &vpp, vpp_req);
+    }
     if (sts < MFX_ERR_NONE)
         return setup_failed(au, by_rect, mfx_error("MFXVideoVPP_QueryIOSurf", sts));
     mfxU16 n = (mfxU16)(dec_req.NumFrameSuggested + vpp_req[0].NumFrameSuggested);
@@ -692,14 +706,7 @@ bool Decoder::State::start(const AccessUnit &au)
         call = "MFXVideoVPP_Init";
         sts = MFXVideoVPP_Init(session, &vpp);
         if (sts < MFX_ERR_NONE && first.set()) {
-            /* the layout refused: the whole output, the layout not asked
-             * of this sequence again */
-            log_warn("decoder: VPP cannot take the layout %ux%u at %u,%u made at %ux%u (%s): whole pictures at %ux%u until "
-                     "another layout or sequence", first.crop.w, first.crop.h, first.crop.x, first.crop.y, first.out_w,
-                     first.out_h, mfx_error("MFXVideoVPP_Init", sts).c_str(), w, h);
-            layout_refused = first;
-            first = LayoutCrop();
-            vpp = whole;
+            refuse_first("MFXVideoVPP_Init", sts);
             sts = MFXVideoVPP_Init(session, &vpp);
         }
         if (sts < MFX_ERR_NONE)

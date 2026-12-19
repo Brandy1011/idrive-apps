@@ -33,7 +33,8 @@
  * config (test_aal_registered) is the session's start. WOC_TEST_AAL picks a
  * phone or library that misbehaves: "silent" answers nothing, "other"
  * answers with margins of its own, "stable" with stable insets of its own
- * (a value it rounds), "busy" has the setters return 0xd with
+ * (a value it rounds), "fewer" answers only a change's margins (with
+ * everything set), "busy" has the setters return 0xd with
  * the display ready (its session ending meanwhile). test_aal_phone plays
  * the phone changing its config on its own and answering with it.
  * test_aal_log reads what was called. */
@@ -128,7 +129,7 @@ static int set_part(void *self, const struct cins *i, struct cins *into, const c
     if (!r) *into = *i;
     pthread_mutex_unlock(&lk);
     say("%s %u %u %u %u -> %d\n", name + 8, i->t, i->b, i->l, i->r, r);
-    if (!r) {
+    if (!r && !(kind && strcmp(kind, "fewer") == 0 && into != &pm)) {
         pthread_t t;
         if (pthread_create(&t, NULL, answer, NULL) == 0) pthread_detach(t);
     }
