@@ -69,11 +69,15 @@ No. Leave them alone unless something is wrong.
   Android Auto's buttons alone, and the other way round. Neither one
   affects the other.
 
-![CarPlay's section: Status: Patched](docs/main-carplay.png)
-
 ## Settings
 
-The app is in the head unit's display language.
+The app uses the head unit's display language. Highlight a setting to see
+what it does on the right. **Show on**, **Turn card** and **Cluster map
+colours** show the current choice under the heading. Press the controller
+to open the list, turn it to preview a choice, then press to select it.
+You can also tap a choice.
+
+See the [iDrive 7 screenshots and controller recording](https://github.com/robertnisipeanu/idrive-apps/pull/303).
 
 **General**
 
@@ -84,7 +88,8 @@ The app is in the head unit's display language.
   or **Cluster and HUD (experimental)**; the HUD map shows while the
   cluster shows CarPlay's map.
 - **Own settings for this driver:** ticked, the current driver profile
-  keeps its own Show on, HUD size and HUD position.
+  keeps its own display choice, HUD size, position and preference for
+  showing the map over BMW's pop-ups.
   Show on and the HUD settings are greyed for a moment while the page loads
   the current driver's settings. Once any driver has own settings, they are
   also greyed for a moment after a driver change and while this checkbox's
@@ -112,16 +117,17 @@ The app is in the head unit's display language.
   Route preview`.
 - **Logs:** opens the Logs page (see below).
 
-**HUD**
+**Head-up display**
 
 - **HUD map:** what the HUD map is doing.
 - **Keep HUD map over BMW's pop-ups:** unticked (the default), the map steps
   aside while BMW's pop-ups and lists show on the HUD (calls, Traffic
   Camera Information, the media source list). Ticked, it
   stays. Unavailable on iDrive 8.
-- **Size:** how wide the map is on the HUD.
-- **Move left / Move right / Move up / Move down** and **Centre:** where the
-  map sits on the HUD.
+- **Size** adjusts the map width from 30% to 85% of the HUD in steps of 5%.
+- **Move left**, **Move right**, **Move up** and **Move down** shift the
+  map by 10 pixels per press. **Centre** resets its position and keeps
+  the size you chose.
 
 **CarPlay** and **Android Auto**
 
@@ -178,8 +184,9 @@ want first, then restart once.
 1. Open **Logs** on the app's page.
 2. Press **Save logs**.
 3. Turn on the car's Wi-Fi hotspot and connect your phone to it.
-4. Scan the QR code on the Logs page, or open the **Address** it shows, and
-   download the newest file.
+4. Scan the QR code on the right or open the **Address** on the left.
+   Download the newest file. The list shows the time in UTC and the size
+   of each saved file, newest first.
 5. Open an issue at
    [github.com/robertnisipeanu/idrive-apps/issues](https://github.com/robertnisipeanu/idrive-apps/issues):
    say what you saw, what you expected, your car model, and attach the file.
@@ -190,8 +197,6 @@ car's VIN, network and device names and addresses are removed from it.
 If you are asked for a capture: press **Start capture**, reconnect your
 phone, wait until the problem shows, then press **Save logs**. The capture
 stops by itself after 5 minutes.
-
-![The Logs page](docs/logs-page.png)
 
 ## Remove
 
@@ -230,37 +235,42 @@ the RHMI text files, which hold the tile's name and the Logs page's title.
 `node tools/test_i18n.js` checks that every language has every word with
 the same `{n}`, and every HMI language its text file.
 
-### Screenshots
+### iDrive 8 controls
 
-[Watch the iDrive 8 display selection and HUD controls](docs/id8-controls.mp4)
+[Watch the display selection and HUD controls](docs/id8-controls.mp4)
 
 The emulator recording is sped up. The Logs screenshot shows the service
 disconnected to keep the private download address out of the image.
 
-| | |
+| iDrive 8 | Emulator |
 |---|---|
-| The top of the page: General | ![](docs/main-general.png) |
-| Show on: Cluster (the default) | ![](docs/main-show-on-cluster.png) |
-| Own settings for this driver, ticked | ![](docs/main-profile-own.png) |
-| Show on, open | ![](docs/main-show-on-open.png) |
-| Show on: HUD (experimental) | ![](docs/main-show-on-hud.png) |
-| Show on: Cluster and HUD (experimental) | ![](docs/main-show-on-both.png) |
-| The HUD map's size, the slider turned | ![](docs/main-hud-size.png) |
-| Keep HUD map over BMW's pop-ups: unticked (the default) and ticked | ![](docs/main-hud-keep-off.png) ![](docs/main-hud-keep-on.png) |
-| HUD disabled after errors | ![](docs/main-hud-disabled.png) |
-| CarPlay | ![](docs/main-carplay.png) |
-| Turn card, and open | ![](docs/main-turn-card.png) ![](docs/main-turn-card-open.png) |
-| From map app (CarPlay) | ![](docs/main-turn-card-carplay-open.png) ![](docs/main-turn-card-carplay.png) |
-| Android Auto | ![](docs/main-aa-on.png) |
-| Android Auto's Zoom | ![](docs/main-aa-zoom.png) |
-| Android Auto alone patched, the cluster map showing | ![](docs/main-aa-only.png) ![](docs/main-aa-only-map.png) |
-| Android Auto not supported | ![](docs/main-aa-unsupported.png) |
-| A change waiting for a restart | ![](docs/main-restart-pending-aa.png) ![](docs/main-restart-pending.png) |
-| The Logs page | ![](docs/logs-page.png) |
-| iDrive 8: General, Show on: Cluster and HUD (experimental) | ![](docs/id8-main-general.png) |
-| iDrive 8: HUD, the size at 75 % | ![](docs/id8-main-hud.png) |
-| iDrive 8: CarPlay and Android Auto, on a cluster that shows the map itself | ![](docs/id8-main-carplay.png) |
-| iDrive 8: the Logs page | ![](docs/id8-logs-page.png) |
+| General and display selection | ![](docs/id8-main-general.png) |
+| HUD size at 75% | ![](docs/id8-main-hud.png) |
+| CarPlay and Android Auto on a cluster with built-in support | ![](docs/id8-main-carplay.png) |
+| Logs | ![](docs/id8-logs-page.png) |
+
+### iDrive 7 settings previews
+
+Each focusable setting has an entry in `src/previews.js`. Keep the choices
+in the same order as the native value list. The header and the initial
+highlight show the saved choice with its own caption and picture. Keep the
+three-choice and four-choice Turn card lists in sync. Only the latter
+includes the CarPlay map app, and the head unit shows one list at a time.
+The Logs page uses the download address to generate its QR code on demand.
+
+- Translate captions in `locales/` and run `node tools/gen_locales.js`.
+  The preview has room for three lines. `node tools/test_i18n.js` checks
+  the captions and the single-line choice labels in every language.
+  It estimates widths by default. Set `BMW_FONT` to a local copy of
+  `BMWTALG.ttf` to measure glyphs in that font. Check wrapping on the
+  head unit too, especially where it uses fallback fonts.
+- The SDK loads `preview-*.png` from
+  `package/rhmiData/variantGroups/Common/images/`. Each illustration
+  uses the top 419 pixels of a 957 × 639 transparent canvas so the caption
+  stays clear. Run `python3 tools/make_previews.py` with Pillow built
+  with libimagequant to redraw the set.
+- `node tools/test_page.js` checks coverage, focus changes, image dimensions
+  and QR replacement on iDrive 7. Hmi8 has its own RHMI description with a native drop-down and a square QR preview.
 
 ### Build and test
 
@@ -293,7 +303,8 @@ Enter starts or stops a fake CarPlay stream.
 | `src/logs_control.js` | the logs socket client |
 | `src/profile_sync.js` | the driver profile in use and its own map settings |
 | `src/qr.js`, `src/qrcodegen.js` | the QR code PNG; Project Nayuki's generator (MIT, `LICENSE-qrcodegen.txt`) |
-| `tools/` | build, fakes, tests, icon |
+| `src/previews.js` | illustrations and captions for settings, choices and Logs |
+| `tools/` | build, fakes, tests, artwork and text measurement |
 | `package/` | the package tree (manifest, RHMI UI, config, CHANGELOG) |
 
 ### License

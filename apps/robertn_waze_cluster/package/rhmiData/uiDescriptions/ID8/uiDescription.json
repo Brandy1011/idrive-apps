@@ -1099,7 +1099,7 @@
         },
         "83": {
           "type": "preview",
-          "name": "wocLogsQr",
+          "name": "wocLogsPreview",
           "rows": [
             {}
           ]

@@ -1,76 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/**
- * robertn_waze_cluster - the control panel for the native
- * waze-on-cluster tool, which puts the CarPlay cluster map on the instrument
- * cluster. It drives the tool entirely from the HMI, so no shell is needed.
- *
- * The main page, one LT_State_Wide list in four sections, each under a
- * header row: General, HUD, CarPlay, Android Auto, then the restart's two
- * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), the Own
- * settings for this driver checkbox (profile_sync.js; greyed while no driver
- * profile is detected), Cluster map (the shared render's map), the Hide
- * BMW's turn box checkbox (the render's setting; a press asks the render to
- * flip it), Turn card (Off, Below the arrow, At the top and, where
- * available, From map app on CarPlay) with Show an example (greyed while
- * off, hidden for the phone's own card), Logs. While any driver
- * has own settings, Show on and the HUD's checkbox, slider and position
- * buttons are greyed until the driver profile
- * is settled (profile_sync.js), and the line under Own settings says when
- * it cannot be read. HUD: HUD map (the map
- * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, the Size
- * slider, Position with Move left, Move right, Move up, Move down and
- * Centre; the checkbox, the slider and the position buttons are greyed
- * while the HUD is off or disabled after errors. CarPlay and Android Auto
- * have the same rows: Status, Patch, Remove patch; CarPlay adds Cluster map
- * colours (a drop-down of Auto, Light and Dark) and the Same Apple Maps view
- * on both screens checkbox (marked while the phone's connection has the
- * other setting), both greyed with a tool without them or while its hooks do
- * not run in carplay, the line under the checkbox while the tool turned it off,
- * then CarPlay Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line
- * under it;
- * Android Auto adds the Zoom slider (a step for each density patchd takes,
- * its text the density, marked (after restart) while the running one
- * differs) and the Hide phone's turn card checkbox. Info rows read "Name:
- * Value"; every on/off setting is a checkbox. One that cannot act now is greyed, and while patchd runs any
- * operation every operation is. Other rows shown and hidden include the
- * line under Own settings while the driver
- * profile cannot be read; the line under Same Apple Maps view on both screens
- * while the tool turned it off; the line under the turn card's rows while a
- * cluster setting keeps the card's manoeuvres away (it names the setting to
- * change); CarPlay Wi-Fi while CarPlay runs over Wi-Fi
- * and patchd knows the band, and its line on 2.4 GHz, CarPlay's last two
- * (only Android Auto's rows move); Restart head unit while a written change
- * waits for the next head-unit start, and the Restart row while it has
- * something to say, the page's last two (no row moves). Once patched, the
- * render puts the map on the cluster whenever the phone streams it, with no
- * button.
- *
- * The Logs page (logs_control.js): Start capture and the Capture row, Save
- * logs and the Saved logs row, the QR code of the address a phone on the
- * car's hotspot downloads the saved archives from, that address, and the
- * archives. The app holds the logs socket while the page is visible; the QR
- * code is a PNG in QR_DIR (RAM), replaced when the address changes.
- *
- * CarPlay's Patch button is enabled for an unpatched or unknown state and Remove
- * patch for a patch, both only with no change pending (waze_cluster_control.js
- * canEnable/canDisable). Android Auto's rows are offered also while one of
- * its changes waits for the next head-unit start, which applies the last:
- * Patch over a waiting Remove patch, Remove patch over a waiting change of
- * the patch, the Zoom slider and the turn card while the patch is planned
- * (canEnableAa, canDisableAa, canZoom, canToggleCard);
- * capture is enabled while the patch daemon is
- * reachable. The app connects both sockets while one of its pages is visible
- * and closes them when it is hidden or the app shuts down; the tools keep
- * running. Moving between its pages hides one before the other shows, so a
- * hide counts only after HIDE_SETTLE_MS. waze_cluster_control.js holds the
- * protocol.
- *
- * Every word on both pages is in the HMI's display language (src/i18n.js),
- * read from HMIContext at start and on each change, which writes every row
- * again; English until then, and without it. The tile's name and the Logs
- * page's title are string ids the HMI shows itself (the RHMI text files).
- */
 'use strict';
 
 const fs = require('fs');
@@ -82,15 +11,8 @@ const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
 const { WazeClusterControl, SHOWN_ON, SHOWN_ON_ID8, MAP_COLOURS, TURN_CARD_MODES } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
+const { MAIN, LOGS, HINTS } = require('./previews.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
-
-let qrPngFn = null;
-function getQrPng() {
-    if (!qrPngFn) {
-        qrPngFn = require('./qr.js').qrPng;
-    }
-    return qrPngFn;
-}
 
 const logger = logging.getSDKLogger();
 
@@ -114,6 +36,7 @@ const AA_ZOOM_NAME = 'wocAaZoom';
 const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
 const TURN_CARD_NAME = 'wocTurnCard';
+const CP_TURN_CARD_NAME = 'wocTurnCardCp';
 const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
 const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
@@ -133,7 +56,8 @@ const LOGS_NAME = 'wocLogs';
 const LOGS_STATE = 'ST_OnlineApps_WazeClusterLogs';
 const LOGS_SAVE = 'wocLogsSave';
 const LOGS_STATUS = 'wocLogsStatus';
-const LOGS_QR = 'wocLogsQr';
+const PREVIEW_NAME = 'wocPreview';
+const LOGS_PREVIEW = 'wocLogsPreview';
 const LOGS_URL = 'wocLogsUrl';
 const LOGS_ROW_NAMES = Array.from({ length: LOGS_ROWS }, (_, i) => `wocLogsRow${i + 1}`);
 const ROW_CHARS = 90;
@@ -164,12 +88,14 @@ class WazeClusterApp extends OnlineApp {
         this._components = {};
         this._actionById = {};
         this._lastPress = {};
+        this._focus = { name: SHOW_ON_NAME };
+        this._logsFocus = CAPTURE_NAME;
         this._written = {};
         this._visible = false;
         this._pages = { main: false, logs: false };
         this._shownPage = 'main';   /* the page last shown, which shows again when the app does */
         this._hideTimer = null;
-        this._qr = { url: undefined, file: null, chain: Promise.resolve() };
+        this._qr = { url: undefined, file: null, next: Date.now(), chain: Promise.resolve() };
         this._sawForeground = false;
         this._shutdownPromise = null;
         this._control = new WazeClusterControl({ log: logger });
@@ -210,7 +136,6 @@ class WazeClusterApp extends OnlineApp {
     }
 
     _appInitialized() {
-        /* the oap-sdk keeps package.json as _packageJson on iDrive 7, packageJson on iDrive 8 */
         const pkg = this._packageJson || this.packageJson || {};
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${pkg.version} starting`);
         this._profiles.start();
@@ -261,7 +186,8 @@ class WazeClusterApp extends OnlineApp {
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
-                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
+                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL], LOGS_ROW_NAMES);
+        if (!this._id8()) names.push(PREVIEW_NAME, CP_TURN_CARD_NAME);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
@@ -301,12 +227,11 @@ class WazeClusterApp extends OnlineApp {
             this._profiles.setOwn(!this._profiles.own);
             this._render();
         });
-        /* The HMI moves the drop-downs' choice and the sliders itself; the
-         * control's state, as asked and then as the render says, decides
-         * what they show; the colours' drop-down and the zoom as asked and
-         * then as patchd says. */
+        // The SDK selects the item before the control can accept or refuse it.
         [[SHOW_ON_NAME, this._shownOnChoices(), (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+            [CP_TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
             [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
+            .filter(([name]) => name !== CP_TURN_CARD_NAME || !this._id8())
             .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
                 delete this._written[`cell:${name}:SelectedItem`];
                 set(values[ev && ev.row]);
@@ -329,6 +254,16 @@ class WazeClusterApp extends OnlineApp {
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
         this._bind(LOGS_SAVE, () => this._logs.save());
+        if (!this._id8()) {
+            this._bindFocus(Object.keys(MAIN), (name, row) => {
+                this._focus = { name, row };
+                this._renderPreview();
+            });
+            this._bindFocus([CAPTURE_NAME, LOGS_SAVE, LOGS_URL].concat(LOGS_ROW_NAMES), (name) => {
+                this._logsFocus = name;
+                this._renderLogsPreview();
+            });
+        }
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which keeps a press delivered twice to one.
         rhmi.on('userEvent', (ev) => {
@@ -400,6 +335,18 @@ class WazeClusterApp extends OnlineApp {
                 this._renderLogs();
             }
         }
+    }
+
+    _bindFocus(names, show) {
+        names.forEach((name) => this._components[name].on('focus', ({ row, value }) => {
+            // Only value lists signal focus by row. Other controls also send
+            // row 0 while the HMI lays out the page, even when hidden.
+            if (this._written[`visible:${name}`] === false) return;
+            const list = MAIN[name] && MAIN[name].choices;
+            if (isTrue(value) || (list && value == null && row != null)) {
+                show(name, row);
+            }
+        }));
     }
 
     _bind(name, handler) {
@@ -562,46 +509,47 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
-    /* A drop-down: its header, its items and the choice at `index`, '—' in
-     * place of the first item while there is none (index < 0). */
-    _writeDropDown(name, header, items, index) {
+    _selectedRow(name) {
+        const c = this._control;
+        if (name === SHOW_ON_NAME) return this._shownOnChoices().indexOf(c.shownOn());
+        if (name === CP_COLOURS_NAME) return MAP_COLOURS.indexOf(c.mapColours());
+        return TURN_CARD_MODES.indexOf(c.turnCard());
+    }
+
+    // ItemSelectionText is the line below the heading when the list is closed.
+    _writeValueList(name, header) {
+        const index = this._selectedRow(name);
         this._writeCell(name, 'HeaderText', header, 'Text');
         const selected = Math.max(index, 0);
         const key = `cell:${name}:${selected}:ItemText`;
         const previous = this._written[key];
-        items.forEach((text, row) => this._writeCell(name, 'ItemText', row === 0 && index < 0 ? '\u2014' : text, 'Text', row));
-        /* Hmi8 refreshes the closed label only when the selection is written. */
+        const choices = MAIN[name].choices;
+        const items = this._id8() ? SHOWN_ON_ID8.map((v) => choices[SHOWN_ON.indexOf(v)]) : choices;
+        items.forEach((choice, row) => {
+            const item = row === 0 && index < 0 ? '—' : t(choice.label);
+            this._writeCell(name, 'ItemText', item, 'Text', row);
+            if (!this._id8()) this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
+        });
+        // Hmi8 refreshes the closed label only when the selection is written.
         if (this._id8() && previous !== this._written[key]) delete this._written[`cell:${name}:SelectedItem`];
         this._writeCell(name, 'SelectedItem', selected, 'UInt');
     }
 
-    /* iDrive clears every item when the row count changes. Repopulate
-     * the menu once the SDK is ready, using the current phone's choice. */
+    // iDrive can retain a blank, focusable row when a value list shrinks.
+    // Swap two fixed lists so a phone change never resizes an open list.
     _writeTurnCard() {
-        const c = this._control, menu = this._components[TURN_CARD_NAME];
-        const items = [t('Off'), t('Below the arrow'), t('At the top')];
-        if (c.hasPhoneCard()) items.push(t('From map app (CarPlay)'));
-        if (this._resizingCard) return;
-        if (menu.getRowCount() !== items.length) {
-            this._resizingCard = true;
-            menu.setRowCount(items.length).then(() => {
-                this._resizingCard = false;
-                for (let row = 0; row < TURN_CARD_MODES.length; row++) {
-                    delete this._written[`cell:${TURN_CARD_NAME}:${row}:ItemText`];
-                }
-                delete this._written[`cell:${TURN_CARD_NAME}:SelectedItem`];
-                this._writeTurnCard();
-            }).catch((err) => {
-                this._resizingCard = false;
-                logger.warn(`Turn card menu failed: ${err && err.message}`);
-            });
-            return;
-        }
-        this._writeDropDown(TURN_CARD_NAME, t('Turn card'), items, TURN_CARD_MODES.indexOf(c.turnCard()));
+        const cp = this._control.hasPhoneCard();
+        const active = cp ? CP_TURN_CARD_NAME : TURN_CARD_NAME;
+        const hidden = cp ? TURN_CARD_NAME : CP_TURN_CARD_NAME;
+        this._writeValueList(active, t('Turn card'));
+        this._setEnabled(active, this._control.canSetTurnCard());
+        this._setVisibleComp(active, true);
+        this._setVisibleComp(hidden, false);
+        if (this._focus.name === hidden) this._focus = { name: active };
     }
 
     /* Enables a component unless it already holds that state (the
-     * drop-down and the slider have no setEnabled, only the property). */
+     * value list and the slider have no setEnabled, only the property). */
     _setEnabled(name, enabled) {
         const key = `enabled:${name}`;
         if (this._written[key] !== enabled) {
@@ -640,7 +588,7 @@ class WazeClusterApp extends OnlineApp {
         const c = this._control;
         [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [AA_ENABLE_NAME, t('Patch')], [AA_DISABLE_NAME, t('Remove patch')],
             [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
-            [HEAD_HUD_NAME, t('HUD')],
+            [HEAD_HUD_NAME, t('Head-up display')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
@@ -658,7 +606,7 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
-        this._writeDropDown(CP_COLOURS_NAME, t('Cluster map colours'), [t('Auto'), t('Light'), t('Dark')], MAP_COLOURS.indexOf(c.mapColours()));
+        if (!this._id8()) this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'));
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
         const sameViewOff = c.sameViewDroppedText();
@@ -686,9 +634,7 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(LAYOUTS_PENDING_NAME, layoutsPending !== '');
         const hide = c.hideGuidance();
         const unavailable = c.guidanceUnavailable();
-        this._writeDropDown(SHOW_ON_NAME, t('Show on'), this._id8() ? [t('Cluster'), t('Cluster and HUD (experimental)')]
-            : [t('Cluster'), t('HUD (experimental)'), t('Cluster and HUD (experimental)'), t('Off')],
-            this._shownOnChoices().indexOf(c.shownOn()));
+        this._writeValueList(SHOW_ON_NAME, t('Show on'));
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));
@@ -707,7 +653,6 @@ class WazeClusterApp extends OnlineApp {
         } else {
             this._writeTurnCard();
         }
-        this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setVisibleComp(TURN_CARD_SHOW_NAME, !this._id8() && c.turnCard() !== 'phone');
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
@@ -729,6 +674,60 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+        this._renderPreview();
+        this._renderLogsPreview();
+    }
+
+    _hint(name) {
+        const c = this._control;
+        if (name.startsWith('wocHud')) {
+            if (c.hudOn() === false) {
+                return HINTS.hud;
+            }
+            if (c.hudDisabled()) {
+                return HINTS.hudDisabled;
+            }
+        }
+        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
+            return HINTS.cluster;
+        }
+        if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
+            return HINTS.example;
+        }
+        if ((name === CP_COLOURS_NAME || name === CP_SAME_VIEW_NAME) && !c.canSetCarplayView()) {
+            return HINTS.carplay;
+        }
+        if ((name === AA_ZOOM_NAME || name === AA_CARD_NAME) && !c.busy() && !c.aaSettingsAvailable()) {
+            return c.canEnableAa() ? HINTS.aaPatch : HINTS.aaStatus;
+        }
+        return null;
+    }
+
+    _renderPreview() {
+        if (this._id8()) return;
+        const { name, row } = this._focus;
+        const item = MAIN[name];
+        // Opening a list need not send a new focus event for its saved row.
+        // The header's row (UINT_MAX) and the initial highlight share a preview.
+        const choice = item.choices && (item.choices[row] || item.choices[this._selectedRow(name)]);
+        const { image, text: caption } = choice || item;
+        const text = this._hint(name) || caption;
+        this._writeCell(PREVIEW_NAME, 'Description', t(text), 'Text', 0);
+        this._writeCell(PREVIEW_NAME, 'Illustration', 'preview-' + image + '.png', 'ResourceId', 0);
+    }
+
+    _renderLogsPreview() {
+        if (this._id8()) return;
+        let text;
+        if (this._logsFocus === CAPTURE_NAME) {
+            const c = this._control;
+            text = c.capturing() ? LOGS.stop : c.captureState.error ? LOGS.failed : LOGS.capture;
+        } else if (this._logsFocus === LOGS_SAVE) {
+            text = LOGS.save;
+        } else {
+            text = this._logs.url() ? LOGS.download : LOGS.hotspot;
+        }
+        this._writeCell(LOGS_PREVIEW, 'Description', t(text), 'Text', 0);
     }
 
     _renderLogs() {
@@ -740,47 +739,80 @@ class WazeClusterApp extends OnlineApp {
         this._write(LOGS_URL, this._logs.urlText());
         this._setEnabled(LOGS_SAVE, this._logs.canSave());
         const rows = this._logs.rows();
-        LOGS_ROW_NAMES.forEach((name, i) => this._write(name, oneRow(rows[i])));
-        if (this._pages.logs) {
-            this._showQr(this._logs.url());
+        LOGS_ROW_NAMES.forEach((name, i) => {
+            this._write(name, oneRow(rows[i]));
+            this._setVisibleComp(name, !!rows[i]);
+        });
+        this._renderLogsPreview();
+        this._showQr(this._logs.url());
+    }
+
+    // A code belongs to one download address. Serialise replacements because
+    // the HMI can still be reading a file until its replacement is flushed.
+    _showQr(url) {
+        const qr = this._qr;
+        if (qr.url === url) {
+            return;
+        }
+        qr.url = url;
+        qr.chain = qr.chain.then(() => this._replaceQr(url)).catch((err) => {
+            if (qr.url === url) {
+                qr.url = undefined;
+            }
+            logger.warn(`QR code failed: ${err && err.message}`);
+        });
+    }
+
+    async _replaceQr(url) {
+        const qr = this._qr;
+        if (this._shutdownPromise || qr.url !== url) {
+            return;
+        }
+        const rhmi = this.rhmiApplication;
+        const bundle = rhmi.getResourceBundle();
+        const show = async (image) => {
+            await this._components[LOGS_PREVIEW].setValue(0, this._id8() ? 'Graphic' : 'Illustration', image, 'ResourceId');
+            await rhmi.flush();
+        };
+        // A missing hotspot or a failed registration must never leave a
+        // scannable code for an expired address on the page.
+        if (qr.file || !url) {
+            await show('preview-logs.png');
+            if (qr.file) {
+                await this._retireQr(bundle, qr.file);
+                qr.file = null;
+            }
+        }
+        if (!url || this._shutdownPromise || qr.url !== url) {
+            return;
+        }
+        const file = this._writeQr(url);
+        try {
+            await bundle.createResourceHandles([file]);
+            if (!this._shutdownPromise && qr.url === url) {
+                await show(file);
+                qr.file = file;
+            }
+        } finally {
+            if (qr.file !== file) {
+                await this._retireQr(bundle, file);
+            }
         }
     }
 
-    /* Writes url's QR code (none: a blank square) as a new file and shows it,
-     * then removes the one it replaced. */
-    _showQr(url) {
-        const rhmi = this.rhmiApplication;
-        if (this._qr.url === url || !rhmi) {
-            return this._qr.chain;
-        }
-        this._qr.url = url;
-        this._qr.chain = this._qr.chain.then(() => {
-            /* the HMI reads the picture: the folder and the file world-readable */
-            try {
-                fs.mkdirSync(QR_DIR);
-            } catch (e) {
-                if (e.code !== 'EEXIST') {
-                    throw e;
-                }
+    _writeQr(url) {
+        try {
+            fs.mkdirSync(QR_DIR);
+        } catch (err) {
+            if (err.code !== 'EEXIST') {
+                throw err;
             }
-            fs.chmodSync(QR_DIR, 0o755);
-            const file = path.join(QR_DIR, `qr_${Date.now()}.png`);
-            fs.writeFileSync(file, getQrPng()(url).png);
-            fs.chmodSync(file, 0o644);
-            const bundle = rhmi.getResourceBundle();
-            const old = this._qr.file;
-            return Promise.resolve(bundle.createResourceHandles([file]))
-                .then(() => this._components[LOGS_QR].setValue(0, 'Graphic', file, 'ResourceId'))
-                .then(() => rhmi.flush())
-                .then(() => {
-                    this._qr.file = file;
-                    return old ? this._retireQr(bundle, old) : undefined;
-                });
-        }).catch((err) => {
-            this._qr.url = undefined;
-            logger.warn(`QR code failed: ${err && err.message}`);
-        });
-        return this._qr.chain;
+        }
+        fs.chmodSync(QR_DIR, 0o755);
+        const file = path.join(QR_DIR, `qr_${this._qr.next++}.png`);
+        fs.writeFileSync(file, require('./qr.js').qrPng(url, this._id8()));
+        fs.chmodSync(file, 0o644);
+        return file;
     }
 
     _retireQr(bundle, file) {
@@ -815,14 +847,8 @@ class WazeClusterApp extends OnlineApp {
         this._control.close();
         this._logs.close();
         this._profiles.stop();
-        if (this._qr.file) {
-            try {
-                fs.unlinkSync(this._qr.file);
-            } catch (e) {
-                /* gone already */
-            }
-        }
-        this._shutdownPromise = Promise.resolve()
+        this._shutdownPromise = this._qr.chain
+            .then(() => this._qr.file && this._retireQr(this.rhmiApplication.getResourceBundle(), this._qr.file))
             .then(() => this.destroyBundles().catch((err) =>
                 logger.info(`destroyBundles: ${err && err.message}`)))
             .then(() => process.exit(0));

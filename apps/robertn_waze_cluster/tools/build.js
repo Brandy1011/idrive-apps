@@ -8,8 +8,7 @@
  *   node tools/build.js [--sdk <donor .tgz|.js>]      (or MGU_SDK_DONOR)
  *
  *  1. Writes src/locales.js and the RHMI text files from locales/
- *     (tools/gen_locales.js), and iDrive 8's RHMI description from iDrive
- *     7's (tools/gen_rhmi_id8.js).
+ *     (tools/gen_locales.js).
  *  2. Packs the source package robertn_waze_cluster@<version>.src.tgz:
  *     mgu-app.json, the modules (src/) and the staged tree
  *     (tools/oap_link.js). The catalog publishes it with "build": "unit";
