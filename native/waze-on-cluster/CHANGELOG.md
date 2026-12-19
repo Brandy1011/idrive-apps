@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Maps on cluster can switch between the centred CarPlay map and the wider
+safe area for the map app's own turn card during a drive. Android Auto
+keeps its turn card settings.
+
 ## 0.18.0
 
 Apps that host the map can declare map layouts of their own; the map is

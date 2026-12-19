@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
+to give your iPhone more room and let the map app show its own directions.
+
 ## 0.9.0
 
 While a map layout an app installed waits for your phone to connect again,

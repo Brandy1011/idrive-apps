@@ -11,10 +11,9 @@
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
- * flip it), Turn card (a drop-down of Off, Below the arrow and At the top,
- * the render's setting, greyed while the map is off on the cluster or the
- * render has no turn card) with
- * Show an example (greyed while the card is off), Logs. While any driver
+ * flip it), Turn card (Off, Below the arrow, At the top and, where
+ * available, From map app on CarPlay) with Show an example (greyed while
+ * off, hidden for the phone's own card), Logs. While any driver
  * has own settings, Show on and the HUD's checkbox, slider and position
  * buttons are greyed until the driver profile
  * is settled (profile_sync.js), and the line under Own settings says when
@@ -34,8 +33,8 @@
  * its text the density, marked (after restart) while the running one
  * differs) and the Hide phone's turn card checkbox. Info rows read "Name:
  * Value"; every on/off setting is a checkbox. One that cannot act now is greyed, and while patchd runs any
- * operation every operation is. Every row stays on the page but seven, the
- * only rows shown and hidden: the line under Own settings while the driver
+ * operation every operation is. Other rows shown and hidden include the
+ * line under Own settings while the driver
  * profile cannot be read; the line under Same Apple Maps view on both screens
  * while the tool turned it off; the line under the turn card's rows while a
  * cluster setting keeps the card's manoeuvres away (it names the setting to
@@ -558,6 +557,31 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(name, 'SelectedItem', Math.max(index, 0), 'UInt');
     }
 
+    /* iDrive clears every item when the row count changes. Repopulate
+     * the menu once the SDK is ready, using the current phone's choice. */
+    _writeTurnCard() {
+        const c = this._control, menu = this._components[TURN_CARD_NAME];
+        const items = [t('Off'), t('Below the arrow'), t('At the top')];
+        if (c.hasPhoneCard()) items.push(t('From map app (CarPlay)'));
+        if (this._resizingCard) return;
+        if (menu.getRowCount() !== items.length) {
+            this._resizingCard = true;
+            menu.setRowCount(items.length).then(() => {
+                this._resizingCard = false;
+                for (let row = 0; row < TURN_CARD_MODES.length; row++) {
+                    delete this._written[`cell:${TURN_CARD_NAME}:${row}:ItemText`];
+                }
+                delete this._written[`cell:${TURN_CARD_NAME}:SelectedItem`];
+                this._writeTurnCard();
+            }).catch((err) => {
+                this._resizingCard = false;
+                logger.warn(`Turn card menu failed: ${err && err.message}`);
+            });
+            return;
+        }
+        this._writeDropDown(TURN_CARD_NAME, t('Turn card'), items, TURN_CARD_MODES.indexOf(c.turnCard()));
+    }
+
     /* Enables a component unless it already holds that state (the
      * drop-down and the slider have no setEnabled, only the property). */
     _setEnabled(name, enabled) {
@@ -657,9 +681,10 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        this._writeDropDown(TURN_CARD_NAME, t('Turn card'), [t('Off'), t('Below the arrow'), t('At the top')], TURN_CARD_MODES.indexOf(c.turnCard()));
+        this._writeTurnCard();
         this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
+        this._setVisibleComp(TURN_CARD_SHOW_NAME, c.turnCard() !== 'phone');
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
         const cardHint = c.turnCardHint();
         this._write(TURN_CARD_HINT_NAME, cardHint);

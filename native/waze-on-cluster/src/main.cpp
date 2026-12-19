@@ -79,7 +79,7 @@ const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.
 
 /* turn_card_blocked: why the turn card gets no manoeuvres
  * (cluster_nav_view.h), "" when nothing keeps them away. */
-std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked)
+std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const char *turn_card_blocked)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -92,7 +92,8 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           ",\"turn_card\":" + json_escape(turn_card) +
+           ",\"turn_card\":" + json_escape(card.name()) +
+           (card.offers_phone() ? (card.phone() ? ",\"carplay_card\":1" : ",\"carplay_card\":0") : "") +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
            /* only while BMW's own route keeps the map away */
@@ -122,8 +123,7 @@ public:
             log_info("guide: BMW's turn box %s while the map shows", guide_->hide() ? "hidden" : "shown");
             feeds_->set_guide_hold(guide_->hide());
         } else if (cmd == "turn_card" && msg.count("mode") && card_->set(msg.at("mode"))) {
-            /* the turn card over the map off, or where it goes (turn_card_setting.h) */
-            log_info("turn card: %s", card_->name());
+            log_info("turn card: %s", msg.at("mode").c_str());
             feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
@@ -332,8 +332,9 @@ public:
         }
     }
 
-    /* Each pass of the main loop. */
-    void tick(int64_t now, const std::string &wanted, VideoProducer *producer)
+    bool has_phone_layout() const { return p_[kCarPlay].state.has_phone_layout(); }
+
+    void tick(int64_t now, const std::string &wanted, bool phone, VideoProducer *producer)
     {
         if (now - read_ms_ >= kReadMs) {
             read_ms_ = now;
@@ -390,7 +391,7 @@ public:
         }
         for (int k = 0; k < kProjections; k++) {
             Projection &p = p_[k];
-            p.state.set_desired(wanted.empty() ? kMapLayout : wanted);
+            p.state.set_desired(k == kCarPlay && phone && wanted.empty() ? kPhoneLayout : wanted);
             std::string text, err;
             if (p.state.request(now, &text)) {
                 if (write_request(p.request_file, text, &err))
@@ -658,8 +659,9 @@ int serve(Config cfg)
         const int64_t now = now_ms();
         server.tick(now);
         feed.set_bmw_route(guided && guidance.bmw_route());
-        /* the map's host's layout, unless a test asks for one */
-        layouts.tick(now, server.test_layout().empty() ? feed.host_layout() : server.test_layout(), &producer);
+        /* Hosts choose their own layout. A HUD on its own keeps the map alone. */
+        const bool phone = card.phone() && feed.cluster() && !feed.cluster()->hosted();
+        layouts.tick(now, server.test_layout().empty() ? feed.host_layout() : server.test_layout(), phone, &producer);
         uint64_t id = 0;
         bool same = false;
         OutputPart part;
@@ -696,8 +698,8 @@ int serve(Config cfg)
             map_aa = provider == 2;
         else if (producer.sequence(&seq_w, &seq_h))
             map_aa = alt_state != AltScreen::Connected && ((seq_w == 1280 && seq_h == 720) || (seq_w == 1920 && seq_h == 1080));
-        if (card.set_android_auto(map_aa)) {
-            log_info("turn card: %s, the map %s's and no choice saved", card.name(), map_aa ? "Android Auto" : "CarPlay");
+        if (card.set_projection(map_aa, layouts.has_phone_layout())) {
+            log_info("turn card: %s on %s", card.phone() ? "phone" : card.name(), map_aa ? "Android Auto" : "CarPlay");
             feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
         }
         const VideoProducer::StreamState st = producer.update_live(live, now);
@@ -736,7 +738,7 @@ int serve(Config cfg)
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
                      (fs.hud_state != "off" && fs.hud_state != "idle");
-            status = status_line(fs, card.name(),
+            status = status_line(fs, card,
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()));

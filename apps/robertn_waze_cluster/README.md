@@ -69,14 +69,18 @@ The app is in the head unit's display language.
   brought a map layout of its own; reconnect your phone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
-- **Turn card:** the next manoeuvre (arrow, distance, road), the arrival
-  time and the time left drawn over the cluster map during a route: **At the top** (the
-  default), **Below the arrow** or **Off**. With CarPlay, your phone draws no
-  turn card or arrival time of its own on the cluster map. Android Auto draws
-  its own, so ours shows over it only once you choose a place.
-- **Show an example:** an example turn card on the cluster for 10 seconds,
-  to see where it sits.
-- While the turn card is on and the navigation guides with the map on the
+- **Turn card** puts the next manoeuvre, arrival time and time left **At
+  the top** (the CarPlay default) or **Below the arrow**. Choose **Off**
+  to hide this card. Android Auto draws its own, so ours shows over it
+  only once you choose a place.
+- On supported CarPlay setups, **From map app (CarPlay)** gives the phone
+  a wider area and lets the app draw its own directions. Each app decides
+  what to show. The card can cover more of the map, Waze may omit it and
+  Yandex may put the arrow to the left. Pick any of the other three choices
+  to return to the centred layout. The Android Auto setting is preserved.
+- **Show an example** previews our card on the cluster for 10 seconds.
+  This button is hidden when the map app draws the card.
+- While our turn card is on and the navigation guides with the map on the
   cluster, the cluster's central display area set to Off or Assisted
   Driving View leaves the card without manoeuvres; a line under these then
   says what to set: `Instrument cluster › Central display area: Map view or
@@ -216,6 +220,7 @@ the same `{n}`, and every HMI language its text file.
 | HUD disabled after errors | ![](docs/main-hud-disabled.png) |
 | CarPlay | ![](docs/main-carplay.png) |
 | Turn card, and open | ![](docs/main-turn-card.png) ![](docs/main-turn-card-open.png) |
+| From map app (CarPlay) | ![](docs/main-turn-card-carplay-open.png) ![](docs/main-turn-card-carplay.png) |
 | Android Auto | ![](docs/main-aa-on.png) |
 | Android Auto's Zoom | ![](docs/main-aa-zoom.png) |
 | Android Auto alone patched, the cluster map showing | ![](docs/main-aa-only.png) ![](docs/main-aa-only-map.png) |
