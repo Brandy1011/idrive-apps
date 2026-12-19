@@ -262,8 +262,8 @@ int main()
         r.sequence("1920x900", 2, 30);
         expect(r.pictures == std::vector<uint8_t>({10, 11, 12, 20, 21, 30, 31}), "iDrive 8: every picture of each size");
         expect(count("vpp 48,58,1376,790") == 5 && count("vpp 560,150,800,460") == 2, "iDrive 8: high and mid crops");
-        expect(count("init 1920x900") == 2 && count("init 1920x720") == 1, "iDrive 8: a sequence set up for each change of size");
-        expect(count("vpp-init 48,58,1376,790") == 2 && count("vpp-init 560,150,800,460") == 1, "iDrive 8: VPP set up for each rect");
+        expect(count("init 1920x900") == 1 && count("init 1920x720") == 0, "iDrive 8: both layouts fit the high display surfaces");
+        expect(count("vpp-reset 48,58,1376,790 612x352") == 1 && count("vpp-reset 560,150,800,460 612x352") == 1, "iDrive 8: VPP set up for each rect");
     }
     {
         /* A compatible SPS that makes a sequence croppable: a larger stream,

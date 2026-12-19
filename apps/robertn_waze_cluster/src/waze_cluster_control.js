@@ -941,10 +941,7 @@ class WazeClusterControl extends EventEmitter {
     _mapState() {
         /* iDrive 8 coded for its IC box (built in): the cluster shows CarPlay's map without a patch */
         const ps = this.patchStatus, builtIn = !!(ps && /^built in on this cluster/.test(ps.conflict || ''));
-        if (this.native() && builtIn && this.render.link === 'up') {
-            return t('Shown by the cluster');
-        }
-        if ((!this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
+        if ((!(this.native() && builtIn) && !this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
             return t('Off');
         }
         if (this.render.link !== 'up') {
@@ -966,7 +963,7 @@ class WazeClusterControl extends EventEmitter {
         case 'unsupported':
             return t('Unavailable');
         case 'native':
-            return t('Shown by the cluster');
+            return rs.reason === 'Waiting for the phone' ? t('Waiting for the phone') : t('Shown by the cluster');
         default:
             return (rs && rs.reason) || t('Waiting for the phone');
         }

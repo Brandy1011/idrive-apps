@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* iDrive 8: the cluster (an IC box) asks for CarPlay's cluster stream and
- * draws the map itself once the patch makes CarPlay offer it (patch/PATCH.md
+ * draws the map itself when CarPlay offers it (patch/PATCH.md
  * "carplay.conf"), so this service never draws on the cluster there. It
  * joins the same AVB stream as one more receiver, as on iDrive 7, decodes it
  * and shows the map on the HUD only. A receiver only listens: the stream is
@@ -32,10 +32,10 @@ inline LayoutCrop mid_hud(uint32_t w, uint32_t h)
 /* s as the app reads it on iDrive 8: the cluster's part the cluster's own
  * map, the HUD's part left as it is but for its default size, iDrive 8's
  * widest also while the renderer is not connected. */
-inline void native_cluster(FeedStatus *s)
+inline void native_cluster(FeedStatus *s, bool live)
 {
     s->state = "native";
-    s->reason = "Shown by the cluster";
+    s->reason = live ? "Shown by the cluster" : "Waiting for the phone";
     s->stream_reason = false;
     s->target.clear();
     s->page.clear();

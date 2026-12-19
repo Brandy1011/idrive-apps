@@ -1582,7 +1582,7 @@ static void idrive8_hud()
         run(r, [&](int64_t now) { feeds.poll(now); });
         FeedStatus st = feeds.status("decode", "");
         const std::string hud_state = st.hud_state;
-        native_cluster(&st);
+        native_cluster(&st, true);
         ok("iDrive 8, the HUD on: the HUD's part the HUD feed's", st.hud && hud_state != "off" && st.hud_state == hud_state);
         const bool on_map = std::any_of(r.ops.begin(), r.ops.end(), [&](const std::string &o) {
             return o.find("\"layer\"") != std::string::npos && field(o, "target") == "map";
@@ -1591,7 +1591,7 @@ static void idrive8_hud()
         feeds.set_hud(false);
         run(r, [&](int64_t now) { feeds.poll(now); });
         st = feeds.status("decode", "");
-        native_cluster(&st);
+        native_cluster(&st, true);
         ok("iDrive 8, the HUD off: the HUD's part off", !st.hud && st.hud_state == "off");
     }
     {
@@ -1601,7 +1601,8 @@ static void idrive8_hud()
         MapFeed feed(fc);
         FeedStatus st = feed.status("d", "");
         const unsigned away = st.hud_standard_pct;
-        native_cluster(&st);
+        native_cluster(&st, false);
+        ok("iDrive 8 without a stream: waiting", st.reason == "Waiting for the phone");
         ok("iDrive 8, the renderer not connected: the HUD's default still its widest", away == 0 && st.hud_standard_pct == 85);
     }
     {

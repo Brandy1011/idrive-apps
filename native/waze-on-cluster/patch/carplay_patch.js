@@ -443,14 +443,16 @@ function header(target, buf, c) {
 /* The build's patch state for the usage statistics (patch_report.js):
  * every edit classify reads, the first four required. */
 function reportOf(buf, c) {
+    var refusal = displayRefusal(buf, c);
     var names = c.ok ? Object.keys(c).filter(function (k) { return c[k] && typeof c[k].state === 'string'; }) : EDITS;
     return report.entry('carplay', c.loc, sha256(buf), names.map(function (e) {
         var s = c.ok ? c[e] : null;
         if (!s) return [e, 'other', c.reason];
+        if (e === 'variant' && refusal) return [e, 'refused', refusal];
         if (s.config || s.state === 'config') return [e, 'skipped', 'managed by the cluster'];
         if (s.state === 'unknown' || (s.state === 'absent' && EDITS.indexOf(e) >= 0)) return [e, 'refused', s.reason];
         return s.state === 'absent' ? [e, 'skipped', s.reason] : [e, 'applied'];
-    }), c.ok && !unrecognised(c).length);
+    }), c.ok && !refusal && !unrecognised(c).length);
 }
 
 /* Matching the display builder alone says nothing about the cluster's

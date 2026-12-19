@@ -591,7 +591,7 @@ int serve(Config cfg)
     }
     MapFeeds feed(fc, !id8 && cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    if (!id8) feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
     Server server(&feed, &guide, &card, id8);
     Control control(&server);
     server.set_control(&control);
@@ -721,8 +721,6 @@ int serve(Config cfg)
                 native.resumed(now, (int64_t)boot.tv_sec * 1000 + boot.tv_nsec / 1000000))
                 producer.rejoin_avb();
         }
-        const bool live = id8 ? native.live(alt_state, producer.last_frame_ms(), now, vc.stall_ms)
-                              : liveness.live(alt_state, producer.last_frame_ms(), now);
         /* Whose map it is: the phone whose guidance the navigation shows
          * (guidingProvider: 1 CarPlay, 2 Android Auto); while none or not
          * known, Android Auto's while its stream is the 1280x720 or
@@ -739,6 +737,11 @@ int serve(Config cfg)
             log_info("turn card: %s on %s", card.phone() ? "phone" : card.name(), map_aa ? "Android Auto" : "CarPlay");
             feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
         }
+        /* Stream 15 is shared. Only mirror known CarPlay cluster pictures. */
+        const bool live = id8 ? native.live(alt_state, producer.last_frame_ms(), now, vc.stall_ms) &&
+                                    provider != 2 && producer.sequence(&seq_w, &seq_h) &&
+                                    seq_w == 1920 && (seq_h == 900 || seq_h == 720)
+                              : liveness.live(alt_state, producer.last_frame_ms(), now);
         const VideoProducer::StreamState st = producer.update_live(live, now);
         producer.set_pictures(feed.wants_frames());
         feed.set_stream(live, st.frozen, st.picture);
@@ -776,7 +779,7 @@ int serve(Config cfg)
             /* iDrive 8's cluster feed is always off: only the HUD's counts there */
             active = live || control.owner_fd() >= 0 || (fs.state != "idle" && !(id8 && fs.state == "off")) ||
                      (fs.hud_state != "off" && fs.hud_state != "idle");
-            if (id8) native_cluster(&fs);
+            if (id8) native_cluster(&fs, live);
             status = status_line(fs, card,
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),

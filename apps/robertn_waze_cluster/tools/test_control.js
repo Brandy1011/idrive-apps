@@ -755,6 +755,16 @@ test('iDrive 8: the HUD map chosen beside the cluster\'s own map, sized and move
     /* a cluster coded for its IC box: CarPlay built in, the cluster's map shown all the same */
     patch._broadcast({ ev: 'status', state: 'original', panel: null, mode: null, conflict: 'built in on this cluster (kombi ic_box_high: CarPlay and Android Auto stream the cluster map themselves)' });
     await until('built in', () => c.statusText() === 'Status: Built in' && c.mapText() === 'Cluster map: Shown by the cluster');
+    assert(c.canChooseShownOn() && !c.canEnable() && !c.canSetTurnCard());
+    render.announce('native', 'Waiting for the phone');
+    await until('built in without a stream', () => c.mapText() === 'Cluster map: Waiting for the phone');
+    c.showOn('off');
+    c.showOn('hud');
+    assert.strictEqual(c.shownOn(), 'cluster');
+    patch._broadcast({ ev: 'status', state: 'original', conflict: 'not supported on this cluster (coding unreadable)' });
+    await until('unreadable coding', () => !c.canChooseShownOn() && !c.canEnable());
+    c.showOn('both');
+    assert.strictEqual(c.shownOn(), 'cluster');
     c.close();
 });
 

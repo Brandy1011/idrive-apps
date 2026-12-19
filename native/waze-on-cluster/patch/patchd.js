@@ -1345,8 +1345,7 @@ function readAaState(cb, fresh, low) {
 }
 /* The conflict of a coding a status read (codingOf: its name, or null when
  * it is unreadable), in the patchers' words (coding.js codingRefusal):
- * every coding but high_4_1 has one; an unreadable coding has none and is
- * patched as high_4_1. */
+ * only iDrive 7 accepts unreadable coding as high_4_1. */
 function codingConflict(coding, target) {
     if (headUnit.generation() === 8) {
         if (target === AA) return 'no Android Auto patch on iDrive 8';
