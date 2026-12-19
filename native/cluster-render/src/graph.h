@@ -728,6 +728,21 @@ public:
     virtual int animate(int node, const Animation &a) = 0;
     virtual void stop(int anim) = 0;
 
+    /* Cut-outs (Gpu::cutouts): no quad of this scene draws inside any of
+     * rects, so what is below the scene shows through there (a pop-up of the
+     * display's own). A quad of effect (any; its colour is never written)
+     * marks each rect first in every 2D pass, by the stencil and the depth
+     * buffer, and every quad skips marked pixels, a mesh part by the stencil
+     * alone; each 2D pass after the first begins by setting the depth over the
+     * scene to the far plane's. Empty rects: none. False where it was
+     * refused. */
+    virtual bool cutout(int effect, const std::vector<Rect> &rects)
+    {
+        (void)effect;
+        (void)rects;
+        return false;
+    }
+
     /* Sends everything changed since the last flush as one update, tagged. */
     virtual bool flush(uint64_t tag) = 0;
 
@@ -895,6 +910,8 @@ public:
     /* Whether a loaded file's animation sequences can be played
      * (FileScene::play). */
     virtual bool sequences() { return false; }
+    /* Whether a scene takes cut-outs (Graph::cutout). */
+    virtual bool cutouts() { return false; }
     /* Compiles an effect: GLSL ES 1.00 (the HMI's own effects are). The
      * renderer fills these uniforms where a shader declares them: u_mvp,
      * u_mv, u_m, u_v, u_p (mat4: model-view-projection, model-view, model,

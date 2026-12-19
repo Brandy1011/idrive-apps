@@ -154,16 +154,26 @@ void Client::disconnect(int64_t now_ms)
     in_.clear();
     hosts.clear();
     /* The newest frame each video layer was given stays its last: the one
-     * on its way, then any still waiting. */
+     * on its way, then any still waiting, else the last slot written to its
+     * shared buffer before unmapping. */
     if (!cur_px_.empty())
         keep_last(last_frame_ref_, &cur_px_);
     for (auto &f : frames_)
         keep_last(f.first, &f.second.px);
+    for (auto &kv : shm_) {
+        const Shm &m = kv.second;
+        if (m.map && m.last_slot >= 0) {
+            auto l = layers_.find(kv.first);
+            if (l != layers_.end() && l->second.kind == "video" && l->second.last.empty()) {
+                const uint8_t *src = m.map + kShmHeader + (size_t)m.last_slot * m.slot_bytes;
+                l->second.last.assign(src, src + m.slot_bytes);
+            }
+        }
+        shm_close(&kv.second);
+    }
     for (auto &kv : layers_)
         kv.second.sent = false;
-    repeats_ = always_packed_ = preload_ = others_fps_ = render_state_ = samplers_ = host_layers_ = host_hide_ = fresh_ms_ = canvas_ = curves_ = nodes_ = draw_ = instances_ = cube_ = values_ = shm_frames_ = scene_anim_ = over_order_ = text_ = false;
-    for (auto &kv : shm_)
-        shm_close(&kv.second);
+    repeats_ = always_packed_ = preload_ = others_fps_ = render_state_ = samplers_ = host_layers_ = host_hide_ = host_layout_ = fresh_ms_ = canvas_ = curves_ = nodes_ = draw_ = instances_ = cube_ = values_ = shm_frames_ = bin_slot_ = scene_anim_ = over_order_ = text_ = false;
     shm_.clear();
     shm_due_.clear();
     if (cur_fd_ >= 0)
@@ -174,6 +184,11 @@ void Client::disconnect(int64_t now_ms)
         fps_cap_app.clear();
         if (on_fps_cap)
             on_fps_cap(0, "");
+    }
+    if (!quarantine.empty()) {
+        quarantine.clear();
+        if (on_quarantine)
+            on_quarantine("");
     }
     cur_.clear();
     cur_px_.clear();
@@ -254,6 +269,7 @@ void Client::read_events()
             samplers_ = j["samplers"] == "1";
             host_layers_ = j["host_layers"] == "1";
             host_hide_ = j["host_hide"] == "1";
+            host_layout_ = j["host_layout"] == "1";
             fresh_ms_ = j["fresh_ms"] == "1";
             canvas_ = j["canvas"] == "1";
             curves_ = j["curves"] == "1";
@@ -263,6 +279,7 @@ void Client::read_events()
             cube_ = j["cube"] == "1";
             values_ = j["values"] == "1";
             shm_frames_ = j["shm_frames"] == "1";
+            bin_slot_ = j["bin_slot"] == "1";
             if (shm_frames_)
                 for (const auto &kv : layers_)
                     if (kv.second.kind == "video" && !held(kv.first))
@@ -317,6 +334,10 @@ void Client::read_events()
         } else if (ev == "budget" && on_budget) {
             on_budget((unsigned)std::strtoul(j["cap_kb_per_s"].c_str(), nullptr, 10),
                       (unsigned)std::strtoul(j["max_kb_per_s"].c_str(), nullptr, 10), j["reason"]);
+        } else if (ev == "quarantine") {
+            quarantine = j["reason"].empty() ? std::string("quarantined") : j["reason"];
+            if (on_quarantine)
+                on_quarantine(quarantine);
         } else if (ev == "fps_cap") {
             fps_cap = (unsigned)std::strtoul(j["fps"].c_str(), nullptr, 10);
             fps_cap_app = fps_cap ? j["app"] : std::string();
@@ -332,6 +353,7 @@ void Client::read_events()
             h.target = j["target"];
             h.into = j["into"];
             h.shown = j["shown"] == "1";
+            h.layout = j["layout"];
             int *ints[] = {&h.x, &h.y, &h.src_x, &h.src_y};
             unsigned *sizes[] = {&h.w, &h.h, &h.src_w, &h.src_h};
             const char *const ik[] = {"x", "y", "src_x", "src_y"}, *const sk[] = {"w", "h", "src_w", "src_h"};
@@ -381,13 +403,17 @@ void Client::write_out()
                     it = frames_.begin();
                 last_frame_ref_ = it->first;
                 if (shm_frame(it->first, it->second.px)) {
-                    /* copied into a slot: sent as soon as its message is */
+                    /* copied into a slot: sent as soon as its message is; the
+                     * slot holds the last frame so l.last stays empty */
                     auto l = layers_.find(it->first);
-                    if (l != layers_.end())
+                    if (l != layers_.end()) {
                         l->second.sent = true;
-                    keep_last(it->first, &it->second.px);
+                        if (!l->second.last.empty())
+                            std::vector<uint8_t>().swap(l->second.last);
+                    }
+                    recycle_spare(&it->second.px);
                 } else {
-                    cur_.swap(it->second.head);
+                    cur_ = frame_head(it->first, it->second.id, {}, it->second.px.size());
                     cur_px_.swap(it->second.px);
                 }
                 frames_.erase(it);
@@ -446,14 +472,14 @@ void Client::write_out()
 
 void Client::queue(const std::string &json)
 {
-    if (fd_ < 0)
+    if (fd_ < 0 || !quarantine.empty())   /* quarantined: the service drops it */
         return;
     ctl_.push_back(encode(kJson, json));
 }
 
 void Client::queue_message(const std::string &msg)
 {
-    if (fd_ >= 0)
+    if (fd_ >= 0 && quarantine.empty())   /* quarantined: the service drops it */
         ctl_.push_back(msg);
 }
 
@@ -495,7 +521,8 @@ std::vector<std::pair<std::string, std::string>> Client::fields(const char *op, 
         {"visible", flag(lo.visible)},   {"exclusive", flag(lo.exclusive)},
         {"prewarm", flag(lo.prewarm)},   {"preload", flag(lo.preload)},
         {"contend", flag(lo.contend)},   {"guide_hold", flag(lo.guide_hold)},
-        {"yield", flag(lo.yield)},       {"opacity", num(lo.opacity)}};
+        {"yield", flag(lo.yield)},       {"remember", flag(lo.remember)},
+        {"opacity", num(lo.opacity)}};
     if (lo.w && lo.h) {
         kv.push_back({"w", num(lo.w)});
         kv.push_back({"h", num(lo.h)});
@@ -634,6 +661,8 @@ std::string Client::layer_json(uint32_t ref, const Layer &l) const
         kv.push_back({"dirty_threshold", num(l.vo.dirty_threshold)});
         kv.push_back({"settle_ms", num(l.vo.settle_ms)});
         kv.push_back({"pan_blocks", flag(l.vo.pan_blocks)});
+        if (l.vo.map_updates)
+            kv.push_back({"map_updates", "1"});
         kv.push_back({"stall_ms", num(l.vo.stall_ms)});
         if (l.vo.always_packed)   /* only when set: a layer without it is written exact */
             kv.push_back({"always_packed", "1"});
@@ -971,6 +1000,8 @@ std::string Client::host_json(const std::pair<std::string, std::string> &by, con
         {"y", num(h.y)},            {"w", num(h.w)}, {"h", num(h.h)},                  {"shown", flag(h.shown)}};
     if (h.hide)
         kv.push_back({"hide", "1"});
+    if (!h.layout.empty())
+        kv.push_back({"layout", json_quote(h.layout)});
     if (h.src_w && h.src_h)
         kv.insert(kv.end(), {{"src_x", num(h.src_x)}, {"src_y", num(h.src_y)}, {"src_w", num(h.src_w)},
                              {"src_h", num(h.src_h)}});
@@ -1433,17 +1464,22 @@ void Client::take_spare(std::vector<uint8_t> *v, size_t n)
     v->resize(n);
 }
 
-void Client::keep_last(uint32_t ref, std::vector<uint8_t> *px)
+void Client::recycle_spare(std::vector<uint8_t> *px)
 {
-    auto l = layers_.find(ref);
-    if (l != layers_.end() && l->second.kind == "video")
-        px->swap(l->second.last);
     if (!px->empty()) {
         if (spare_.size() >= kMaxSpare)
             spare_.erase(spare_.begin());
         spare_.push_back(std::move(*px));
     }
     px->clear();
+}
+
+void Client::keep_last(uint32_t ref, std::vector<uint8_t> *px)
+{
+    auto l = layers_.find(ref);
+    if (l != layers_.end() && l->second.kind == "video")
+        px->swap(l->second.last);
+    recycle_spare(px);
 }
 
 void Client::shm_close(Shm *m)
@@ -1496,9 +1532,11 @@ bool Client::shm_frame(uint32_t ref, const std::vector<uint8_t> &px)
     for (unsigned k = 0; k < m.slots; k++) {
         if (__atomic_load_n(busy + k, __ATOMIC_ACQUIRE) != 0)
             continue;   /* the service has not copied its frame out yet */
-        busy[k] = 1;
         std::memcpy(m.map + kShmHeader + (size_t)k * m.slot_bytes, px.data(), px.size());
-        cur_ = encode(kJson, json_object({{"op", json_quote("slot")}, {"ref", num(ref)}, {"slot", num(k)}}));
+        __atomic_store_n(busy + k, 1u, __ATOMIC_RELEASE);
+        m.last_slot = (int)k;
+        cur_ = bin_slot_ ? slot_message(ref, k)
+                         : encode(kJson, json_object({{"op", json_quote("slot")}, {"ref", num(ref)}, {"slot", num(k)}}));
         return true;
     }
     return false;
@@ -1510,7 +1548,7 @@ bool Client::frame(uint32_t ref, const uint8_t *atlas, size_t n, uint64_t id)
         return false;
     repeats_due_.erase(ref);
     Frame &f = frames_[ref];
-    f.head = frame_head(ref, id, {}, n);
+    f.id = id;
     if (f.px.size() != n)
         take_spare(&f.px, n);
     std::memcpy(f.px.data(), atlas, n);
@@ -1525,7 +1563,7 @@ bool Client::frame(uint32_t ref, std::vector<uint8_t> *atlas, uint64_t id)
     const size_t n = atlas->size();
     repeats_due_.erase(ref);
     Frame &f = frames_[ref];
-    f.head = frame_head(ref, id, {}, n);
+    f.id = id;
     f.px.swap(*atlas);
     if (atlas->size() != n)
         take_spare(atlas, n);   /* else it is the unsent frame this one replaces */
@@ -1541,7 +1579,7 @@ bool Client::repeat(uint32_t ref, uint64_t id)
     Layer &l = layers_[ref];
     auto f = frames_.find(ref);
     if (f != frames_.end()) {
-        f->second.head = frame_head(ref, id, {}, n);   /* the frame waiting is this picture */
+        f->second.id = id;   /* the frame waiting is this picture */
         return true;
     }
     const bool on_its_way = !cur_px_.empty() && last_frame_ref_ == ref;
@@ -1556,18 +1594,28 @@ bool Client::repeat(uint32_t ref, uint64_t id)
         if (cur_px_.size() != n)
             return true;   /* another size: not this picture; the next frame goes whole */
         Frame &w = frames_[ref];
-        w.head = frame_head(ref, id, {}, n);
+        w.id = id;
         take_spare(&w.px, n);
         std::memcpy(w.px.data(), cur_px_.data(), n);
         write_out();
         return true;
     }
-    if (l.last.size() != n)
+    if (l.last.size() == n) {
+        repeats_due_.erase(ref);
+        Frame &w = frames_[ref];
+        w.id = id;
+        w.px.swap(l.last);
+        write_out();
+        return true;
+    }
+    auto sm = shm_.find(ref);
+    if (sm == shm_.end() || !sm->second.map || sm->second.last_slot < 0 || sm->second.slot_bytes != n)
         return false;
     repeats_due_.erase(ref);
     Frame &w = frames_[ref];
-    w.head = frame_head(ref, id, {}, n);
-    w.px.swap(l.last);
+    w.id = id;
+    take_spare(&w.px, n);
+    std::memcpy(w.px.data(), sm->second.map + kShmHeader + (size_t)sm->second.last_slot * n, n);
     write_out();
     return true;
 }
@@ -1581,10 +1629,17 @@ bool Client::latest(uint32_t ref, std::vector<uint8_t> *out) const
     const std::vector<uint8_t> &px = f != frames_.end()                            ? f->second.px
                                      : !cur_px_.empty() && last_frame_ref_ == ref ? cur_px_
                                                                                    : l->second.last;
-    if (px.empty())
-        return false;
-    *out = px;
-    return true;
+    if (!px.empty()) {
+        *out = px;
+        return true;
+    }
+    auto sm = shm_.find(ref);
+    if (sm != shm_.end() && sm->second.map && sm->second.last_slot >= 0) {
+        const uint8_t *src = sm->second.map + kShmHeader + (size_t)sm->second.last_slot * sm->second.slot_bytes;
+        out->assign(src, src + sm->second.slot_bytes);
+        return true;
+    }
+    return false;
 }
 
 bool Client::pixels(uint32_t ref, const std::vector<FrameRect> &rects, const uint8_t *px, size_t n)

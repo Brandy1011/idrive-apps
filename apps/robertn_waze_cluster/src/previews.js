@@ -1,82 +1,74 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/**
- * What the main page's preview shows for each row the controller stops on:
- * a picture and a few lines that say what the row does, as BMW's own
- * settings pages do. The page is a narrow list with the preview on its
- * right (LT_State_Regular_ContentHidden); the preview is one component of
- * type "preview" (LT_PreviewTable_1Graphic_1TextBottom: the picture across
- * the whole area, up to three lines of text over its bottom third), named
- * by the page's Preview property, and the app writes its Description and
- * Illustration cells when a row takes the focus.
- *
- * Show on is a value list: each of its choices has its own preview while
- * the list is open, and its name has one while it is closed. The Logs page
- * has its own preview, the same way, its picture the QR code.
- *
- * The pictures are package/previews/<image>.png, 957 × 639 (the preview's
- * size in the HMI's 1920 × 720 units; smaller displays scale the whole page
- * down alike), drawn by tools/previews.swift. The texts are words of the
- * app's languages (src/i18n.js), each kept to three lines of the preview
- * (tools/test_i18n.js).
- */
-const { t } = require('./i18n.js');
 
-/* The rows by component name: the picture and the text. */
-const ROWS = {
-    wocShowOn: { image: 'cluster', text: () => t('Where the phone\'s map shows. Open the list to see what each choice does.') },
-    wocProfile: { image: 'profile', text: () => t('Ticked, this driver profile keeps its own Show on, HUD size and HUD position.') },
-    wocGuide: { image: 'turn-box', text: () => t('Ticked, BMW\'s turn-by-turn box on the cluster is hidden while the map shows.') },
-    wocLogs: { image: 'logs', text: () => t('Opens the Logs page: save the logs to report a problem, and download them on your phone.') },
-    wocHudKeep: { image: 'hud-keep', text: () => t('Ticked, the map stays on the HUD while BMW\'s media and list pop-ups show.') },
-    wocHudSize: { image: 'hud-size', text: () => t('How wide the map is on the HUD.') },
-    wocHudLeft: { image: 'hud-move', text: () => t('Moves the map on the HUD, a step at a time.') },
-    wocHudRight: { image: 'hud-move', text: () => t('Moves the map on the HUD, a step at a time.') },
-    wocHudUp: { image: 'hud-move', text: () => t('Moves the map on the HUD, a step at a time.') },
-    wocHudDown: { image: 'hud-move', text: () => t('Moves the map on the HUD, a step at a time.') },
-    wocHudCentre: { image: 'hud-centre', text: () => t('Puts the map back in the middle of the HUD.') },
-    wocEnable: { image: 'phone-patch', text: () => t('Turns the map on for CarPlay. Only needed when its Status isn\'t Patched.') },
-    wocDisable: { image: 'phone-unpatch', text: () => t('Turns the map off for CarPlay. It stays off, also after updates, until you press Patch.') },
-    wocAaEnable: { image: 'phone-patch', text: () => t('Turns the map on for Android Auto. Only needed when its Status isn\'t Patched.') },
-    wocAaDisable: { image: 'phone-unpatch', text: () => t('Turns the map off for Android Auto. It stays off, also after updates, until you press Patch.') },
-    wocAaZoomOut: { image: 'zoom', text: () => t('Zoom out shows more of the map, Zoom in bigger text. Applied at the next restart.') },
-    wocAaZoomIn: { image: 'zoom', text: () => t('Zoom out shows more of the map, Zoom in bigger text. Applied at the next restart.') },
-    wocAaCard: { image: 'phone-card', text: () => t('Ticked, Google Maps\' own turn card at the top of the map is hidden.') },
-    wocRestart: { image: 'restart', text: () => t('Restarts the head unit, to apply the changes that wait for it.') }
+// The HMI reports an open value list's item by its zero-based row.
+// Each list follows the same order as its choices in waze_cluster_control.js.
+const MOVE = 'Move the map 10 pixels per press. Centre resets both directions.';
+const MAIN = {
+    wocShowOn: {
+        image: 'both',
+        text: 'Switch between the cluster and HUD without reconnecting your phone.',
+        choices: [
+            { label: 'Cluster', image: 'cluster', text: 'To see the map behind the wheel, set Central display area to Map view in the cluster settings.' },
+            { label: 'HUD (experimental)', image: 'hud', text: 'Show the map on the windscreen only. You can adjust its size and position below.' },
+            { label: 'Cluster and HUD (experimental)', image: 'both', text: "Use both displays. Adjusting the HUD map won't change the cluster map." },
+            { label: 'Off', image: 'off', text: 'Return both displays to BMW. You can bring the phone map back without patching again.' }
+        ]
+    },
+    wocProfile: { image: 'profile', text: 'Save the display choice, HUD size and position separately for this driver.' },
+    wocGuide: { image: 'turn-box', text: "Hide BMW's turn box over the map. The app's turn card stays available." },
+    wocTurnCard: {
+        image: 'card-top',
+        text: 'See the next turn, distance and arrival time on the map during navigation.',
+        choices: [
+            { label: 'Off', image: 'card-off', text: "Hide the app's turn card. Directions drawn by your phone can still appear." },
+            { label: 'Below the arrow', image: 'card-bottom', text: 'Place directions on one line below your position, leaving the route ahead clear.' },
+            { label: 'At the top', image: 'card-top', text: 'Use two lines at the top of the map for the next turn and trip details.' }
+        ]
+    },
+    wocTurnCardShow: { image: 'example', text: 'Preview a turn on the cluster for 10 seconds to check the card position.' },
+    wocLogs: { image: 'logs', text: 'Save a report to help diagnose a map problem, then download it on your phone.' },
+    wocHudKeep: { image: 'hud-keep', text: 'Leave this off to make room for calls, lists and alerts on the windscreen.' },
+    wocHudSize: { image: 'hud-size', text: 'Set the map width to 30–85% of the HUD. The map resizes as you adjust it.' },
+    wocHudLeft: { image: 'hud-left', text: MOVE },
+    wocHudRight: { image: 'hud-right', text: MOVE },
+    wocHudUp: { image: 'hud-up', text: MOVE },
+    wocHudDown: { image: 'hud-down', text: MOVE },
+    wocHudCentre: { image: 'hud-centre', text: 'Move the map back to the middle of the HUD without changing its size.' },
+    wocEnable: { image: 'phone-patch', text: 'Restore or update the CarPlay map. Restart iDrive if prompted.' },
+    wocDisable: { image: 'phone-unpatch', text: 'The CarPlay map stays off after updates until you choose Patch again.' },
+    wocCpColours: {
+        image: 'auto',
+        text: 'Change the cluster map colours without affecting the centre screen.',
+        choices: [
+            { label: 'Auto', image: 'auto', text: 'Switch between light and dark as the car changes between day and night mode.' },
+            { label: 'Light', image: 'day', text: 'Keep a light background on the cluster map, even at night.' },
+            { label: 'Dark', image: 'night', text: 'Keep a dark background on the cluster map, even in daylight.' }
+        ]
+    },
+    wocCpSameView: { image: 'same-view', text: 'Match Apple Maps to the centre screen when your iPhone next connects.' },
+    wocAaEnable: { image: 'phone-patch', text: 'Enable the Android Auto map. Set zoom and turn card preferences before restarting iDrive.' },
+    wocAaDisable: { image: 'phone-unpatch', text: 'The Android Auto map stays off after updates until you choose Patch again.' },
+    wocAaZoom: { image: 'zoom', text: 'Move left for more map or right for larger text. Restart iDrive to apply the change.' },
+    wocAaCard: { image: 'phone-card', text: 'Hide the Google Maps card to avoid duplicate directions. Restart iDrive to apply the change.' },
+    wocRestart: { image: 'restart', text: 'Apply all pending changes. Your phone will disconnect while iDrive restarts.' }
 };
 
-/* The Logs page's rows. Their picture, 'qr', is the QR code of the address
- * the saved logs download from, drawn on the same background (src/qr.js),
- * or the logs picture while there is no address. */
-const LOGS_ROWS = {
-    wocCapture: { image: 'qr', text: () => t('To look into a problem: start the capture, reconnect the phone, wait for the problem, then press Save logs.') },
-    wocLogsSave: { image: 'qr', text: () => t('Saves the map\'s logs and the head unit\'s recent messages in a file, to attach to a problem report.') }
+const LOGS = {
+    capture: 'Start capture, then reconnect your phone. Select Save logs when the problem occurs.',
+    stop: 'You can stop early or wait 5 minutes. Select Save logs to include the capture.',
+    save: 'Save the map logs and recent iDrive messages in one file to attach to a problem report.',
+    hotspot: "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.",
+    download: "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.",
+    failed: 'You can still choose Save logs to report a problem without a capture.'
 };
-[1, 2, 3, 4, 5].forEach((i) => {
-    LOGS_ROWS[`wocLogsRow${i}`] = { image: 'qr',
-        text: () => t('With a phone on the car\'s Wi-Fi hotspot, scan the code or open the address to download the saved logs.') };
-});
 
-/* Show on's choices, in the list's order (SHOWN_ON of waze_cluster_control.js). */
-const SHOW_ON_CHOICES = [
-    { image: 'cluster', text: () => t('The map shows on the instrument cluster, in place of BMW\'s, while the phone navigates.') },
-    { image: 'hud', text: () => t('The map shows on the head-up display. Still experimental.') },
-    { image: 'cluster-hud', text: () => t('The map shows on both: the instrument cluster and the head-up display.') },
-    { image: 'off', text: () => t('The map shows on neither: the cluster and the HUD show BMW\'s own content.') }
-];
+const HINTS = {
+    hud: 'To adjust the windscreen map, first select a HUD option under Show on.',
+    cluster: 'To use this setting, first select a cluster option under Show on.',
+    example: 'Choose a position under Turn card before showing an example.',
+    carplay: 'Check the CarPlay status above. These map settings need a supported patch.',
+    hudDisabled: 'Update Cluster renderer in the Store. You can still use the map on the cluster.'
+};
 
-/* What the preview shows for a row (and, for Show on, a choice: row 0 to 3
- * while the list is open, anything else its name): { image, text }, or null
- * for a row without one. */
-function preview(name, row) {
-    const choice = name === 'wocShowOn' && Number.isInteger(row) && row >= 0 ? SHOW_ON_CHOICES[row] : null;
-    const entry = choice || ROWS[name] || LOGS_ROWS[name];
-    return entry ? { image: entry.image, text: entry.text() } : null;
-}
-
-/* Every picture the previews use, for the app to register at start. */
-function images() {
-    return [...new Set(Object.values(ROWS).concat(SHOW_ON_CHOICES).map((e) => e.image).concat('logs'))].sort();
-}
-
-module.exports = { ROWS, LOGS_ROWS, SHOW_ON_CHOICES, preview, images };
+module.exports = { MAIN, LOGS, HINTS };

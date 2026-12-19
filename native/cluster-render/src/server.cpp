@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "log.h"
@@ -23,6 +24,18 @@
 namespace crs {
 
 namespace {
+
+/* CLOCK_BOOTTIME, which goes on through a suspend; the loop's clock does
+ * not. */
+int64_t boot_ms()
+{
+#ifdef CLOCK_BOOTTIME
+    struct timespec ts;
+    if (clock_gettime(CLOCK_BOOTTIME, &ts) == 0)
+        return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
+    return -1;
+}
 
 /* Non-blocking and close-on-exec, the portable way (the host tests run on
  * macOS). */
@@ -465,7 +478,7 @@ bool layer_params(const cr::Json &j, LayerParams *p, std::string *err)
     n.pivot_y = n.pivot_y || j.count("py");
     struct Flag { const char *key; bool *field; } flags[] = {
         {"visible", &n.visible}, {"exclusive", &n.exclusive}, {"prewarm", &n.prewarm}, {"preload", &n.preload},
-        {"contend", &n.contend}, {"guide_hold", &n.guide_hold}, {"yield", &n.yield}};
+        {"contend", &n.contend}, {"guide_hold", &n.guide_hold}, {"yield", &n.yield}, {"remember", &n.remember}};
     for (const Flag &f : flags) {
         v = *f.field ? 1 : 0;
         if (!num(j, f.key, 0, 1, &v, err)) return false;
@@ -480,12 +493,16 @@ bool layer_params(const cr::Json &j, LayerParams *p, std::string *err)
 Server::Server(Compositor *comp, SlotManager *slots, const std::string &backend)
     : comp_(comp), slots_(slots), backend_(backend)
 {
+    boot_clock = boot_ms;
 }
 
 Server::~Server()
 {
-    for (Client &c : clients_)
+    for (Client &c : clients_) {
+        for (int fd : c.fds)
+            close(fd);
         close(c.fd);
+    }
     if (listen_fd_ >= 0)
         close(listen_fd_);
     if (own_path_)
@@ -538,7 +555,7 @@ void Server::poll_fds(std::vector<pollfd> *fds) const
 {
     fds->push_back(pollfd{listen_fd_, POLLIN, 0});
     for (const Client &c : clients_)
-        fds->push_back(pollfd{c.fd, (short)(POLLIN | (c.out.empty() ? 0 : POLLOUT)), 0});
+        fds->push_back(pollfd{c.fd, (short)(POLLIN | (c.out_off < c.out.size() ? POLLOUT : 0)), 0});
 }
 
 void Server::handle(const std::vector<pollfd> &fds, size_t first, int64_t now_ms)
@@ -546,6 +563,8 @@ void Server::handle(const std::vector<pollfd> &fds, size_t first, int64_t now_ms
     const size_t n = clients_.size();
     for (size_t i = 0; i < n && first + 1 + i < fds.size(); i++) {
         Client &c = clients_[i];
+        if (c.closing)
+            continue;
         const short re = fds[first + 1 + i].revents;
         if (re & POLLOUT)
             write_client(c);
@@ -578,7 +597,26 @@ void Server::accept_client(int64_t)
         c.fd = fd;
         c.id = next_client_++;
         clients_.push_back(std::move(c));
+        status_gen_++;
     }
+}
+
+void Server::close_clients_on(int target)
+{
+    const TargetSpec &spec = slots_->targets()[target];
+    /* and a client that has said hello and has nothing yet: its next layer
+     * may be on target, laid out for the size its hello said (a parked
+     * one has had no answer yet: it gets the new size when let in) */
+    for (Client &c : clients_)
+        if (!c.closing && !c.parked &&
+            (comp_->uses(c.id, target) || (!c.app.empty() && c.refs.empty() && c.assets.empty()))) {
+            log_info("client %llu (%s): closed: target %s is %ux%u in slot 0x%llx now; it connects again with that in "
+                     "its hello",
+                     (unsigned long long)c.id, c.app.empty() ? "?" : c.app.c_str(), spec.name.c_str(), spec.width,
+                     spec.height, (unsigned long long)spec.slot);
+            c.closing = true;
+            status_gen_++;
+        }
 }
 
 void Server::drop_client(size_t i)
@@ -588,12 +626,354 @@ void Server::drop_client(size_t i)
         log_info("client %llu (%s) gone, %zu layers and %zu assets removed", (unsigned long long)c.id,
                  c.app.empty() ? "?" : c.app.c_str(), c.refs.size(), c.assets.size());
     comp_->remove_owner(c.id);
-    for (auto &kv : c.shm)
-        unmap(&kv.second);
     for (int fd : c.fds)
         close(fd);
     close(c.fd);
     clients_.erase(clients_.begin() + i);
+    status_gen_++;
+}
+
+namespace {
+
+/* A turn ends at the latest this long (or 20 s past the window, when that is
+ * longer) after the app was let in, so an app that never comes back or whose
+ * target never shows holds up no other. */
+const int64_t kTurnCapMs = 30000;
+
+}  // namespace
+
+std::vector<int> Server::targets_drawn(const Client &c) const
+{
+    std::vector<bool> on(slots_->targets().size(), false);
+    for (const auto &kv : c.refs) {
+        const Layer *l = comp_->layer(c.id, kv.second);
+        const int t = l ? (l->params.visible ? l->target() : -1) : comp_->scene_target(kv.second);
+        if (t >= 0 && (size_t)t < on.size())
+            on[t] = true;
+    }
+    std::vector<int> out;
+    for (size_t t = 0; t < on.size(); t++)
+        if (on[t])
+            out.push_back((int)t);
+    return out;
+}
+
+void Server::note(Client &c, int target, int64_t now_ms)
+{
+    c.events[target] = now_ms;
+}
+
+void Server::admitted(uint64_t owner, int target, int64_t now_ms)
+{
+    if (guard_.on())
+        for (Client &c : clients_)
+            if (c.id == owner)
+                note(c, target, now_ms);
+}
+
+bool Server::park_if_held(Client &c)
+{
+    if (!guard_.on())
+        return false;
+    const std::string app = app_key(c);
+    const bool quarantined = guard_.quarantined(app);
+    if (!quarantined) {
+        if (!staggering_ || app == turn_ || std::find(let_in_.begin(), let_in_.end(), app) != let_in_.end())
+            return false;
+        if (std::find(turns_.begin(), turns_.end(), app) == turns_.end())
+            turns_.push_back(app);
+    }
+    c.parked = true;
+    for (int fd : c.fds)
+        close(fd);
+    c.fds.clear();
+    status_gen_++;
+    log_info("client %llu (%s) %s", (unsigned long long)c.id, app.c_str(),
+             quarantined ? "quarantined: not answered" : "waits its turn: not answered yet");
+    if (quarantined)
+        send(c, cr::json_object({{"ev", cr::json_quote("quarantine")}, {"reason", cr::json_quote(guard_.why(app))}}));
+    return true;
+}
+
+void Server::close_app(const std::string &app)
+{
+    for (Client &c : clients_)
+        if (c.greeted && app_key(c) == app)
+            c.closing = true;
+}
+
+void Server::on_display(bool up, int64_t now_ms)
+{
+    if (!guard_.on())
+        return;
+    if (!up) {
+        if (guard_.away())
+            return;
+        /* Each app's closest event within the window: a layer, asset,
+         * canvas or scene made, or a layer's first content, on a target
+         * asked for (so it reached the display), or the mapping, since the
+         * display service last came back, of a target it draws on (a
+         * visible layer or a scene there). */
+        const int64_t window = guard_.config().window_ms;
+        std::map<std::string, LossGuard::Suspect> by_app;
+        for (const Client &c : clients_) {
+            if (c.closing || c.parked || !c.greeted)
+                continue;
+            LossGuard::Suspect s;
+            s.app = app_key(c);
+            s.after_ms = -1;
+            for (const auto &kv : c.events) {
+                const int64_t after = now_ms - kv.second;
+                if (kv.second > woke_ms_ && after >= 0 && after <= window &&
+                    (slots_->requested(kv.first) || slots_->loaded(kv.first)) &&
+                    (s.after_ms < 0 || after < s.after_ms)) {
+                    s.after_ms = after;
+                    s.what = "a change on " + slots_->targets()[kv.first].name;
+                }
+            }
+            for (int t : targets_drawn(c)) {
+                const int64_t m = slots_->mapping_ms(t);
+                const int64_t after = now_ms - m;
+                if (m >= back_ms_ && m > woke_ms_ && after >= 0 && after <= window &&
+                    (s.after_ms < 0 || after < s.after_ms)) {
+                    s.after_ms = after;
+                    s.what = "the mapping of " + slots_->targets()[t].name;
+                }
+            }
+            if (s.after_ms < 0)
+                continue;
+            auto it = by_app.find(s.app);
+            if (it == by_app.end() || s.after_ms < it->second.after_ms)
+                by_app[s.app] = s;
+        }
+        std::vector<LossGuard::Suspect> suspects;
+        if (!slept(now_ms))
+            for (const auto &kv : by_app)
+                suspects.push_back(kv.second);
+        gone_ms_ = now_ms;
+        gone_boot_ms_ = boot_clock();
+        /* One at a time: the candidates, let in latest first, are the app
+         * let in last, those let in before that made something within the
+         * window, and those whose turn ended before their content was
+         * shown. */
+        std::vector<std::string> candidates;
+        if (staggering_) {
+            if (!turn_.empty())
+                candidates.push_back(turn_);
+            for (auto a = let_in_.rbegin(); a != let_in_.rend(); ++a) {
+                bool made = false;
+                for (const Client &c : clients_)
+                    if (!c.closing && !c.parked && c.greeted && app_key(c) == *a)
+                        for (const auto &kv : c.events)
+                            made = made || (kv.second > woke_ms_ && now_ms - kv.second >= 0 &&
+                                            now_ms - kv.second <= window &&
+                                            (slots_->requested(kv.first) || slots_->loaded(kv.first)));
+                const bool unsettled = std::find(unsettled_.begin(), unsettled_.end(), *a) != unsettled_.end();
+                if ((made || unsettled) && std::find(candidates.begin(), candidates.end(), *a) == candidates.end())
+                    candidates.push_back(*a);
+            }
+        }
+        guard_.gone(suspects, candidates, now_ms);
+        return;
+    }
+    back_ms_ = now_ms;
+    if (!guard_.away())
+        return;
+    int64_t away = now_ms - gone_ms_;
+    const int64_t boot = boot_clock();
+    if (boot >= 0 && gone_boot_ms_ >= 0 && boot - gone_boot_ms_ > away)
+        away = boot - gone_boot_ms_;
+    const LossGuard::Verdict v = guard_.back(away);
+    status_gen_++;
+    for (const std::string &app : v.quarantined)
+        close_app(app);   /* it comes back parked, told why */
+    if (v.ignition) {
+        let_all_back(v.released);
+        return;
+    }
+    if (v.suspected)
+        stagger(now_ms);
+    else if (staggering_) {
+        turn_ms_ = now_ms;   /* the app let in last is mapped again: its turn starts over */
+        turn_ready_ms_ = -1;
+    }
+}
+
+void Server::let_all_back(const std::vector<std::string> &released)
+{
+    for (const std::string &app : released)
+        close_app(app);   /* it comes back and makes everything again */
+    if (!staggering_)
+        return;
+    log_info("loss guard: an ignition cycle: every app drawn again at once");
+    for (Client &c : clients_)
+        if (c.parked)
+            c.closing = true;
+    end_stagger();
+}
+
+bool Server::slept(int64_t now_ms)
+{
+    const int64_t boot = boot_clock();
+    const int64_t gap = boot >= 0 && tick_boot_ms_ >= 0 ? (boot - tick_boot_ms_) - (now_ms - tick_ms_) : 0;
+    tick_ms_ = now_ms;
+    tick_boot_ms_ = boot;
+    if (gap <= 1000)
+        return false;
+    /* What came before the suspend is older than the loop's clock says. */
+    woke_ms_ = now_ms;
+    if (gap >= guard_.config().ignition_ms && !guard_.away()) {
+        let_all_back(guard_.ignition("the head unit slept " + std::to_string(gap / 1000) + " s"));
+    }
+    return true;
+}
+
+void Server::stagger(int64_t now_ms)
+{
+    staggering_ = true;
+    turns_.clear();
+    turn_.clear();
+    turn_ms_ = -1;
+    let_in_.clear();
+    unsettled_.clear();
+    /* Fewer strikes first, then in the order they connected. */
+    std::vector<std::pair<int, std::string>> order;
+    for (Client &c : clients_) {
+        if (c.closing || !c.greeted)
+            continue;
+        const std::string app = app_key(c);
+        if (guard_.quarantined(app))
+            continue;
+        bool listed = false;
+        for (const auto &o : order)
+            listed = listed || o.second == app;
+        if (!listed)
+            order.push_back(std::make_pair(guard_.strikes(app, now_ms), app));
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [](const std::pair<int, std::string> &a, const std::pair<int, std::string> &b) {
+                         return a.first < b.first;
+                     });
+    /* The scenes go with what they last flushed: each is published again
+     * from the layers let in when its target is next asked for. */
+    slots_->unpublish_all();
+    if (order.empty()) {
+        end_stagger();
+        return;
+    }
+    std::string names;
+    for (const auto &o : order) {
+        turns_.push_back(o.second);
+        names += (names.empty() ? "" : ", ") + o.second;
+    }
+    /* The first keeps its connection and is let in at once; every other
+     * app's layers go, so none reaches the display before its turn. */
+    turn_ = turns_.front();
+    turns_.pop_front();
+    turn_ms_ = now_ms;
+    turn_ready_ms_ = -1;
+    for (Client &c : clients_)
+        if (!c.closing && c.greeted && !c.parked && app_key(c) != turn_ && !guard_.quarantined(app_key(c)))
+            c.closing = true;
+        else if (c.parked && app_key(c) == turn_)
+            c.closing = true;   /* it reconnects and is answered */
+    status_gen_++;
+    log_info("loss guard: the apps let back one at a time, each once the one before has had its content on the "
+             "display %lld ms: %s",
+             (long long)guard_.config().window_ms, names.c_str());
+}
+
+void Server::end_stagger()
+{
+    staggering_ = false;
+    turns_.clear();
+    turn_.clear();
+    turn_ms_ = -1;
+    let_in_.clear();
+    unsettled_.clear();
+    status_gen_++;
+}
+
+bool Server::turn_ready(int64_t *last_mapping) const
+{
+    if (slots_->settling())
+        return false;
+    /* Back, drawing on a target, each target it wants shown, and none of
+     * its layers waiting for its first content (a map whose phone sends a
+     * frame only every few seconds). An app that draws nothing yet stays a
+     * candidate (unsettled) when its turn runs out. */
+    bool draws = false;
+    for (const Client &c : clients_) {
+        if (c.closing || c.parked || !c.greeted || app_key(c) != turn_)
+            continue;
+        std::string why;
+        for (const auto &kv : c.refs) {
+            const LayerState st = comp_->layer(c.id, kv.second) ? comp_->state(kv.second, &why) : LayerState::Hidden;
+            if (st == LayerState::Stalled || (st == LayerState::Waiting && why == Compositor::kShaderWaitReason))
+                return false;
+        }
+        for (int t : targets_drawn(c)) {
+            const TargetState st = slots_->status(t).state;
+            if (st == TargetState::Loading || (slots_->wanted(t) && st != TargetState::Shown))
+                return false;
+            draws = draws || st == TargetState::Shown;
+            const int64_t m = slots_->mapping_ms(t);
+            if (m >= back_ms_)
+                *last_mapping = std::max(*last_mapping, m);
+        }
+    }
+    return draws;
+}
+
+void Server::tick(int64_t now_ms)
+{
+    if (!guard_.on())
+        return;
+    slept(now_ms);
+    guard_.expire(now_ms);
+    if (!staggering_ || !slots_->port().available() || guard_.away())
+        return;
+    if (!turn_.empty()) {
+        /* Its turn ends once its content has been on the display longer than
+         * the window, or at the cap. */
+        int64_t last = -1;
+        if (!turn_ready(&last))
+            turn_ready_ms_ = -1;
+        else if (turn_ready_ms_ < 0)
+            turn_ready_ms_ = now_ms;
+        const int64_t cap = std::max(kTurnCapMs, guard_.config().window_ms + 20000);
+        if (turn_ready_ms_ < 0 || now_ms - std::max(turn_ready_ms_, last) <= guard_.config().window_ms) {
+            if (now_ms - turn_ms_ < cap)
+                return;
+            /* Its targets may still be mapped later: it stays a candidate. */
+            log_info("loss guard: %s let in %lld s ago and not settled: the next app's turn", turn_.c_str(),
+                     (long long)(cap / 1000));
+            unsettled_.push_back(turn_);
+        }
+        let_in_.push_back(turn_);
+        turn_.clear();
+        status_gen_++;
+    }
+    if (turns_.empty()) {
+        log_info("loss guard: every app let back");
+        end_stagger();
+        return;
+    }
+    turn_ = turns_.front();
+    turns_.pop_front();
+    turn_ms_ = now_ms;
+    turn_ready_ms_ = -1;
+    status_gen_++;
+    log_info("loss guard: %s let in%s", turn_.c_str(),
+             turns_.empty() ? "" : (", then " + std::to_string(turns_.size()) + " more").c_str());
+    for (Client &c : clients_)
+        if (c.parked && app_key(c) == turn_)
+            c.closing = true;   /* it reconnects and is answered */
+}
+
+int64_t Server::wake_in_ms(int64_t) const
+{
+    return staggering_ ? 250 : -1;
 }
 
 void Server::read_client(Client &c, int64_t now_ms)
@@ -603,7 +983,7 @@ void Server::read_client(Client &c, int64_t now_ms)
     size_t budget = 4 << 20;
     for (;;) {
         ssize_t r = c.in.fill(c.fd, &c.fds);
-        while (c.fds.size() > cr::kShmMaxSlots) {   /* more than an op takes at once: not kept */
+        while (c.fds.size() > (c.parked ? 0 : cr::kShmMaxSlots)) {   /* more than an op takes at once: not kept */
             close(c.fds.front());
             c.fds.pop_front();
         }
@@ -631,6 +1011,8 @@ void Server::read_client(Client &c, int64_t now_ms)
                 on_frame(c, body, body_len, now_ms);
             else if (type == cr::kMesh)
                 on_mesh(c, body, body_len, now_ms);
+            else if (type == cr::kSlot)
+                on_slot(c, body, body_len, now_ms);
             if (c.closing)
                 break;
         }
@@ -643,14 +1025,21 @@ void Server::read_client(Client &c, int64_t now_ms)
 
 void Server::write_client(Client &c)
 {
-    while (!c.out.empty()) {
-        ssize_t w = ::send(c.fd, c.out.data(), c.out.size(), kSendFlags);
+    while (c.out_off < c.out.size()) {
+        ssize_t w = ::send(c.fd, c.out.data() + c.out_off, c.out.size() - c.out_off, kSendFlags);
         if (w < 0) {
             if (errno != EAGAIN && errno != EINTR)
                 c.closing = true;
-            return;
+            break;
         }
-        c.out.erase(0, (size_t)w);
+        c.out_off += (size_t)w;
+    }
+    if (c.out_off >= c.out.size()) {
+        c.out.clear();
+        c.out_off = 0;
+    } else if (c.out_off >= c.out.size() / 2 && c.out_off >= 4096) {
+        c.out.erase(0, c.out_off);
+        c.out_off = 0;
     }
 }
 
@@ -659,7 +1048,7 @@ void Server::send(Client &c, const std::string &json)
     if (c.closing)
         return;
     c.out += cr::encode(cr::kJson, json);
-    if (c.out.size() > kMaxOutput) {
+    if (c.out.size() - c.out_off > kMaxOutput) {
         log_warn("client %llu (%s) does not read its events, disconnected", (unsigned long long)c.id, c.app.c_str());
         c.closing = true;
         return;
@@ -788,7 +1177,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"dirty_threshold", 0, 64, (double)vp.dirty_threshold},
             {"settle_ms", 0, 3600000, (double)vp.dirty_settle_ms},
             {"pan_blocks", 0, 1, vp.pan_blocks ? 1.0 : 0.0}, {"stall_ms", 1000, 600000, (double)vp.stall_ms},
-            {"always_packed", 0, 1, vp.always_packed ? 1.0 : 0.0}, {"fresh_ms", 0, 1000, (double)vp.fresh_ms}};
+            {"always_packed", 0, 1, vp.always_packed ? 1.0 : 0.0}, {"fresh_ms", 0, 1000, (double)vp.fresh_ms},
+            {"map_updates", 0, 1, 0}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -804,6 +1194,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.stall_ms = (int)k[7].cur;
         vp.always_packed = k[8].cur != 0;
         vp.fresh_ms = (int)k[9].cur;
+        vp.map_updates = k[10].cur != 0;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;
@@ -899,8 +1290,23 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         return;
     }
     const std::string op = str(j, "op");
-    if (op == "hello") {
+    if (c.parked)
+        return;
+    if (op != "status")
+        status_gen_++;
+    if (op == "hello")
         c.app = str(j, "app", "?").substr(0, 64);
+    if (!c.greeted && op != "status") {
+        c.greeted = true;
+        if (park_if_held(c))
+            return;
+    }
+    if (guard_.on() && (op == "layer" || op == "asset" || op == "canvas" || op == "scene")) {
+        const int t = slots_->index(str(j, "target"));
+        if (t >= 0)
+            note(c, t, now_ms);
+    }
+    if (op == "hello") {
         std::string targets;
         for (const TargetSpec &t : slots_->targets())
             if (t.follows.empty())
@@ -919,6 +1325,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"samplers", "1"},
                                  {"host_layers", "1"},
                                  {"host_hide", "1"},
+                                 {"host_layout", "1"},
                                  {"fresh_ms", "1"},
                                  {"canvas", "1"},
                                  {"curves", "1"},
@@ -930,8 +1337,10 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"text", comp_->texts() ? "1" : "0"},
                                  {"scene_anim", comp_->sequences() ? "1" : "0"},
                                  {"over_order", "1"},
+                                 {"cutout", comp_->cutouts() ? "1" : "0"},
 #ifdef __linux__
                                  {"shm_frames", "1"},
+                                 {"bin_slot", "1"},
 #endif
                              }));
         c.target_sent.clear();
@@ -968,6 +1377,10 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
     }
     if (op == "scene") {
         op_scene(c, j);
+        return;
+    }
+    if (op == "cutout") {
+        op_cutout(c, j);
         return;
     }
     double ref_d = 0;
@@ -1056,11 +1469,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         c.refs.erase(it);
         c.layer_sent.erase(ref);
         c.frame_error.erase(ref);
-        auto m = c.shm.find(ref);
-        if (m != c.shm.end()) {
-            unmap(&m->second);
-            c.shm.erase(m);
-        }
+        c.shm.erase(ref);
         return;
     }
     op_on_layer(c, op, ref, l, j);
@@ -1078,13 +1487,6 @@ bool seals_shrink(int fd)
 #endif
 
 }  // namespace
-
-void Server::unmap(Client::Shm *m)
-{
-    if (m->map)
-        munmap(m->map, m->size);
-    m->map = nullptr;
-}
 
 void Server::op_shm(Client &c, uint32_t ref, Layer *l, const cr::Json &j)
 {
@@ -1120,29 +1522,23 @@ void Server::op_shm(Client &c, uint32_t ref, Layer *l, const cr::Json &j)
         if (p == MAP_FAILED) {
             why = std::string("mmap: ") + std::strerror(errno);
         } else {
-            m.map = static_cast<uint8_t *>(p);
-            m.size = size;
+            m.map.reset(static_cast<uint8_t *>(p), [size](uint8_t *base) { munmap(base, size); });
             m.slot_bytes = slot_bytes;
             m.slots = slots;
         }
     }
     if (fd >= 0)
         close(fd);
-    auto old = c.shm.find(ref);
-    if (old != c.shm.end()) {
-        unmap(&old->second);
-        c.shm.erase(old);
-    }
+    c.shm.erase(ref);
     if (why.empty())
         c.shm[ref] = m;
     send(c, cr::json_object({{"ev", cr::json_quote("shm")}, {"ref", std::to_string(ref)},
                              {"ok", why.empty() ? "1" : "0"}, {"reason", cr::json_quote(why)}}));
 }
 
-void Server::op_slot(Client &c, uint32_t ref, Layer *l, const cr::Json &j, int64_t now_ms)
+void Server::handle_slot(Client &c, uint32_t ref, Layer *l, unsigned k, int64_t now_ms)
 {
     auto m = c.shm.find(ref);
-    const unsigned k = (unsigned)std::strtoul(str(j, "slot").c_str(), nullptr, 10);
     std::string why;
     if (m == c.shm.end() || !l || l->layer_kind() != LayerKind::Video)
         why = "no shared frames for this layer";
@@ -1151,15 +1547,47 @@ void Server::op_slot(Client &c, uint32_t ref, Layer *l, const cr::Json &j, int64
     else if (static_cast<VideoLayer *>(l)->frame_bytes() != m->second.slot_bytes)
         why = "the layer's frames are another size";
     if (why.empty()) {
-        static_cast<VideoLayer *>(l)->offer(m->second.map + cr::kShmHeader + (size_t)k * m->second.slot_bytes, now_ms);
-        /* Copied out: the client may fill the slot again. */
-        __atomic_store_n(reinterpret_cast<uint32_t *>(m->second.map) + k, 0u, __ATOMIC_RELEASE);
+        if (guard_.on() && !l->ready(now_ms))
+            note(c, l->target(), now_ms);   /* its first content */
+        Client::Shm &buf = m->second;
+        uint32_t *busy = reinterpret_cast<uint32_t *>(buf.map.get()) + k;
+        const uint8_t *px = buf.map.get() + cr::kShmHeader + (size_t)k * buf.slot_bytes;
+        auto *video = static_cast<VideoLayer *>(l);
+        if (buf.slots > 1 && video->video().map_updates && !video->source() &&
+            __atomic_load_n(busy, __ATOMIC_ACQUIRE)) {
+            // The mapping can be replaced while its last frame is waiting.
+            video->offer(px, now_ms, std::shared_ptr<uint32_t>(buf.map, busy));
+        } else {
+            video->offer(px, now_ms);
+            __atomic_store_n(busy, 0u, __ATOMIC_RELEASE);
+        }
         m->second.frames++;
+        status_gen_++;
     }
     std::string &last = c.frame_error[l ? ref : 0];
     if (!why.empty() && why != last)
         error(c, "slot", ref, why);
     last = why;
+}
+
+void Server::op_slot(Client &c, uint32_t ref, Layer *l, const cr::Json &j, int64_t now_ms)
+{
+    const unsigned k = (unsigned)std::strtoul(str(j, "slot").c_str(), nullptr, 10);
+    handle_slot(c, ref, l, k, now_ms);
+}
+
+void Server::on_slot(Client &c, const char *body, size_t n, int64_t now_ms)
+{
+    if (c.parked)
+        return;
+    uint32_t ref = 0, k = 0;
+    if (!cr::parse_slot(body, n, &ref, &k)) {
+        error(c, "slot", 0, "malformed slot");
+        return;
+    }
+    auto it = c.refs.find(ref);
+    Layer *l = it == c.refs.end() ? nullptr : comp_->layer(c.id, it->second);
+    handle_slot(c, ref, l, k, now_ms);
 }
 
 bool Server::stencil_ok(const LayerParams &p) const
@@ -1305,6 +1733,47 @@ void Server::op_font(Client &c, const cr::Json &j)
         return;
     }
     c.assets[ref] = id;
+}
+
+/* {op: "cutout", target, id, x, y, w, h}: none of the service's layers on
+ * the target draw inside the rect (a pop-up of the display's own shows
+ * through); without w and h, or with either 0, the client's cut-out id goes
+ * (PROTOCOL.md "Cut-outs"). */
+void Server::op_cutout(Client &c, const cr::Json &j)
+{
+    const int target = slots_->index(str(j, "target"));
+    if (target < 0 || !slots_->targets()[target].follows.empty()) {
+        error(c, "cutout", 0, "unknown target " + str(j, "target"));
+        return;
+    }
+    const TargetSpec &spec = slots_->targets()[target];
+    double id = 0, x = 0, y = 0, w = 0, h = 0;
+    std::string err;
+    if (!num(j, "id", 0, 255, &id, &err) || !num(j, "x", 0, spec.width, &x, &err) ||
+        !num(j, "y", 0, spec.height, &y, &err) || !num(j, "w", 0, spec.width, &w, &err) ||
+        !num(j, "h", 0, spec.height, &h, &err)) {
+        error(c, "cutout", 0, err);
+        return;
+    }
+    if (id != (double)(int)id) {
+        error(c, "cutout", 0, "id is a whole number from 0 to 255");
+        return;
+    }
+    Rect r;
+    r.x = (int32_t)x;
+    r.y = (int32_t)y;
+    r.w = std::min((uint32_t)w, spec.width - (uint32_t)r.x);
+    r.h = std::min((uint32_t)h, spec.height - (uint32_t)r.y);
+    const bool on = r.w && r.h;
+    if (!comp_->cutout(c.id, target, (uint32_t)id, on ? &r : nullptr, &err)) {
+        error(c, "cutout", 0, err);
+        return;
+    }
+    log_info("client %llu (%s): target %s cut-out %u %s", (unsigned long long)c.id, c.app.c_str(), spec.name.c_str(),
+             (unsigned)id,
+             on ? (std::to_string(r.x) + "," + std::to_string(r.y) + " " + std::to_string(r.w) + "x" +
+                   std::to_string(r.h)).c_str()
+                : "off");
 }
 
 void Server::op_asset(Client &c, const cr::Json &j)
@@ -1486,7 +1955,15 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
             refuse(err);
             return;
         }
+    /* the hosting app's name for the picture it wants there, only carried
+     * (PROTOCOL.md "host", layout) */
+    const std::string layout = str(j, "layout");
+    if (!layout.empty() && !valid_layout(layout)) {
+        refuse("layout must be <owner>/<name>: a-z, 0-9 and . _ - (owner up to 64, name up to 32)");
+        return;
+    }
     Host h;
+    h.layout = layout;
     h.rect = Rect{(int32_t)v[0], (int32_t)v[1], (uint32_t)v[2], (uint32_t)v[3]};
     h.src = Rect{(int32_t)v[4], (int32_t)v[5], (uint32_t)v[6], (uint32_t)v[7]};
     h.shown = v[8] != 0;
@@ -1524,6 +2001,28 @@ void Server::op_unhost(Client &c, uint32_t ref, const cr::Json &j)
              str(j, "target").c_str());
 }
 
+/* <owner>/<name>: owner ^[a-z0-9][a-z0-9._-]{0,63}$, name ^[a-z0-9][a-z0-9_-]{0,31}$
+ * (PROTOCOL.md "host", layout). */
+bool Server::valid_layout(const std::string &s)
+{
+    const size_t slash = s.find('/');
+    if (slash == std::string::npos || slash == 0 || slash > 64 || s.size() - slash - 1 < 1 ||
+        s.size() - slash - 1 > 32)
+        return false;
+    auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    for (size_t i = 0; i < s.size(); i++) {
+        const char c = s[i];
+        const bool first = i == 0 || i == slash + 1;
+        if (i == slash)
+            continue;
+        if (alnum(c))
+            continue;
+        if (first || !(c == '_' || c == '-' || (c == '.' && i < slash)))
+            return false;
+    }
+    return true;
+}
+
 std::string Server::layer_host_text(int hosted, uint64_t owner) const
 {
     auto it = comp_->layer_hosts().find(std::make_pair(hosted, owner));
@@ -1536,6 +2035,8 @@ std::string Server::layer_host_text(int hosted, uint64_t owner) const
                   slots_->targets()[hosted].name.c_str(), slots_->targets()[lh.into].name.c_str(), h.rect.w,
                   h.rect.h, h.rect.x, h.rect.y, h.src.w, h.src.h, h.src.x, h.src.y, h.shown ? "" : ", not shown");
     std::string text = b;
+    if (!h.layout.empty())
+        text += ", layout " + h.layout;
     if (h.edge.on()) {
         std::snprintf(b, sizeof b, ", its edge %u up and %u down (fade %u, dim %u, blur %u)", h.edge.top,
                       h.edge.bottom, h.edge.fade, h.edge.dim, h.edge.blur);
@@ -1747,6 +2248,8 @@ void Server::op_uniform(Client &c, uint32_t ref, Layer *l, const cr::Json &j)
 }
 void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
 {
+    if (c.parked)
+        return;
     cr::FrameHeader h;
     if (!cr::parse_frame(body, n, &h)) {
         error(c, "frame", 0, "malformed frame");
@@ -1756,6 +2259,8 @@ void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
     Layer *l = it == c.refs.end() ? nullptr : comp_->layer(c.id, it->second);
     auto ai = c.assets.find(h.ref);
     Asset *asset = ai == c.assets.end() ? nullptr : comp_->asset(c.id, ai->second);
+    if (guard_.on() && l && !l->ready(now_ms))
+        note(c, l->target(), now_ms);   /* its first content */
     std::string err;
     if (asset) {
         std::vector<crk::PixelRect> rects;
@@ -1778,6 +2283,7 @@ void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
     } else {
         err = std::string(l->kind()) + " layers take no frames";
     }
+    status_gen_++;
     /* One error line per layer until it changes, so a producer sending bad
      * frames at 30 a second does not flood its own socket; frames for refs
      * it does not have share one line. */
@@ -1792,17 +2298,24 @@ namespace {
 void floats_le(const uint8_t *src, size_t n, std::vector<float> *out)
 {
     out->resize(n);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (n)
+        std::memcpy(out->data(), src, n * sizeof(float));
+#else
     for (size_t i = 0; i < n; i++) {
         const uint8_t *b = src + i * 4;
         const uint32_t u = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
         std::memcpy(&(*out)[i], &u, 4);
     }
+#endif
 }
 
 }  // namespace
 
 void Server::on_mesh(Client &c, const char *body, size_t n, int64_t now_ms)
 {
+    if (c.parked)
+        return;
     cr::MeshHeader h;
     std::string err;
     if (!cr::parse_mesh(body, n, &h, &err)) {
@@ -1825,8 +2338,14 @@ void Server::on_mesh(Client &c, const char *body, size_t n, int64_t now_ms)
     if (h.color)
         floats_le(h.color, (size_t)h.vertices * 4, &d.color);
     d.index.resize(h.indices);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (h.indices)
+        std::memcpy(d.index.data(), h.index, (size_t)h.indices * sizeof(uint16_t));
+#else
     for (uint32_t i = 0; i < h.indices; i++)
         d.index[i] = (uint16_t)(h.index[i * 2] | h.index[i * 2 + 1] << 8);
+#endif
+    status_gen_++;
     if (!comp_->geometry(c.id, it->second, h.part, std::move(d), now_ms, &err))
         error(c, "mesh", h.ref, err);
 }
@@ -1855,7 +2374,8 @@ void Server::report(int64_t now_ms)
                                             {"src_x", std::to_string(h.src.x)},
                                             {"src_y", std::to_string(h.src.y)},
                                             {"src_w", std::to_string(h.src.w)},
-                                            {"src_h", std::to_string(h.src.h)}});
+                                            {"src_h", std::to_string(h.src.h)},
+                                            {"layout", cr::json_quote(h.layout)}});
         }
     }
     /* others_fps (PROTOCOL.md): who holds the others' videos, logged as it
@@ -1880,13 +2400,14 @@ void Server::report(int64_t now_ms)
                 log_info("others_fps: shown with it: %s; the other clients' videos at most that a second",
                          requests.c_str());
             fps_requests_ = std::move(requests);
+            status_gen_++;
         }
     }
     const size_t ntargets = slots_->targets().size();
     const Governor &gov = comp_->governor();
     std::string reason;
     for (Client &c : clients_) {
-        if (c.closing || c.app.empty())
+        if (c.closing || c.app.empty() || c.parked)
             continue;
         const Compositor::FpsRequest *by = nullptr;
         const uint32_t cap = comp_->fps_cap(c.id, &by);
@@ -2020,7 +2541,7 @@ std::string Server::status_key(int64_t now_ms) const
 std::string Server::format_status(int64_t now_ms, bool live) const
 {
     std::string s;
-    char line[320];
+    char line[512];
     const Governor &gov = comp_->governor();
     char configured[64] = "";
     if (gov.ceiling() < gov.max())
@@ -2037,11 +2558,19 @@ std::string Server::format_status(int64_t now_ms, bool live) const
         const TargetSpec &spec = slots_->targets()[t];
         const TargetStatus &st = slots_->status((int)t);
         const std::string rendering = live ? slots_->rendering_text((int)t, now_ms) : slots_->rendering_state((int)t);
-        std::snprintf(line, sizeof line, "target %s: slot 0x%llx scene 0x%llx %ux%u: %s%s%s%s%s%s%s\n",
+        /* Alternate slot (slots.h): still to come, or taken. */
+        char alt[96] = "";
+        if (spec.alt_slot)
+            std::snprintf(alt, sizeof alt, " (auto: 0x%llx %ux%u once the slot table has it enabled and 0x%llx not)",
+                          (unsigned long long)spec.alt_slot, spec.alt_width, spec.alt_height,
+                          (unsigned long long)spec.slot);
+        else if (spec.alt_from)
+            std::snprintf(alt, sizeof alt, " (auto: moved from 0x%llx)", (unsigned long long)spec.alt_from);
+        std::snprintf(line, sizeof line, "target %s: slot 0x%llx scene 0x%llx %ux%u: %s%s%s%s%s%s%s%s\n",
                       spec.name.c_str(), (unsigned long long)spec.slot, (unsigned long long)spec.scene_id, spec.width,
                       spec.height, target_state_name(st.state), st.holder != Holder::None ? " (" : "",
                       st.holder != Holder::None ? holder_name(st.holder) : "", st.holder != Holder::None ? ")" : "",
-                      st.reason.empty() ? "" : (" " + st.reason).c_str(), rendering.empty() ? "" : "; ",
+                      st.reason.empty() ? "" : (" " + st.reason).c_str(), alt, rendering.empty() ? "" : "; ",
                       rendering.c_str());
         s += line;
         if (const CompositeVideo *cv = comp_->composite((int)t)) {
@@ -2054,6 +2583,14 @@ std::string Server::format_status(int64_t now_ms, bool live) const
         s += app_of(kv.second.owner) + " " + layer_host_text(kv.first.first, kv.first.second) + "\n";
     for (const std::string &d : drop_ins_)
         s += "drop-in " + d + "\n";
+    s += guard_.status_text();
+    if (staggering_) {
+        std::string waiting;
+        for (const std::string &app : turns_)
+            waiting += (waiting.empty() ? "" : ", ") + app;
+        s += "loss guard: the apps let back one at a time" + (turn_.empty() ? std::string() : "; let in last: " + turn_) +
+             (waiting.empty() ? std::string() : "; waiting: " + waiting) + "\n";
+    }
     s += live ? slots_->renderer_text(now_ms) : slots_->renderer_state(now_ms);
     s += live ? slots_->port().status_text(now_ms) : slots_->port().status_state();
     s += slots_->table_text();

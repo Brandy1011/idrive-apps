@@ -2,6 +2,136 @@
 
 ## Unreleased
 
+## 0.10.0
+
+An app that hosts the map can name the map layout it wants there, and the map's
+producer is told which one.
+
+## 0.9.14
+
+If the cluster stops responding while the map is moving, later drives use
+a lower upload limit even when the map was only on the HUD or had just
+stopped updating.
+
+## 0.9.13
+
+On iDrive 8, a widget that opts in is shown again after a wake, a layout
+change or a cluster warning, until the driver picks another one.
+
+## 0.9.12
+
+`/run/cluster-render/stages.txt`, collected with the saved logs, shows in
+10-second windows how long each step of the map's upload takes, in wall and
+CPU time, and the frames and bytes each window carried.
+
+## 0.9.11
+
+The map's upload slows down when the cluster answers late or stops taking
+data for a moment, and speeds up again once it keeps up.
+
+## 0.9.10
+
+The log records, second by second, how the connection to the cluster keeps up
+with the map's upload and how fast the cluster answers.
+
+## 0.9.9
+
+A cluster that stops answering also lowers the upload for later drives when
+the head unit is restarted before it comes back.
+
+## 0.9.8
+
+When the cluster stops answering mid-drive while the map uploads, later
+drives upload a step slower, so a cluster that cannot keep up stops losing
+the map.
+
+## 0.9.7
+
+Maps on cluster can send just the changed parts of a moving map, share
+repeated colours and details within a frame, and restore the sharp picture
+in stages when bandwidth is tight.
+
+## 0.9.6
+
+On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
+warnings. BMW's warning display still takes priority.
+
+The renderer reports an invalid upload cap, floor or step at startup so a
+typo cannot silently disable the upload limit. An explicit cap of 0 still
+means no limit.
+
+## 0.9.5
+
+`/run/cluster-render/counters.txt` holds what the layers have uploaded since
+the start, so Maps on cluster's Save logs can show the upload of each
+second.
+
+## 0.9.4
+
+On iDrive 7, the cluster map no longer stays black after a head-unit restart: when BMW's navigation map fails to load into the map area, which makes the cluster hide that area, the map is mapped again and shows.
+
+## 0.9.3
+
+On iDrive 7, the log keeps RAMSES's own lines (the connections to the instrument cluster, the resources it asks for, warnings), up to 60 a minute naming our scenes and 60 others, and the scenes' states once a minute, so a map the cluster stops drawing while it still lists it as shown can be traced.
+
+## 0.9.2
+
+With a moving map on both the cluster and the HUD, the HUD's frames go as packed blocks while the cluster waits for upload, a third of the bytes, so the cluster map no longer drops to half its frame rate and the HUD keeps its own. Otherwise a HUD video goes exact, alone past the cap too.
+
+## 0.9.1
+
+The log file on the head unit's flash takes at most 512 bytes a second (64 KB in reserve), so no run of repeated lines can wear it; the journal still gets every line. A display that keeps refusing writes or flushes is logged at most once every 10 s, and the RAMSES lines past 30 a minute are counted in one line with the next line kept.
+
+## 0.9.0
+
+On iDrive 7, the instrument cluster gets new app shaders in bursts of up to 16 and the rest a few at a time, so a theme with many shaders, or the cluster coming back after a restart, no longer stalls it into another restart; an app with up to 16 shaders of its own shows at once.
+On iDrive 7, an app whose layers keep making the cluster and the HUD restart is kept off them until the next ignition cycle, and the other apps keep drawing; it gets a `quarantine` event with the reason.
+
+## 0.8.25
+
+When the cluster keeps failing to load the map or HUD (as after the cluster restarts with the head unit), the renderer offers the picture again and reconnects to the cluster, instead of asking again forever with nothing on screen.
+
+## 0.8.24
+
+The remembered upload ceiling is kept per head-unit software version only.
+
+On head-unit software without vsomeip 3 (2019 software), the service stays idle and answers every app with Not supported, instead of failing at each start.
+
+## 0.8.23
+
+On iDrive 7, the HUD map steps aside for all of BMW's HUD pop-ups, not only its lists: calls, apps' pop-ups such as Traffic Camera Information, and the xOffroad and M Drift widgets stay on the HUD while they show, and the map comes back 1.5 s after they go. Keep HUD map over BMW's pop-ups keeps the map shown over them, and on the standard HUD `hud_yield_slots = 0x322` in the local conf gives way to the lists alone.
+
+## 0.8.22
+
+On iDrive 7, the map on the cluster steps aside while the cluster shows BMW's assisted driving view (cruise control, Driving Assistant), as BMW's own map does, and comes back 1.5 s after the view goes. `map_yield_slots =` (empty) in the local conf keeps the map shown under the view.
+
+## 0.8.21
+
+On iDrive 7, the HUD map works with the F Series HUD (seen on a 1 Series F40) without any setting. With the new default `hud_slot = auto`, the HUD starts on slot 0x323 and moves to 0x373 (480x240, giving way to 0x371 and 0x372) when the cluster reports 0x373 in use and 0x323 not for 10 s. Cars with the standard HUD stay on 0x323 as before. The move is logged once and shown in the status. The HUD's clients reconnect once and get the new size. The three lines `hud_slot = 0x373`, `hud_size = 480x240` and `hud_yield_slots = 0x371,0x372` in the local conf still force it, and `hud_slot = 0x323` forces the standard HUD.
+
+## 0.8.20
+
+When the cluster's display service goes away while the map or another app's
+layers are shown, the log keeps the 30 s before it second by second, as it
+does for a removal.
+
+## 0.8.19
+
+Build checks guard against timed-wait clock mismatches on iDrive 7.
+On iDrive 7, apps can open windows through every layer on the cluster with the new `cutout` op, so the cluster's own pop-ups (Check Control messages) show through a layout that covers the panel.
+
+## 0.8.18
+
+The cluster keeps every app's layers on screen again on iDrive 7, instead of dropping them about 10 seconds after they appear and showing them again 30 seconds later.
+
+## 0.8.17
+
+Cluster video, text, and scene rendering use less CPU, GPU, and memory while drawing and idling, with smaller installed binaries and fixes for animation cleanup on iDrive 7 and logging/shutdown races.
+
+## 0.8.16
+
+A drive that starts at an upload ceiling remembered from earlier drives writes within that ceiling from the first frame, which keeps the cluster from dropping the map every minute or so.
+
 ## 0.8.15
 
 The cluster renderer uses less CPU and memory while drawing and idling, writes logs without stalling frames, and installs a smaller package.

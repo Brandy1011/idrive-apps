@@ -13,6 +13,7 @@
  *   cr.on('target', (name, state, holder, reason, guideDisabled, disabled) => { ... });
  *   cr.on('budget', (capKb, maxKb, reason) => { ... });
  *   cr.on('fps_cap', (fps, app) => { ... });   // another app holds this one's videos (0: released)
+ *   cr.on('quarantine', (reason) => { ... });   // kept off the display until the next ignition cycle ('': connection gone)
  *   cr.on('ready', () => cr.pixels(badge, null, rgba));   // after every (re)connect
  *   cr.connect();
  *   ...
@@ -33,7 +34,8 @@
  *   cr.edit(gauge, '--rotate ^needle$=0,0,-30\n--uniform ^bar$:u_level=0.5');
  *   cr.host('panel', { target: 'map', x: 600, y: 120, w: 720, h: 480 });   // the map under this app's panel layers
  *   cr.host('panel', { target: 'map', x: 600, y: 120, w: 720, h: 480, shown: false, hide: true });   // hidden, not on its own slot
- *   cr.on('host', (target, ev) => { ... });   // ev.into: where target is drawn now ('' : its own slot)
+ *   cr.on('host', (target, ev) => { ... });   // ev.into: where target is drawn now ('' : its own slot); ev.layout: the host's
+ *   cr.host('panel', { target: 'map', x: 0, y: 0, w: 1632, h: 720, layout: 'my_app/wide' });   // the map made as my_app/wide
  *   cr.on('hosting', (target, ev) => { ... });   // this app's host: ev.state 'live' or 'waiting', ev.reason
  *   cr.close();
  *
@@ -60,7 +62,7 @@ const MESH_T = 0x4d;    /* 'M' */
 const MAX_DIRTY = 16;
 const BACKOFF_MS = [250, 500, 1000, 2000];
 const SET_KEYS = ['klass', 'z', 'x', 'y', 'w', 'h', 'visible', 'exclusive', 'prewarm', 'preload', 'contend',
-    'guide_hold', 'yield', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
+    'guide_hold', 'yield', 'remember', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
 const MESH_KEYS = ['projection', 'fov', 'ortho_h', 'near', 'far', 'cx', 'cy', 'cz', 'crx', 'cry', 'crz'];
 /* An effect layer's or mesh part's render state (PROTOCOL.md "Render
  * state"); a part's also takes PART_LOOK_KEYS. */
@@ -108,19 +110,22 @@ function jsonMessage(obj) {
 /* A frame message: u32 ref, u64 id, u16 rect count, rects, pixels. */
 function frameMessage(ref, id, rects, pixels) {
     const head = 14 + rects.length * 8;
-    const body = Buffer.alloc(head + pixels.length);
-    body.writeUInt32LE(ref >>> 0, 0);
-    body.writeUInt32LE(id % 0x100000000, 4);
-    body.writeUInt32LE(Math.floor(id / 0x100000000), 8);
-    body.writeUInt16LE(rects.length, 12);
+    const bodyLen = head + pixels.length;
+    const m = Buffer.allocUnsafe(5 + bodyLen);
+    m.writeUInt32LE(bodyLen + 1, 0);
+    m[4] = FRAME_T;
+    m.writeUInt32LE(ref >>> 0, 5);
+    m.writeUInt32LE(id % 0x100000000, 9);
+    m.writeUInt32LE(Math.floor(id / 0x100000000), 13);
+    m.writeUInt16LE(rects.length, 17);
     rects.forEach((r, i) => {
-        body.writeUInt16LE(r.x, 14 + i * 8);
-        body.writeUInt16LE(r.y, 16 + i * 8);
-        body.writeUInt16LE(r.w, 18 + i * 8);
-        body.writeUInt16LE(r.h, 20 + i * 8);
+        m.writeUInt16LE(r.x, 19 + i * 8);
+        m.writeUInt16LE(r.y, 21 + i * 8);
+        m.writeUInt16LE(r.w, 23 + i * 8);
+        m.writeUInt16LE(r.h, 25 + i * 8);
     });
-    pixels.copy(body, head);
-    return message(FRAME_T, body);
+    pixels.copy(m, 5 + head);
+    return m;
 }
 
 /* A mesh message: u32 ref, part, vertices, indices, u8 mask, then the
@@ -129,17 +134,20 @@ function meshMessage(ref, part, g) {
     const v = g.positions.length / 3;
     const arrays = [g.positions, g.normals, g.texcoords, g.colors].filter((a) => a && a.length);
     const floats = arrays.reduce((n, a) => n + a.length, 0);
-    const body = Buffer.alloc(17 + floats * 4 + g.indices.length * 2);
-    body.writeUInt32LE(ref >>> 0, 0);
-    body.writeUInt32LE(part >>> 0, 4);
-    body.writeUInt32LE(v, 8);
-    body.writeUInt32LE(g.indices.length, 12);
-    body[16] = (g.normals && g.normals.length ? 1 : 0) | (g.texcoords && g.texcoords.length ? 2 : 0) |
+    const bodyLen = 17 + floats * 4 + g.indices.length * 2;
+    const m = Buffer.allocUnsafe(5 + bodyLen);
+    m.writeUInt32LE(bodyLen + 1, 0);
+    m[4] = MESH_T;
+    m.writeUInt32LE(ref >>> 0, 5);
+    m.writeUInt32LE(part >>> 0, 9);
+    m.writeUInt32LE(v, 13);
+    m.writeUInt32LE(g.indices.length, 17);
+    m[21] = (g.normals && g.normals.length ? 1 : 0) | (g.texcoords && g.texcoords.length ? 2 : 0) |
         (g.colors && g.colors.length ? 4 : 0);
-    let off = 17;
-    arrays.forEach((a) => { for (let i = 0; i < a.length; i++, off += 4) body.writeFloatLE(a[i], off); });
-    for (let i = 0; i < g.indices.length; i++, off += 2) body.writeUInt16LE(g.indices[i], off);
-    return message(MESH_T, body);
+    let off = 22;
+    arrays.forEach((a) => { for (let i = 0; i < a.length; i++, off += 4) m.writeFloatLE(a[i], off); });
+    for (let i = 0; i < g.indices.length; i++, off += 2) m.writeUInt16LE(g.indices[i], off);
+    return m;
 }
 
 function flag(v) { return v ? 1 : 0; }
@@ -198,9 +206,12 @@ class ClusterRender extends EventEmitter {
         this.targets = '';
         this.fpsCap = 0;        /* another app's others_fps holding this one's videos (fps_cap); 0: none */
         this.fpsCapApp = '';
+        this.quarantine = '';   /* why the service keeps this app off the display (quarantine); '': it does not */
         this.hostLayers = false;
         this.hostHide = false;
+        this.hostLayout = false;
         this.layerHosts = new Map();   /* hosts from this app's layers: hosted target -> { into, msg } */
+        this.cutouts = new Map();   /* this app's cut-outs: target and id -> message */
     }
 
     connect() {
@@ -216,6 +227,7 @@ class ClusterRender extends EventEmitter {
         this.sock = null;
         this.ready = false;
         this._releaseFpsCap();
+        this._releaseQuarantine();
     }
 
     _open() {
@@ -244,6 +256,7 @@ class ClusterRender extends EventEmitter {
             this.connected = false;
             this.pendingFrames.clear();
             this._releaseFpsCap();
+            this._releaseQuarantine();
             if (wasReady) this.emit('disconnected');
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
@@ -325,6 +338,7 @@ class ClusterRender extends EventEmitter {
             this.samplers = ev.samplers === 1;   /* takes mipmapped sampling, mirror, wrap_u/v, anisotropy */
             this.hostLayers = ev.host_layers === 1;   /* takes a host from layers (host('panel', ...)) */
             this.hostHide = ev.host_hide === 1;   /* takes a host's hide */
+            this.hostLayout = ev.host_layout === 1;   /* takes a host's layout, and its host events carry it */
             this.canvases = ev.canvas === 1;   /* takes canvases and layers drawn in them */
             this.curves = ev.curves === 1;   /* takes interp ease_in, ease_out, ease_in_out, smooth */
             this.nodes = ev.nodes === 1;   /* takes pivot parts and parents */
@@ -335,10 +349,12 @@ class ClusterRender extends EventEmitter {
             this.sceneAnim = ev.scene_anim === 1;   /* takes --play and --skip edit lines */
             this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */
             this.overOrder = ev.over_order === 1;   /* takes a scene's over_order */
+            this.cuts = ev.cutout === 1;   /* takes cut-outs (cutout()) */
             this.ready = true;
             this.backoff = 0;
             /* after the layers, which went at connect */
             if (this.hostLayers) this.layerHosts.forEach((h) => this._send(h.msg));
+            if (this.cuts) this.cutouts.forEach((m) => this._send(m));
             if (this.canvases || this.texts) this._replay(true);
             this._pump();
             this.emit('ready');
@@ -348,6 +364,9 @@ class ClusterRender extends EventEmitter {
             this.emit('target', ev.target, ev.state, ev.holder, ev.reason, ev.guide_disabled === 1, ev.disabled === 1);
         } else if (ev.ev === 'budget') {
             this.emit('budget', ev.cap_kb_per_s, ev.max_kb_per_s, ev.reason);
+        } else if (ev.ev === 'quarantine') {
+            this.quarantine = ev.reason || 'quarantined';
+            this.emit('quarantine', this.quarantine);
         } else if (ev.ev === 'fps_cap') {
             this.fpsCap = ev.fps || 0;
             this.fpsCapApp = this.fpsCap ? ev.app || '' : '';
@@ -378,6 +397,13 @@ class ClusterRender extends EventEmitter {
         this.emit('fps_cap', 0, '');
     }
 
+    /* The connection gone: the quarantine it told of goes with it. */
+    _releaseQuarantine() {
+        if (!this.quarantine) return;
+        this.quarantine = '';
+        this.emit('quarantine', '');
+    }
+
     _send(obj) {
         if ((obj.ref !== undefined && obj.op !== 'hello' && this._held(obj.ref)) ||
             (obj.op === 'bind' && this._held(obj.asset))) return;
@@ -385,7 +411,7 @@ class ClusterRender extends EventEmitter {
     }
 
     _write(m) {
-        if (!this.sock || !this.connected) return;
+        if (!this.sock || !this.connected || this.quarantine) return;   /* quarantined: the service drops it */
         if (!this.sock.write(m)) this.blocked = true;
     }
 
@@ -534,7 +560,7 @@ class ClusterRender extends EventEmitter {
     }
 
     /* opts: target, klass, z, x, y, w, h, visible, exclusive, prewarm,
-     * preload, contend, guide_hold, yield, others_fps, hosted (a producer's
+     * preload, contend, guide_hold, yield, remember, others_fps, hosted (a producer's
      * layer placed by a host of that target), opacity, rotate, sx, sy, px, py, then per kind (see
      * PROTOCOL.md); an image's iw and ih default to its w and h; an
      * effect's time: true takes u_time from the renderer's clock, and its
@@ -685,7 +711,10 @@ class ClusterRender extends EventEmitter {
      * src_y, src_w, src_h (in the hosted target's pixels; sent, all four,
      * when src_w and src_h are set, else all of it), shown; edge_top,
      * edge_bottom, edge_fade, edge_dim, edge_blur (the edge drawn on the
-     * hosted picture; sent, all five, when edge_top or edge_bottom is set).
+     * hosted picture; sent, all five, when edge_top or edge_bottom is set);
+     * layout (<owner>/<name>, the picture the host wants in the rect: the
+     * hosted producer reads it from the host event; a service whose hello
+     * has no host_layout 1 ignores it).
      * Kept by target and sent again after a reconnect, until the service
      * refuses it or the scene is replaced; false, nothing sent, for a scene
      * without layers or a host of its own target.
@@ -728,6 +757,23 @@ class ClusterRender extends EventEmitter {
         if (this.ready && this.hostLayers) this._send({ op: 'unhost', into: h ? h.into : '', target: target });
     }
 
+    /* A window through every layer on target, every app's (PROTOCOL.md
+     * "Cut-outs"): r {x, y, w, h} in target pixels, or null to close it; id
+     * (0-255, default 0) is which of this app's cut-outs there. Kept, and
+     * sent to a service whose hello has cutout 1, now or once one is
+     * connected. */
+    cutout(target, r, id) {
+        id = id || 0;
+        const m = { op: 'cutout', target: target, id: id };
+        if (r && r.w > 0 && r.h > 0) {
+            Object.assign(m, { x: r.x, y: r.y, w: r.w, h: r.h });
+            this.cutouts.set(target + ' ' + id, m);
+        } else {
+            this.cutouts.delete(target + ' ' + id);
+        }
+        if (this.ready && this.cuts) this._send(m);
+    }
+
     _hostMsg(m, opts) {
         m.target = opts.target;
         m.x = opts.x;
@@ -737,6 +783,7 @@ class ClusterRender extends EventEmitter {
         m.shown = flag(opts.shown !== false);
         /* with shown false, hidden while into is on screen, not shown on the target's own slot */
         if (opts.hide) m.hide = 1;
+        if (opts.layout) m.layout = opts.layout;
         /* the part: all four with src_w and src_h, else none (all of it), as the C++ client */
         if (opts.src_w && opts.src_h) {
             m.src_x = opts.src_x || 0;

@@ -56,6 +56,7 @@ struct LayerParams {
     bool preload = false;     /* its target's scene kept fetched, not mapped, while nothing shows it (slots.h) */
     bool guide_hold = true;   /* false: no guide hold for its target while it wants it (slots.h) */
     bool yield = true;        /* false: its target gives way to no stock pop-up while it wants it (slots.h) */
+    bool remember = false;    /* remember this iDrive 8 widget while the layer wants it */
     /* While it is shown, every other client's video at most this many
      * updates a second (Compositor::fps_cap); 0: no request. */
     uint32_t others_fps = 0;
@@ -122,6 +123,7 @@ private:
     std::map<std::string, Value> values_;
     std::set<std::string> linked_;
     size_t floats_ = 0;
+    bool any_dirty_ = false;
 };
 
 class Layer {
@@ -218,6 +220,7 @@ public:
     /* A line for the status: what it wrote. */
     virtual std::string stats() const { return ""; }
     virtual WriteStats write_stats() const { return WriteStats(); }
+    virtual uint64_t budget_holds() const { return 0; }
     /* Pixel bytes its buffers hold in the scene; 0 when not attached. */
     virtual size_t buffer_bytes() const { return 0; }
 
@@ -321,6 +324,7 @@ public:
     int64_t wake_in_ms(int64_t now_ms) const override;
     std::string stats() const override;
     WriteStats write_stats() const override;
+    uint64_t budget_holds() const override { return held_budget_; }
     size_t buffer_bytes() const override { return g_ ? (size_t)w_ * h_ * 4 : 0; }
     bool fades() const override { return true; }
     void occlude(Coverage *cov, const Shown &s) override;

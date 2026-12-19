@@ -118,9 +118,10 @@ struct Rig {
     int map = 0, panel = 1, hud = 2;
 
     /* own_panel: the panel on its own scene id, falling back to the HUD's,
-     * as cluster-render's main sets it. */
+     * as cluster-render's main sets it. start: the remembered ceiling the
+     * cap starts at (0: budget). */
     explicit Rig(uint64_t budget = 0, CompositorLimits lim = CompositorLimits(), bool share_hud = false,
-                 bool own_panel = false)
+                 bool own_panel = false, uint64_t start = 0)
     {
         TargetSpec m;
         m.name = "map"; m.slot = 0x100; m.scene_id = 0x010004f0; m.width = W; m.height = H; m.linger_ms = 2000;
@@ -139,6 +140,7 @@ struct Rig {
         GovernorConfig gc;
         gc.max_bps = budget;
         gc.floor_bps = budget / 3;
+        gc.start_bps = start;
         comp = new Compositor(&gpu, &slots, gc, 250, lim);
         slots.set_scenes(comp);
         std::string err;
@@ -333,7 +335,7 @@ static void video_basics()
     ok("its first frame publishes and requests the target, written whole in the first flush",
        r.port.requests == 1 && g && g->flushes == 1 && v.atlas && v.atlas->px == rounded(a) &&
            g->shown.quads[v.atlas_quad].visible && g->shown.quads[v.atlas_quad].uniforms["u_opacity"][0] == 1.0f);
-    ok("the packed quad is hidden", v.block_quad && !g->shown.quads[v.block_quad].visible);
+    ok("the packed quad is not allocated until packed motion is used", !v.block_quad);
     r.slots.on_shown(0x010004f0, r.now);
     r.step(10);
     std::string why;
@@ -362,10 +364,9 @@ static void video_basics()
     r.comp->changed(vlp);
     r.step(10);
     v = video_view(g);
-    const Turn &ta = g->shown.quads[v.atlas_quad].turn, &tb = g->shown.quads[v.block_quad].turn;
-    ok("a turn reaches both of the video's quads, about the rect's centre",
-       ta.rotate == 90 && tb.rotate == 90 && ta.sx == 0.5f && tb.sx == 0.5f && ta.px == W / 2.0f &&
-           ta.py == H / 2.0f && v.atlas->px == rounded(b));
+    const Turn &ta = g->shown.quads[v.atlas_quad].turn;
+    ok("a turn reaches the video's quad, about the rect's centre",
+       ta.rotate == 90 && ta.sx == 0.5f && ta.px == W / 2.0f && ta.py == H / 2.0f && v.atlas->px == rounded(b));
     r.run(8100);
     ok("frames stopping for stall_ms: stalled, the target lingers, then is released, its scene kept",
        r.comp->state(id, &why) == LayerState::Stalled && r.port.releases == 1 && r.g("map") == g);
@@ -420,6 +421,111 @@ static void warm_scene()
     ok("drawn at 0 until shown", v.atlas_quad && g->shown.quads[v.atlas_quad].uniforms["u_opacity"][0] == 0.0f);
 }
 
+static void map_uploads()
+{
+    using Bytes = std::vector<uint8_t>;
+    Bytes a(W * AH, 100), b = a;
+    for (size_t i : {0u, 63u, W * H - 1, W * H + W / 2 - 1, W * H + W / 2, W * AH - 1})
+        b[i] = 200;
+    b[9 * W + 73] = b[10 * W + 73] = 201;
+    auto exact = crk::plan_upload(a.data(), b.data(), W, AH, 1, 64, 64);
+    trim_map(&exact, a.data(), b.data(), W, H);
+    crk::copy_rects(a.data(), b.data(), W, 1, exact.rects);
+    bool aligned = true;
+    for (const auto &r : exact.rects)
+        aligned = aligned && r.x % 4 == 0 && r.w % 4 == 0;
+    ok("aligned map writes reconstruct narrow changes and both sides of each plane boundary",
+       aligned && a == b && exact.bytes < 512);
+
+    MapUpload m;
+    Bytes blocks(MapUpload::kBytes), banks[2];
+    for (size_t i = 0; i < blocks.size(); i += 8) {
+        blocks[i] = (uint8_t)(i / 8);
+        blocks[i + 1] = (uint8_t)(i / 2048);
+    }
+    auto send = [&](int bank, bool commit) {
+        Bytes src = blocks;
+        const auto plan = m.plan(src, bank, true);
+        banks[bank].resize(blocks.size());
+        crk::copy_rects(banks[bank].data(), m.pixels(bank).data(), 544, 4, plan.rects);
+        m.commit(bank, commit);
+        return plan.bytes;
+    };
+    send(0, true);
+    blocks[0]++;
+    send(1, true);
+    blocks.back()++;
+    const size_t partial = send(0, true);
+    ok("a sparse change compares against the destination bank including the intervening frame",
+       partial < 1024 && banks[0] == blocks && !m.indexed(0));
+    send(1, false);
+    ok("a failed bank is rebuilt even when the source has not changed", send(1, true) == blocks.size());
+
+    for (size_t i = 0; i < blocks.size(); i += 8)
+        blocks[i + 1] &= 3;
+    const size_t packed = send(0, true);
+    bool match = m.indexed(0) && packed < blocks.size() / 2;
+    for (size_t i = 0; i < blocks.size() && match; i += 8) {
+        const size_t offset = 65280 + 8 * (banks[0][i / 4] + 256 * banks[0][i / 4 + 1]);
+        match = offset + 8 <= packed && !std::memcmp(&banks[0][offset], &blocks[i], 8);
+    }
+    ok("dictionary reconstructs every selector and colour, including two-byte indices", match);
+    blocks[0]++;
+    const size_t delta = send(0, true);
+    ok("indexed banks also reuse unchanged regions", m.indexed(0) && delta < packed);
+    m.reset();
+    ok("a new scene cannot reuse a previous scene's bank", send(0, true) >= 65280);
+}
+
+static void map_stream()
+{
+    for (const char *failure : {"", "u_indexed", "vec2 block = map_block"}) {
+        Rig r(2000 * 1024);
+        const bool reject = *failure != 0;
+        r.gpu.reject = failure;
+        VideoParams vp;
+        vp.level_bits = 0;
+        vp.map_updates = true;
+        std::string err;
+        auto id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+        auto *v = static_cast<VideoLayer *>(r.comp->layer(1, id));
+        std::vector<uint8_t> a(W * AH, 120), b(W * AH, 180), c(W * AH, 50);
+        v->offer(a.data(), r.now);
+        r.step(10);
+        auto *g = r.g("map");
+        auto first = std::make_shared<uint32_t>(1), second = std::make_shared<uint32_t>(1);
+        v->offer(c.data(), r.now, first);
+        v->offer(b.data(), r.now, second);
+        r.step(10);
+        ok("budget held: only the newest shared frame stays busy", !*first && *second);
+        for (int i = 0; i < 50 && g->flushes < 2; ++i)
+            r.step(10);
+        VideoView view = video_view(g);
+        auto &q = g->shown.quads.at(view.block_quad);
+        ok(reject ? "refused dictionary shader uses direct blocks" : "packed map uses the dictionary shader",
+           !*second && q.visible && (reject ? !q.uniforms.count("u_indexed") : q.uniforms.at("u_indexed")[0] == 1));
+        auto before = g->flushed_bytes;
+        r.run(250);
+        ok("a tight budget restores only part of the hidden atlas and keeps the packed map visible",
+           g->flushed_bytes > before && g->flushed_bytes - before < b.size() &&
+           g->shown.quads.at(view.block_quad).visible);
+        if (!reject) {
+            v->offer(c.data(), r.now);
+            g->fail_flush = true;
+            r.run(50);
+            g->fail_flush = false;
+        }
+        for (int i = 0; i < 50; i++) {
+            v->repeat(r.now);
+            r.step(34);
+        }
+        view = video_view(g);
+        ok(reject ? "the last strip restores the complete exact map" :
+                    "interrupted refinement and a refused flush recover to the newest picture",
+           g->shown.quads.at(view.atlas_quad).visible && view.atlas->px == (reject ? b : c));
+    }
+}
+
 static void packed_motion()
 {
     Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
@@ -445,6 +551,18 @@ static void packed_motion()
     crk::pack_blocks(rounded(b).data(), W, H, expect.data(), 1);
     const int bank = g->shown.quads[v.block_quad].textures["u_image"];
     ok("the packed bank holds the frame's packing", g->shown.buffers[bank].px == expect);
+    vl->params.rotate = 90;
+    vl->params.sx = 0.5f;
+    r.comp->changed(vl);
+    r.step(10);
+    v = video_view(g);
+    const Turn &ta = g->shown.quads[v.atlas_quad].turn, &tb = g->shown.quads[v.block_quad].turn;
+    ok("a turn reaches both of the video's quads, about the rect's centre",
+       ta.rotate == 90 && tb.rotate == 90 && ta.sx == 0.5f && tb.sx == 0.5f && ta.px == W / 2.0f &&
+           ta.py == H / 2.0f);
+    vl->params.rotate = 0;
+    vl->params.sx = 1.0f;
+    r.comp->changed(vl);
     r.run(1500);
     v = video_view(g);
     ok("with no newer frame, the exact atlas comes back once the budget allows, in one flush",
@@ -1012,6 +1130,34 @@ static void refusals_lower_the_cap()
        r.comp->governor().cap() == 5000u * 1024 && r.g("map") == g);
 }
 
+/* A run starting at a remembered ceiling below upload_kb_per_s writes at
+ * that ceiling from the first frame. */
+static void remembered_ceiling_paces()
+{
+    const uint64_t max = 6000 * 1024, start = 2000 * 1024;
+    Rig r(max, CompositorLimits(), false, false, start);
+    std::string err;
+    VideoParams vp;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *vl = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    int seed = 0;
+    auto motion = [&](int64_t ms) {
+        for (int64_t t = 0; t < ms; t += 33) {
+            const std::vector<uint8_t> f = frame(++seed);
+            vl->offer(f.data(), r.now);
+            r.run(33, 11);
+        }
+    };
+    motion(2000);
+    r.slots.on_shown(0x010004f0, r.now);
+    FakeGraph *g = r.g("map");
+    const uint64_t b0 = g->flushed_bytes;
+    motion(10000);
+    const uint64_t wrote = g->flushed_bytes - b0, atlas = (uint64_t)W * AH;
+    ok("a remembered ceiling of 2000 KB/s: 10 s of motion writes within it, not at upload_kb_per_s",
+       r.comp->governor().cap() == start && wrote <= start * 10 + start / 4 + atlas && wrote >= start * 10 - atlas);
+}
+
 static const char *const kFill = "#version 100\nprecision mediump float;\nuniform vec4 u_color;\n"
                                  "void main() { gl_FragColor = u_color; }";
 
@@ -1037,7 +1183,7 @@ static void warm_scene_charged()
     vl->offer(a.data(), r.now);
     r.step(10);
     FakeGraph *g = r.g("map");
-    const size_t atlas = (size_t)W * AH, banks = 2 * crk::block_bytes(W, H);
+    const size_t atlas = (size_t)W * AH;
     ok("a new scene: its first frame written whole at once", g && g->flushed_bytes == atlas);
     r.slots.on_shown(0x010004f0, r.now);
     a[0] += 40;
@@ -1055,14 +1201,15 @@ static void warm_scene_charged()
     r.step(10);
     ok("a warm scene asked for again: its newest frame flushed at once, nothing charged until the display takes it",
        g->flushed_bytes > b1);
-    /* Taken with nearly a full burst: the resend of atlas and banks
-     * (1,305,600 B) leaves about 800,000 B of debt, about 390 ms. */
+    /* Taken with nearly a full burst: the resend of the atlas (783,360 B;
+     * packed banks are allocated on first packed write) leaves about 271,360 B
+     * of debt, about 133 ms. */
     r.slots.on_shown(0x010004f0, r.now);
     a[W * 100] += 40;
     vl->offer(a.data(), r.now);
     const int64_t warm = until_written(r, g);
-    ok("taken: its resend charged, the next write after 380-400 ms",
-       atlas + banks == 1305600 && warm >= 380 && warm <= 400);
+    ok("taken: its resend charged, the next write after 120-150 ms",
+       atlas == 783360 && warm >= 120 && warm <= 150);
 }
 
 static void stack_and_lifecycle()
@@ -1170,6 +1317,82 @@ static void effects()
     r.step(1);
     r.step(1);
     ok("a uniform the shader lacks is dropped, not retried", g->flushes <= f0 + 1);
+}
+
+/* A target's cut-outs: each client's, by id, all of them cut; kept until
+ * the target's scene exists and across its scenes; a client's go with it. */
+static bool cuts_are(FakeGraph *g, std::vector<Rect> want)
+{
+    std::vector<Rect> have = g ? g->shown.cuts : std::vector<Rect>();
+    auto less = [](const Rect &a, const Rect &b) {
+        return std::make_tuple(a.x, a.y, a.w, a.h) < std::make_tuple(b.x, b.y, b.w, b.h);
+    };
+    std::sort(have.begin(), have.end(), less);
+    std::sort(want.begin(), want.end(), less);
+    return have == want;
+}
+
+static void cutouts()
+{
+    Rig r;
+    std::string err;
+    const Rect pop = R(760, 590, 530, 130), lamps = R(0, 0, 1920, 40), other = R(0, 300, 100, 50);
+    ok("a cut-out before the target's scene is kept", r.comp->cutout(1, r.panel, 0, &pop, &err));
+    r.comp->add_effect(1, r.panel, params(Klass::Overlay, R(0, 0, 8, 8)), "", kFill, 0, r.now, &err);
+    r.step(10);
+    FakeGraph *g = r.g("panel");
+    ok("and given to its scene when made", cuts_are(g, {pop}) && g->shown.cut_fx != 0);
+    ok("a second of the same client, by another id", r.comp->cutout(1, r.panel, 1, &lamps, &err));
+    ok("another client's", r.comp->cutout(2, r.panel, 0, &other, &err));
+    r.step(10);
+    ok("all three cut", cuts_are(g, {pop, lamps, other}));
+    const uint64_t f0 = g->flushes;
+    ok("another client's off leaves the first's", r.comp->cutout(2, r.panel, 1, nullptr, &err));
+    ok("an id's off clears only it, with a flush",
+       r.comp->cutout(1, r.panel, 1, nullptr, &err) && (r.step(10), cuts_are(g, {pop, other})) && g->flushes > f0);
+    const Rect moved = R(700, 560, 600, 160);
+    r.comp->cutout(1, r.panel, 0, &moved, &err);
+    r.step(10);
+    ok("the same id again moves it", cuts_are(g, {moved, other}));
+    r.comp->remove_owner(2);
+    r.step(10);
+    ok("a client's leaving clears its own", cuts_are(g, {moved}));
+    for (uint32_t id = 1; id < Compositor::kMaxCutouts; id++)
+        r.comp->cutout(3, r.panel, id, &other, &err);
+    ok("a cut-out past the most a target takes is refused", !r.comp->cutout(3, r.panel, 0, &other, &err));
+    ok("one moved at the most is not", r.comp->cutout(3, r.panel, 1, &pop, &err));
+    r.comp->remove_owner(3);
+    g->refuse_cutout = true;
+    ok("a cut-out the scene refuses is refused", !r.comp->cutout(4, r.panel, 0, &pop, &err) && !err.empty());
+    g->refuse_cutout = false;
+    r.step(10);
+    ok("  and not kept", cuts_are(g, {moved}));
+    ok("an unknown target is refused", !r.comp->cutout(4, 99, 0, &pop, &err));
+    r.comp->remove_owner(1);
+    r.step(10);
+    ok("the last client's leaving clears them", cuts_are(g, {}));
+
+    Rig r8;
+    r8.gpu.no_cutouts = true;
+    ok("a display that can't cut layers says so",
+       !r8.comp->cutout(1, r8.panel, 0, &pop, &err) && err == "this display can't cut layers");
+}
+
+/* Cut-outs are kept across the target's scenes. */
+static void cutouts_republished()
+{
+    Rig r;
+    std::string err;
+    const Rect pop = R(760, 590, 530, 130);
+    r.comp->add_effect(1, r.panel, params(Klass::Overlay, R(0, 0, 8, 8)), "", kFill, 0, r.now, &err);
+    r.comp->cutout(1, r.panel, 0, &pop, &err);
+    r.step(10);
+    r.slots.on_lost(0x01000400, "fetch removed", r.now);
+    r.step(10);
+    hud_borrows_scene(r);
+    ok("cut-outs: the panel's scene down", !r.g("panel"));
+    r.run(2100);
+    ok("cut-outs: its next scene cuts them", cuts_are(r.g("panel"), {pop}));
 }
 
 static void limits()
@@ -2073,8 +2296,10 @@ static std::string repeats_are_frames(uint64_t budget, const char *name)
         const bool same = va->stats() == vb->stats() && ga->flushes == gb->flushes && a.atlas && b.atlas &&
                           a.atlas->px == b.atlas->px &&
                           ga->shown.quads[a.atlas_quad].visible == gb->shown.quads[b.atlas_quad].visible &&
-                          ga->shown.quads[a.block_quad].visible == gb->shown.quads[b.block_quad].visible &&
-                          ga->shown.quads[a.block_quad].textures == gb->shown.quads[b.block_quad].textures;
+                          (a.block_quad != 0) == (b.block_quad != 0) &&
+                          (!a.block_quad ||
+                           (ga->shown.quads[a.block_quad].visible == gb->shown.quads[b.block_quad].visible &&
+                            ga->shown.quads[a.block_quad].textures == gb->shown.quads[b.block_quad].textures));
         if (!same && alike)
             std::printf("     %s\n     %s\n", va->stats().c_str(), vb->stats().c_str());
         alike = alike && same;
@@ -3916,6 +4141,8 @@ int main()
     share_hud();
     video_basics();
     packed_motion();
+    map_uploads();
+    map_stream();
     always_packed();
     always_packed_again();
     always_packed_scattered();
@@ -3928,11 +4155,14 @@ int main()
     hold_within_budget();
     held_videos_together();
     refusals_lower_the_cap();
+    remembered_ceiling_paces();
     stack_and_lifecycle();
     warm_scene();
     warm_scene_charged();
     republish_keeps_content();
     effects();
+    cutouts();
+    cutouts_republished();
     limits();
     layer_limits();
     many_layers_within_budget();

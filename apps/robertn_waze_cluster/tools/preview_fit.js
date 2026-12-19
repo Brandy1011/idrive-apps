@@ -6,12 +6,9 @@
  * text runs 791 wide in a 42 font (the HMI's ContentPreviewTextW_ID7 and
  * fontSizePreviewTable_ID7), broken at spaces, as the HMI breaks it.
  *
- * Exact with the HMI's own font, BMWTALG.ttf (/mnt/dataro/data/hmi/common/
- * font on the head unit; BMW's, so not in this repository), named by
- * BMW_FONT: the lines match the head unit's word for word. Without it, an
- * estimate from the letters (0.44 em each, an em for Chinese, Japanese and
- * Korean): it agrees with the font on most texts, and errs both ways by a
- * line on a few, so a text near three lines is worth measuring.
+ * BMW_FONT can name a local copy of BMWTALG.ttf for glyph widths. The
+ * fallback fonts and the exact line breaks still depend on the head unit.
+ * Without a font, estimate 0.44 em per character and one em for CJK.
  *
  *   BMW_FONT=... node tools/preview_fit.js "text" ...
  */

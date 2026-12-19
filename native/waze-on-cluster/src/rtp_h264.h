@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* RTP H.264 depacketiser: one RTP datagram (RFC 3550) carrying an H.264
- * payload (RFC 6184) in, Annex-B NAL units out, for nal_reader.h / the
+ * payload (RFC 6184) in, raw NAL units out, for nal_reader.h / the
  * decoder.
  *
  * CarPlay's projection bridge muxes the 2nd stream as AVC_RTP: one RTP packet
@@ -39,7 +39,9 @@ namespace woc {
 
 class RtpH264 {
 public:
-    /* Called with one whole NAL unit behind a 00 00 00 01 start code
+    static const size_t kMaxFuBytes = 4u << 20;
+
+    /* Called with one whole raw NAL unit starting at its header byte
      * (end_of_au false), or with len 0 and end_of_au true at the end of an
      * access unit. `data` is valid only during the call. */
     using Sink = std::function<void(const uint8_t *data, size_t len, bool end_of_au)>;
@@ -60,6 +62,8 @@ public:
         uint64_t lost = 0;      /* packets missing by sequence number, over all gaps */
         uint64_t dropped = 0;   /* NAL units or fragments discarded (loss, unsupported) */
         uint64_t bad = 0;       /* datagrams that are not a parseable RTP H.264 packet */
+        uint64_t bytes = 0;     /* of the RTP packets parsed, with their headers */
+        uint64_t largest_au = 0;   /* NAL bytes of the largest access unit since take_largest_au */
     };
 
     /* One datagram. Returns false, and drops it, if it is not an RTP v2
@@ -74,6 +78,13 @@ public:
     void flush_au(const Sink &sink);
 
     const Stats &stats() const { return stats_; }
+    /* The largest access unit's NAL bytes since the last call; starts again. */
+    uint64_t take_largest_au()
+    {
+        const uint64_t n = stats_.largest_au;
+        stats_.largest_au = 0;
+        return n;
+    }
 
     /* Whether the last access unit end delivered came from the marker bit
      * (false: from the next timestamp). */
@@ -82,13 +93,11 @@ public:
     std::function<void(const Gap &)> on_gap;
 
 private:
-    void deliver(const uint8_t *annexb, size_t len, const Sink &sink);
-    void single(const uint8_t *nal, size_t len, const Sink &sink);
+    void deliver(const uint8_t *nal, size_t len, const Sink &sink);
     void drop_fu();
     void end_au(const Sink &sink, bool by_marker);
 
-    std::vector<uint8_t> nal_;   /* start code + a single NAL unit or STAP-A entry, being delivered */
-    std::vector<uint8_t> fu_;    /* start code + the FU-A NAL unit being reassembled */
+    std::vector<uint8_t> fu_;    /* the FU-A NAL unit being reassembled */
     bool in_fu_ = false;
     bool have_seq_ = false, have_ts_ = false;
     uint16_t seq_ = 0;
@@ -97,6 +106,7 @@ private:
     bool au_vcl_ = false;        /* at least one complete VCL slice in the open access unit */
     bool vcl_done_ = false;      /* this packet completed a slice */
     bool ended_by_marker_ = false;
+    uint64_t au_bytes_ = 0;      /* NAL bytes delivered in the open access unit */
     Stats stats_;
 };
 

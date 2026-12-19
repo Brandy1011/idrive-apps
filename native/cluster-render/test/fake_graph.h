@@ -115,6 +115,9 @@ struct FakeState {
     std::map<int, FakeAnimation> animations;
     std::map<int, FakeCanvas> canvases;
     std::map<int, FakeValue> values;
+    /* The cut-outs (Graph::cutout) and their quads' effect. */
+    std::vector<Rect> cuts;
+    int cut_fx = 0;
 };
 
 class FakeGraph : public Graph {
@@ -573,6 +576,16 @@ public:
         return v;
     }
 
+    bool refuse_cutout = false;   /* cutout() refused */
+    bool cutout(int effect, const std::vector<Rect> &rects) override
+    {
+        if (refuse_cutout)
+            return false;
+        pending.cuts = rects;
+        pending.cut_fx = effect;
+        return true;
+    }
+
     bool flush(uint64_t tag) override
     {
         if (clock_us && flush_cost_us)
@@ -780,6 +793,8 @@ public:
     std::string reject;                   /* a fragment shader containing this fails to compile */
     bool no_sequences = false;            /* as a display whose animation types were not learned */
     bool sequences() override { return !no_sequences; }
+    bool no_cutouts = false;   /* as iDrive 8 */
+    bool cutouts() override { return !no_cutouts; }
     std::map<std::string, FakeGraph *> live;   /* published scenes by target name */
     int scenes = 0;
     bool refuse_textures = false;         /* each new scene's immutable_texture() refused */

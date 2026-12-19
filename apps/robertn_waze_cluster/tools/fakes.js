@@ -24,7 +24,8 @@
  * runDpi, runCard), or nothing waits when aapd runs it already; a Zoom or
  * card change while Android Auto's patch is not planned is only saved;
  * aaStart() is that head-unit start; status -> the current state; a command
- * while one runs -> refused, to its asker; reboot -> restarting, or with
+ * while one runs, or a Zoom or card change with `aaRefuse` set (the reason,
+ * as patchd gives one moments after the last), -> refused, to its asker; reboot -> restarting, or with
  * `rebootFails` set, failed with that code. The map settings per driver
  * profile as patchd keeps them: `map` the settings in effect, `shared` and
  * `own` (by id) the rest, `current` the profile last told; profile and
@@ -145,6 +146,8 @@ class FakeRender extends LineServer {
         this.hudState = null;
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
+        this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
+        this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
     }
 
@@ -171,6 +174,11 @@ class FakeRender extends LineServer {
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
         }
+        /* turnCard null: a tool without the turn card */
+        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
+        /* BMW's own route guides: the tool's feeds off, the settings kept */
+        if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;
@@ -213,6 +221,13 @@ class FakeRender extends LineServer {
                 this._statusTimer = setTimeout(() => this._broadcast(this._status()), this.statusDelayMs);
             }
         }
+        if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'maneuver') {
+            this.maneuvers = (this.maneuvers || []).concat([msg]);
+        }
         if (msg.cmd === 'hud') {
             if (msg.on !== undefined) this.hud = Number(msg.on);
             if (msg.hud_width_pct !== undefined) this.hudWidth = Number(msg.hud_width_pct);
@@ -232,8 +247,8 @@ class FakePatch extends LineServer {
         this.state = 'original';   /* original | patched | unknown | error */
         this.panel = null;
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
-        this.safe = null;   /* and its safe area: "WxH+X+Y" */
-        this.mapurl = undefined;   /* the map URL edit: 'eta' | 'no-eta' | 'off' | null; undefined: a daemon that does not send it */
+        this.safe = null;   /* and its safe area: "WxH+X+Y", null for the default */
+        this.mapurl = undefined;   /* the URL edits: 'map' | 'outdated' | 'off' | null; undefined: a daemon that does not send it */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
         this.conflict = null; /* why the install left carplay as it was */
@@ -248,6 +263,7 @@ class FakePatch extends LineServer {
         this.rebootFails = null;   /* 'refused' | 'stayed' | 'error': the restart fails so */
         this.mute = false;         /* commands received and not answered */
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
+        this.aaRefuse = null;      /* a Zoom or card change refused with this reason */
         this.releaseAa = null;
         this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0 };
         this.shared = null;
@@ -255,6 +271,9 @@ class FakePatch extends LineServer {
         this.active = null;
         this.current = undefined;
         this.profileMute = false;
+        /* CarPlay's cluster map view: {colours, same_view, dropped, supported, hooks_why, panels_info}; undefined: a daemon without it */
+        this.carplayView = undefined;
+        this.viewMute = false;     /* carplay-view commands received and not answered */
         this._rebooting = false;
         this._timer = null;
     }
@@ -300,12 +319,38 @@ class FakePatch extends LineServer {
     }
 
     _status() {
-        return { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
+        const s = { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
             res: this.res, safe: this.safe, mapurl: this.mapurl, carplay: this.carplay, reason: this.reason,
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings() };
+            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
+            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
+        /* undefined: a tool before map layouts (no field) */
+        if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
+        return s;
+    }
+
+    /* The preload's report changes, as patchd sends it: a status. */
+    setCarplayView(v) {
+        this.carplayView = Object.assign({}, this.carplayView, v);
+        this._broadcast(this._status());
+    }
+
+    /* patchd's carplay-view: saved, answered, a status to every client. */
+    _carplayView(msg, socket) {
+        if (this.carplayView === undefined) return;
+        if (('colours' in msg && !['auto', 'day', 'night'].includes(msg.colours)) || ('same_view' in msg && ![0, 1].includes(msg.same_view))) {
+            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'a bad value' });
+            return;
+        }
+        const v = Object.assign({}, this.carplayView);
+        if ('colours' in msg) v.colours = msg.colours;
+        if ('same_view' in msg) v.same_view = msg.same_view;
+        if (msg.same_view === 1) v.dropped = false;
+        this.carplayView = v;
+        this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
+        this._broadcast(this._status());
     }
 
     _ownSettings() {
@@ -338,6 +383,12 @@ class FakePatch extends LineServer {
         if (ownBefore !== null && ownBefore !== this._ownSettings()) setTimeout(() => this._broadcast(this._status()), this.statusDelayMs || 0);
     }
 
+    /* A map layout waiting for the next phone connection, as patchd sends it: a status. */
+    setLayoutsPending(on) {
+        this.layoutsPending = on;
+        this._broadcast(this._status());
+    }
+
     /* CarPlay's Wi-Fi band changes, as patchd sends it: a status. */
     setWifi(wifi) {
         this.wifi = wifi;
@@ -367,6 +418,10 @@ class FakePatch extends LineServer {
             if (this.profileDrop) socket.destroy();
             else if (this.profileRefuse) this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'not now' });
             else if (!this.profileMute) this._profile(msg, socket);
+            return;
+        }
+        if (msg.cmd === 'carplay-view') {
+            if (!this.viewMute) this._carplayView(msg, socket);
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
@@ -407,6 +462,10 @@ class FakePatch extends LineServer {
             this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'another operation is running' });
             return;
         }
+        if (this.aaRefuse && /^aa-(density|card)$/.test(msg.cmd)) {
+            this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: this.aaRefuse });
+            return;
+        }
         clearTimeout(this._timer);
         if (/^aa-/.test(msg.cmd)) {
             const density = msg.cmd === 'aa-density' ? msg.value : this.aa.density;
@@ -437,8 +496,8 @@ class FakePatch extends LineServer {
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
                 this.res = msg.panel === 'high' ? '1088x480' : null;
-                this.safe = msg.panel === 'high' ? '504x368+286+72' : null;
-                if (this.mapurl !== undefined) this.mapurl = 'eta';
+                this.safe = null;   /* the default, or none on the mid panel */
+                if (this.mapurl !== undefined) this.mapurl = 'map';
                 this.reason = 'restarted';
                 this.log('apply done');
                 this._broadcast(this._status());

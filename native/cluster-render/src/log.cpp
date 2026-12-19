@@ -21,11 +21,12 @@
 namespace cld {
 
 int log_verbose;
-int log_errors;
+std::atomic<int> log_errors{0};
 const char *log_name = "cluster-demo";
 
 static int open_file(const char *path, int flags, mode_t mode) { return open(path, flags, mode); }
 LogFileCalls log_file_calls = {open_file, ::write, ::rename};
+int64_t (*log_file_clock)() = now_ms;
 
 namespace {
 const size_t BACKLOG = 60;
@@ -142,13 +143,20 @@ struct FileWriter {
     std::string path;
     size_t max_bytes = 0;
     std::deque<std::string> queue;
+    std::atomic<bool> active_{false};
     std::thread thread;
+    /* The byte budget (kLogFileBytesPerS, kLogFileBurst) and what it left
+     * out since the file last took a line. */
+    double budget = kLogFileBurst;
+    int64_t budget_ms = -1;
+    uint64_t left_lines = 0, left_bytes = 0;
 
     ~FileWriter()
     {
         {
             std::lock_guard<std::mutex> lock(mu);
             stopping = true;
+            active_.store(false, std::memory_order_release);
         }
         cv.notify_all();
         if (thread.joinable())
@@ -163,18 +171,41 @@ struct FileWriter {
 
     void enqueue(char level, const char *text)
     {
-        {
-            std::lock_guard<std::mutex> lock(mu);
-            if (!on || stopping)
-                return;
-        }
+        if (!active_.load(std::memory_order_acquire))
+            return;
         std::string line = format_file_line(level, text);
         {
             std::lock_guard<std::mutex> lock(mu);
             if (!on || stopping)
                 return;
-            if (queue.size() < FILE_QUEUE_MAX)
-                queue.push_back(std::move(line));
+            const int64_t t = log_file_clock();
+            if (budget_ms >= 0 && t > budget_ms)
+                budget = std::min((double)kLogFileBurst, budget + (double)(t - budget_ms) * kLogFileBytesPerS / 1000.0);
+            budget_ms = t;
+            std::string note;
+            if (left_lines) {
+                char left[200];
+                std::snprintf(left, sizeof left,
+                              "%llu lines (%llu bytes) left out of this file: it takes %zu bytes a second; stderr has "
+                              "them",
+                              (unsigned long long)left_lines, (unsigned long long)left_bytes, kLogFileBytesPerS);
+                note = format_file_line('W', left);
+            }
+            /* After lines were left out, the file takes lines again with
+             * kLogFileResume bytes of budget, so a flood goes in as samples
+             * with one note each, within the budget. */
+            const double need = (double)(note.size() + line.size()) + (left_lines ? (double)kLogFileResume : 0.0);
+            if (need > budget || queue.size() + (note.empty() ? 1 : 2) > FILE_QUEUE_MAX) {
+                left_lines++;
+                left_bytes += line.size();
+                return;
+            }
+            budget -= (double)(note.size() + line.size());
+            if (!note.empty()) {
+                queue.push_back(std::move(note));
+                left_lines = left_bytes = 0;
+            }
+            queue.push_back(std::move(line));
         }
         cv.notify_one();
     }
@@ -189,7 +220,11 @@ struct FileWriter {
             path = new_path;
             max_bytes = new_max;
             on = !new_path.empty() && !stopping;
+            active_.store(on, std::memory_order_release);
             queue.clear();
+            budget = kLogFileBurst;
+            budget_ms = -1;
+            left_lines = left_bytes = 0;
             if (!on)
                 return false;
             cur_path = path;
@@ -204,6 +239,7 @@ struct FileWriter {
         std::lock_guard<std::mutex> lock(mu);
         if (disable) {
             on = false;
+            active_.store(false, std::memory_order_release);
             return false;
         }
         if (on && !stopping && !thread.joinable())
@@ -245,6 +281,7 @@ struct FileWriter {
                 std::lock_guard<std::mutex> lock(mu);
                 if (disable) {
                     on = false;
+                    active_.store(false, std::memory_order_release);
                     queue.clear();
                 }
                 busy = false;
@@ -272,7 +309,7 @@ int64_t now_ms()
 void log(char level, const char *fmt, ...)
 {
     if (level == 'E')
-        log_errors++;
+        log_errors.fetch_add(1, std::memory_order_relaxed);
     char line[1024];
     va_list ap;
     va_start(ap, fmt);

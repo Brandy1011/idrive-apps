@@ -30,6 +30,33 @@ ramses::ETextureAddressMode wrap19(Wrap w)
                                : ramses::ETextureAddressMode_Clamp;
 }
 
+/* The cut-outs' stencil value (graph.h Graph::cutout): one a display's own
+ * content is unlikely to leave in the buffer. */
+const uint32_t kCutoutRef = 0xc5;
+
+/* The cut-outs' quads' depth: nearer the 2D camera (looking down -z from 0,
+ * near 0.1) than the quads at -1, and than a quad an animation moves less
+ * than halfway out of that plane. */
+const float kCutZ = -0.5f;
+/* The depth the passes after the first start at while there are cut-outs:
+ * the far plane's (10), just inside it. */
+const float kResetZ = -9.999f;
+
+/* A quad's or a part's tests while there are cut-outs: skip their pixels by
+ * the stencil, and a quad by depth too (farther than kCutZ, which the
+ * cut-outs' quads write). Both, as the iDrive 7 KOMBI cut nothing by the
+ * stencil alone (November 2026). A part keeps its own depth test. Off: no
+ * test, which is a target's quad's and part's own (on the target the
+ * stencil fields are refused and a quad tests no depth). */
+bool cut(ramses::Appearance &app, bool on, bool quad)
+{
+    return ok(app.setStencilFunction(on ? ramses::EStencilFunc_NotEqual : ramses::EStencilFunc_Disabled, kCutoutRef,
+                                     0xff)) &&
+           ok(app.setStencilOperation(ramses::EStencilOperation_Keep, ramses::EStencilOperation_Keep,
+                                      ramses::EStencilOperation_Keep)) &&
+           (!quad || ok(app.setDepthFunction(on ? ramses::EDepthFunc_LessEqual : ramses::EDepthFunc_Disabled)));
+}
+
 ramses::ETextureSamplingMethod sampling19(Sampling s)
 {
     switch (s) {
@@ -513,6 +540,8 @@ public:
             return 0;
         }
         apply_look(*app, quad_look());
+        if (cut_on_ && !canvas)   /* cut-outs are the target's: not in canvases */
+            cut(*app, true, true);
         mesh->setAppearance(*app);
         mesh->setGeometryBinding(*geo);
         mesh->setVisibility(false);
@@ -550,6 +579,8 @@ public:
         auto it = quads_.find(quad);
         if (it == quads_.end())
             return false;
+        if (it->second.has_layout && r == it->second.r)
+            return true;
         it->second.r = r;
         return lay_out(it->second);
     }
@@ -559,6 +590,9 @@ public:
         auto it = quads_.find(quad);
         if (it == quads_.end())
             return false;
+        if (it->second.has_layout && t.rotate == it->second.t.rotate && t.sx == it->second.t.sx &&
+            t.sy == it->second.t.sy && t.px == it->second.t.px && t.py == it->second.t.py)
+            return true;
         it->second.t = t;
         return lay_out(it->second);
     }
@@ -571,7 +605,8 @@ public:
         PartLook flat = look;
         flat.depth = false;
         flat.cull = Cull::None;
-        return apply_look(*q->second.app, flat);
+        /* the cut-outs' tests over the style's while there are any */
+        return apply_look(*q->second.app, flat) && (!cut_on_ || q->second.surface || cut(*q->second.app, true, true));
     }
 
     bool texture(int quad, const char *uniform, int buf) override
@@ -664,6 +699,25 @@ public:
         quads_.erase(q);
     }
 
+    ramses::IndexDataBuffer *make_glyph_idx(uint32_t capacity)
+    {
+        ramses::IndexDataBuffer *buf = scene_->createIndexDataBuffer(capacity * 12, ramses::EDataType_UInt16);
+        if (!buf)
+            return nullptr;
+        std::vector<uint16_t> idx(capacity * 6);
+        for (uint32_t i = 0; i < capacity; i++) {
+            const uint16_t b = (uint16_t)(i * 4);
+            const uint16_t six[6] = {b, (uint16_t)(b + 1), (uint16_t)(b + 2), (uint16_t)(b + 2), (uint16_t)(b + 1),
+                                     (uint16_t)(b + 3)};
+            std::copy(six, six + 6, idx.begin() + i * 6);
+        }
+        if (!ok(buf->setData(reinterpret_cast<const char *>(idx.data()), capacity * 12, 0))) {
+            scene_->destroy(*buf);
+            return nullptr;
+        }
+        return buf;
+    }
+
     bool glyph_buffer(int quad, uint32_t capacity) override
     {
         auto it = quads_.find(quad);
@@ -672,26 +726,29 @@ public:
         Quad &q = it->second;
         q.glyph_pos = scene_->createVertexDataBuffer(capacity * 32, ramses::EDataType_Vector2F);
         q.glyph_uv = scene_->createVertexDataBuffer(capacity * 32, ramses::EDataType_Vector2F);
-        q.glyph_idx = scene_->createIndexDataBuffer(capacity * 12, ramses::EDataType_UInt16);
-        std::vector<uint16_t> idx(capacity * 6);
-        for (uint32_t i = 0; i < capacity; i++) {
-            const uint16_t b = (uint16_t)(i * 4);
-            const uint16_t six[6] = {b, (uint16_t)(b + 1), (uint16_t)(b + 2), (uint16_t)(b + 2), (uint16_t)(b + 1),
-                                     (uint16_t)(b + 3)};
-            std::copy(six, six + 6, idx.begin() + i * 6);
+        ramses::IndexDataBuffer *idx_buf = nullptr;
+        if (!glyph_idx_ && capacity <= 256) {
+            glyph_idx_ = make_glyph_idx(256);
+            if (glyph_idx_)
+                glyph_idx_cap_ = 256;
+        }
+        if (glyph_idx_ && capacity <= glyph_idx_cap_) {
+            idx_buf = glyph_idx_;
+        } else {
+            q.glyph_idx = make_glyph_idx(capacity);
+            idx_buf = q.glyph_idx;
         }
         const float zero[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         ramses::AttributeInput pos, uv;
         /* a binding of its own, made with the buffers, in place of the unit quad's */
         ramses::GeometryBinding *geo = scene_->createGeometryBinding(*q.effect);
         const bool good =
-            geo && q.glyph_pos && q.glyph_uv && q.glyph_idx &&
-            ok(q.glyph_idx->setData(reinterpret_cast<const char *>(idx.data()), capacity * 12, 0)) &&
+            geo && q.glyph_pos && q.glyph_uv && idx_buf &&
             ok(q.glyph_pos->setData(reinterpret_cast<const char *>(zero), 32, 0)) &&
             ok(q.glyph_uv->setData(reinterpret_cast<const char *>(zero), 32, 0)) &&
             ok(q.effect->findAttributeInput("a_position", pos)) && ok(q.effect->findAttributeInput("a_texcoord", uv)) &&
             ok(geo->setInputBuffer(pos, *q.glyph_pos)) && ok(geo->setInputBuffer(uv, *q.glyph_uv)) &&
-            ok(geo->setIndices(*q.glyph_idx)) && ok(q.mesh->setGeometryBinding(*geo)) && ok(q.mesh->setIndexCount(6));
+            ok(geo->setIndices(*idx_buf)) && ok(q.mesh->setGeometryBinding(*geo)) && ok(q.mesh->setIndexCount(6));
         if (good) {
             scene_->destroy(*q.geo);
             q.geo = geo;
@@ -713,17 +770,19 @@ public:
             return false;
         Quad &q = it->second;
         /* nothing to draw: one glyph of no area */
-        std::vector<float> pos(std::max<uint32_t>(n, 1) * 8, 0.0f), uv(pos.size(), 0.0f);
+        const uint32_t drawn = std::max<uint32_t>(n, 1);
+        glyph_pos_scratch_.assign(drawn * 8, 0.0f);
+        glyph_uv_scratch_.assign(drawn * 8, 0.0f);
         for (uint32_t i = 0; i < n * 4; i++) {
-            pos[i * 2] = v[i * 4];
-            pos[i * 2 + 1] = v[i * 4 + 1];
-            uv[i * 2] = v[i * 4 + 2];
-            uv[i * 2 + 1] = v[i * 4 + 3];
+            glyph_pos_scratch_[i * 2] = v[i * 4];
+            glyph_pos_scratch_[i * 2 + 1] = v[i * 4 + 1];
+            glyph_uv_scratch_[i * 2] = v[i * 4 + 2];
+            glyph_uv_scratch_[i * 2 + 1] = v[i * 4 + 3];
         }
-        const uint32_t bytes = (uint32_t)(pos.size() * 4);
-        return ok(q.glyph_pos->setData(reinterpret_cast<const char *>(pos.data()), bytes, 0)) &&
-               ok(q.glyph_uv->setData(reinterpret_cast<const char *>(uv.data()), bytes, 0)) &&
-               ok(q.mesh->setIndexCount(std::max<uint32_t>(n, 1) * 6));
+        const uint32_t bytes = (uint32_t)(glyph_pos_scratch_.size() * 4);
+        return ok(q.glyph_pos->setData(reinterpret_cast<const char *>(glyph_pos_scratch_.data()), bytes, 0)) &&
+               ok(q.glyph_uv->setData(reinterpret_cast<const char *>(glyph_uv_scratch_.data()), bytes, 0)) &&
+               ok(q.mesh->setIndexCount(drawn * 6));
     }
 
     void drop_buffer(int buf) override
@@ -813,6 +872,8 @@ public:
             if (app) scene_->destroy(*app);
             return 0;
         }
+        if (cut_on_ && !v->second.surface)   /* cut-outs are the target's: not in canvases */
+            cut(*app, true, false);
         Part p;
         p.view = view;
         p.mesh = mesh;
@@ -936,9 +997,17 @@ public:
         auto it = parts_.find(part);
         if (it == parts_.end())
             return false;
+        if (it->second.has_pose && std::memcmp(&it->second.last_pose, &p, sizeof(Pose)) == 0)
+            return true;
         ramses::Node &m = node_of(it->second);
-        return ok(m.setTranslation(p.t[0], p.t[1], p.t[2])) && ok(m.setRotation(-p.r[0], -p.r[1], -p.r[2])) &&
-               ok(m.setScaling(p.s[0], p.s[1], p.s[2]));
+        const bool good = ok(m.setTranslation(p.t[0], p.t[1], p.t[2])) &&
+                          ok(m.setRotation(-p.r[0], -p.r[1], -p.r[2])) &&
+                          ok(m.setScaling(p.s[0], p.s[1], p.s[2]));
+        if (good) {
+            it->second.last_pose = p;
+            it->second.has_pose = true;
+        }
+        return good;
     }
 
     void drop_part(int part) override
@@ -971,6 +1040,16 @@ public:
             clear_depth(v->second, view);
     }
 
+    void invalidate_transform(int node)
+    {
+        auto q = quads_.find(node);
+        if (q != quads_.end())
+            q->second.has_layout = false;
+        auto p = parts_.find(node);
+        if (p != parts_.end())
+            p->second.has_pose = false;
+    }
+
     /* Made at a flush within the key allowance (settle_animations()). */
     int animate(int node, const Animation &a) override
     {
@@ -979,6 +1058,8 @@ public:
         const ramses::UniformInput *in = nullptr;
         if (a.t.empty() || a.v.size() != a.t.size() * a.width || !resolve(node, a, &target, &app, &in))
             return 0;
+        if (a.property != Animated::Uniform)
+            invalidate_transform(node);
         table().add(next_, node, a);
         return next_++;
     }
@@ -997,6 +1078,8 @@ public:
             stop(anim);
             return 0;
         }
+        if (a.property != Animated::Uniform)
+            invalidate_transform(node);
         table().replace(anim, node, a, std::move(restore));
         return anim;
     }
@@ -1286,6 +1369,43 @@ public:
         return ok(it->second.copy_pass->retriggerRenderOnce()) && good;
     }
 
+    bool cutout(int effect, const std::vector<Rect> &rects) override
+    {
+        if (!rects.empty() && !cut_group_ && !make_cut_group(effect))
+            return false;
+        while (cut_meshes_.size() < rects.size())
+            if (!add_cut(effect))
+                return false;
+        /* Each rect's quad, turned over as lay_out() turns a quad's; the
+         * rest hidden. */
+        bool good = true;
+        for (size_t i = 0; i < cut_meshes_.size(); i++) {
+            ramses::MeshNode &m = *cut_meshes_[i];
+            if (i >= rects.size()) {
+                good = ok(m.setVisibility(false)) && good;
+                continue;
+            }
+            const Rect &r = rects[i];
+            good = ok(m.setTranslation((float)r.x, (float)main_.h - (float)r.y - (float)r.h, kCutZ)) &&
+                   ok(m.setScaling((float)r.w, (float)r.h, 1.0f)) && ok(m.setVisibility(true)) && good;
+        }
+        const bool on = !rects.empty();
+        if (reset_mesh_)
+            good = ok(reset_mesh_->setVisibility(on)) && good;
+        if (on != cut_on_) {
+            cut_on_ = on;
+            for (auto &kv : quads_)
+                if (!kv.second.surface)   /* the target's quads, not a canvas's */
+                    good = cut(*kv.second.app, on, true) && good;
+            for (auto &kv : parts_)
+                if (kv.second.app && !views_[kv.second.view].surface)
+                    good = cut(*kv.second.app, on, false) && good;
+        }
+        if (!good)
+            log_warn("ramses: a cut-out was refused (%zu cut-outs)", rects.size());
+        return good;
+    }
+
     bool flush(uint64_t tag) override
     {
         if (layout_dirty_)
@@ -1333,6 +1453,7 @@ private:
         int surface = 0;             /* its canvas; 0: the target */
         Rect r;
         Turn t;
+        bool has_layout = false;
     };
     /* A glyph run's buffers go with its quad. */
     void drop_glyph_buffers(Quad &q)
@@ -1458,6 +1579,8 @@ private:
         bool depth = false, grouped = false;
         std::vector<const ramses::Resource *> res;
         ramses::Node *pivot = nullptr;   /* a node(): draws nothing */
+        Pose last_pose;
+        bool has_pose = false;
     };
     ramses::Node &node_of(Part &p) { return p.mesh ? *(ramses::Node *)p.mesh : *p.pivot; }
     /* Its state (AnimTable) and the objects of the one playing. */
@@ -1530,6 +1653,8 @@ private:
     }
     void unplay(Anim &an)
     {
+        if (an.a.property != Animated::Uniform)
+            invalidate_transform(an.node);
         if (an.seq && an.anim && (!ok(an.seq->stop()) || !ok(an.seq->removeAnimation(*an.anim))))
             log_warn("ramses: an animation not stopped");
         an.seq = nullptr;
@@ -1552,10 +1677,11 @@ private:
         size_t live = 0;
         for (const auto &kv : anims_)
             live += kv.second.a.t.size();
-        if (!old_ && anim_ && retired_keys_ > kRetiredKeys && retired_keys_ > live) {
+        if (!old_ && anim_ && (rebuild_animations_ || (retired_keys_ > kRetiredKeys && retired_keys_ > live))) {
             old_ = anim_;
             anim_ = nullptr;
             retired_keys_ = 0;
+            rebuild_animations_ = false;
             AnimTable<Anim> t = table();
             for (auto &kv : anims_) {
                 kv.second.moving = kv.second.sys == old_;
@@ -1579,7 +1705,7 @@ private:
          * makes a new one. Kept, they would stay until a later client's
          * animations outnumbered them, a whole session's worth after it
          * ended. */
-        if (!old_ && anim_ && retired_keys_ > 0) {
+        if (!old_ && anim_ && (rebuild_animations_ || retired_keys_ > 0)) {
             bool plays = false;
             for (const auto &kv : anims_)
                 plays = plays || kv.second.sys == anim_;
@@ -1587,6 +1713,7 @@ private:
                 drop_system(anim_);
                 anim_ = nullptr;
                 retired_keys_ = 0;
+                rebuild_animations_ = false;
             }
         }
     }
@@ -1634,7 +1761,7 @@ private:
         if (!b.ok) {
             log_error("ramses: an animation refused");
             if (half)
-                retired_keys_ = SIZE_MAX;   /* half made: the system goes */
+                rebuild_animations_ = true;   /* half made: the system goes */
         }
         return b;
     }
@@ -1762,11 +1889,15 @@ private:
     {
         const Rect &r = q.r;
         const Turn &t = q.t;
-        return ok(q.placed->setTranslation((float)r.x + t.px, (float)surf(q.surface).h - (float)r.y - t.py, 0.0f)) &&
-               ok(q.turned->setTranslation(0.0f, 0.0f, 0.0f)) && ok(q.turned->setRotation(0.0f, 0.0f, t.rotate)) &&
-               ok(q.turned->setScaling(t.sx, t.sy, 1.0f)) &&
-               ok(q.mesh->setTranslation(-t.px, t.py - (float)r.h, -1.0f)) &&
-               ok(q.mesh->setScaling((float)r.w, (float)r.h, 1.0f));
+        const bool good =
+            ok(q.placed->setTranslation((float)r.x + t.px, (float)surf(q.surface).h - (float)r.y - t.py, 0.0f)) &&
+            ok(q.turned->setTranslation(0.0f, 0.0f, 0.0f)) && ok(q.turned->setRotation(0.0f, 0.0f, t.rotate)) &&
+            ok(q.turned->setScaling(t.sx, t.sy, 1.0f)) &&
+            ok(q.mesh->setTranslation(-t.px, t.py - (float)r.h, -1.0f)) &&
+            ok(q.mesh->setScaling((float)r.w, (float)r.h, 1.0f));
+        if (good)
+            q.has_layout = true;
+        return good;
     }
 
     /* The view's viewport is the part of its rect inside the target, and
@@ -1895,6 +2026,100 @@ private:
         });
     }
 
+    /* The cut-outs' quads (cutout()), in a group first in every 2D pass of
+     * the target: a mesh layer's pass may clear depth, so each pass after it
+     * marks the rects again. Before them, in every pass but the first, a
+     * quad of effect over the target sets the depth to the far plane's, so
+     * a mesh layer's depth hides no quad above it (the first pass leaves
+     * what the display drew before the scene as it is). */
+    bool make_cut_group(int effect)
+    {
+        cut_group_ = scene_->createRenderGroup("cluster-render cut-outs");
+        reset_group_ = scene_->createRenderGroup("cluster-render cut-outs' depth");
+        reset_mesh_ = cut_group_ && reset_group_ ? make_cut_quad(effect, false) : nullptr;
+        bool good = reset_mesh_ && ok(reset_group_->addMeshNode(*reset_mesh_, 0)) &&
+                    ok(reset_mesh_->setTranslation(0.0f, 0.0f, kResetZ)) &&
+                    ok(reset_mesh_->setScaling((float)main_.w, (float)main_.h, 1.0f));
+        for (size_t i = 0; good && i < main_.segments.size(); i++)
+            good = cut_passes(*main_.segments[i].pass, i);
+        if (!good) {
+            for (size_t i = 0; i < main_.segments.size(); i++) {
+                if (cut_group_) main_.segments[i].pass->removeRenderGroup(*cut_group_);
+                if (i && reset_group_) main_.segments[i].pass->removeRenderGroup(*reset_group_);
+            }
+            if (reset_mesh_) drop_cut_quad(reset_mesh_);
+            if (reset_group_) scene_->destroy(*reset_group_);
+            if (cut_group_) scene_->destroy(*cut_group_);
+            cut_group_ = reset_group_ = nullptr;
+            reset_mesh_ = nullptr;
+            log_warn("ramses: the cut-outs' render groups were refused");
+        }
+        return good;
+    }
+
+    /* The target's 2D pass, segment i of it, drawing the cut-outs first. */
+    bool cut_passes(ramses::RenderPass &pass, size_t i)
+    {
+        return (!i || ok(pass.addRenderGroup(*reset_group_, INT32_MIN))) &&
+               ok(pass.addRenderGroup(*cut_group_, INT32_MIN + 1));
+    }
+
+    /* One more cut-out quad of effect, hidden. */
+    bool add_cut(int effect)
+    {
+        ramses::MeshNode *mesh = make_cut_quad(effect, true);
+        if (!mesh || !ok(cut_group_->addMeshNode(*mesh, (int32_t)cut_meshes_.size()))) {
+            if (mesh) drop_cut_quad(mesh);
+            log_warn("ramses: a cut-out's quad was refused");
+            return false;
+        }
+        cut_meshes_.push_back(mesh);
+        return true;
+    }
+
+    /* A unit quad of effect, hidden, writing no colour, only its depth
+     * wherever it covers and, with mark, kCutoutRef to the stencil. Its
+     * appearance and binding go with the scene. */
+    ramses::MeshNode *make_cut_quad(int effect, bool mark)
+    {
+        auto fx = effects_.find(effect);
+        if (fx == effects_.end())
+            return nullptr;
+        ramses::Appearance *app = scene_->createAppearance(*fx->second);
+        ramses::GeometryBinding *geo = scene_->createGeometryBinding(*fx->second);
+        ramses::MeshNode *mesh = scene_->createMeshNode();
+        ramses::AttributeInput ain;
+        const bool good =
+            app && geo && mesh && ok(fx->second->findAttributeInput("a_position", ain)) &&
+            ok(geo->setInputBuffer(ain, pos_)) && ok(geo->setIndices(idx_)) &&
+            ok(app->setColorWriteMask(false, false, false, false)) &&
+            ok(app->setBlendingOperations(ramses::EBlendOperation_Disabled, ramses::EBlendOperation_Disabled)) &&
+            ok(app->setDepthFunction(ramses::EDepthFunc_Always)) && ok(app->setDepthWrite(true)) &&
+            ok(app->setCullingMode(ramses::ECullMode_Disabled)) &&
+            (!mark || (ok(app->setStencilFunction(ramses::EStencilFunc_Always, kCutoutRef, 0xff)) &&
+                       ok(app->setStencilOperation(ramses::EStencilOperation_Replace,
+                                                   ramses::EStencilOperation_Replace,
+                                                   ramses::EStencilOperation_Replace)))) &&
+            ok(mesh->setAppearance(*app)) && ok(mesh->setGeometryBinding(*geo)) && ok(mesh->setVisibility(false));
+        if (good)
+            return mesh;
+        if (mesh) scene_->destroy(*mesh);
+        if (geo) scene_->destroy(*geo);
+        if (app) scene_->destroy(*app);
+        return nullptr;
+    }
+
+    /* A make_cut_quad() quad that was refused, with its appearance and
+     * binding. */
+    void drop_cut_quad(ramses::MeshNode *mesh)
+    {
+        ramses::Appearance *app = mesh->getAppearance();
+        ramses::GeometryBinding *geo = mesh->getGeometryBinding();
+        scene_->destroy(*mesh);
+        if (geo) scene_->destroy(*geo);
+        if (app) scene_->destroy(*app);
+    }
+
     /* Puts every quad and view in its pass, in draw order (plan_passes). */
     void relayout()
     {
@@ -1951,7 +2176,8 @@ private:
             s.pass = scene_->createRenderPass();
             s.group = scene_->createRenderGroup();
             if (!s.pass || !s.group || !ok(s.pass->setCamera(*sf.cam2d)) || !ok(s.pass->addRenderGroup(*s.group)) ||
-                !ok(s.pass->setClearFlags(ramses::EClearFlags_None)) || !in_canvas(s.pass, canvas)) {
+                !ok(s.pass->setClearFlags(ramses::EClearFlags_None)) || !in_canvas(s.pass, canvas) ||
+                (!canvas && cut_group_ && !cut_passes(*s.pass, sf.segments.size()))) {
                 log_error("ramses: render pass refused");
                 if (s.pass) scene_->destroy(*s.pass);
                 if (s.group) scene_->destroy(*s.group);
@@ -2021,6 +2247,7 @@ private:
     std::vector<Value> orphans_;
     /* Keys of retired animations still in anim_. */
     size_t retired_keys_ = 0;
+    bool rebuild_animations_ = false;
     static const size_t kRetiredKeys = 4096;
     /* The target's own surface, and the canvases', by handle. */
     Surface main_;
@@ -2039,7 +2266,16 @@ private:
     std::map<int, Part> parts_;
     std::map<int, Anim> anims_;
     std::unordered_map<int, EffectCache> effect_cache_;
+    ramses::IndexDataBuffer *glyph_idx_ = nullptr;
+    uint32_t glyph_idx_cap_ = 0;
+    std::vector<float> glyph_pos_scratch_, glyph_uv_scratch_;
     int next_ = 1;
+    /* The cut-outs (cutout()): their group and quads, made at the first,
+     * and whether there are any (every quad and part then skips them). */
+    ramses::RenderGroup *cut_group_ = nullptr, *reset_group_ = nullptr;
+    std::vector<ramses::MeshNode *> cut_meshes_;
+    ramses::MeshNode *reset_mesh_ = nullptr;   /* the far depth, over the target */
+    bool cut_on_ = false;
 };
 
 namespace {

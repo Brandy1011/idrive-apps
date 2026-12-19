@@ -9,8 +9,9 @@
 #
 #   make test                 every host test: the kit, slot arbitration, the
 #                             RAMSES console reader, the upload governor, the
-#                             stack, layers, compositor, video composites and
-#                             hidden tiles on a fake renderer, the receive buffer,
+#                             upload's step timings, the stack, layers,
+#                             compositor, video composites and hidden tiles
+#                             on a fake renderer, the receive buffer,
 #                             scene files and their edits, the settings and their
 #                             drop-ins, the service over its socket
 #                             with the C++ client, its memory over a day of
@@ -60,26 +61,27 @@ T = $(BUILD)/target
 H = $(BUILD)/host
 
 KIT_SRC  = kit/dirty_tiles.cpp kit/yuv_atlas.cpp kit/block_pack.cpp
-CORE_SRC = src/slots.cpp src/governor.cpp src/stack.cpp src/recv_buffer.cpp src/layer.cpp src/video_layer.cpp \
+CORE_SRC = src/slots.cpp src/governor.cpp src/stack.cpp src/recv_buffer.cpp src/layer.cpp src/map_upload.cpp src/stage_times.cpp src/video_layer.cpp \
            src/video_composite.cpp src/mesh_layer.cpp src/occlusion.cpp src/asset.cpp src/canvas.cpp src/curves.cpp src/compositor.cpp src/scene_file.cpp \
            src/scene_edit.cpp src/text_layer.cpp \
            src/server.cpp src/service.cpp src/dcsm2_port.cpp src/dcsm27_port.cpp src/ramses_console.cpp \
-           src/ceiling_memory.cpp src/link_trace.cpp client/protocol.cpp src/log.cpp
+           src/ceiling_memory.cpp src/widget_memory.cpp src/link_trace.cpp src/link_probe.cpp src/loss_guard.cpp client/protocol.cpp src/log.cpp
 CORE_H   = $(wildcard src/*.h kit/*.h include/cluster_render/*.h)
 UNIT_SRC = src/main.cpp src/settings.cpp src/head_unit.cpp src/refused.cpp src/holds.cpp src/unit_idrive7.cpp src/ramses_dlt.cpp src/graph_ramses19.cpp src/dcsm2_link.cpp src/config.cpp dcsm/dcsm_client.cpp
 UNIT8_SRC = src/main.cpp src/settings.cpp src/head_unit.cpp src/refused.cpp src/holds.cpp src/unit_idrive8.cpp src/graph_ramses27.cpp src/config.cpp
 LAUNCH_SRC = src/main.cpp src/settings.cpp src/head_unit.cpp src/refused.cpp src/holds.cpp src/launch.cpp src/generation.cpp src/config.cpp client/protocol.cpp src/log.cpp src/ceiling_memory.cpp
 CLIENT_SRC = client/client.cpp client/protocol.cpp client/text.cpp
 
-.PHONY: all test test-cpp test-js test-kit test-kit-bin test-x86 test-x86-in-docker test-kit-x86 image target target-in-docker \
+.PHONY: all test test-cpp test-js test-kit test-kit-bin test-x86 test-x86-in-docker test-kit-x86 test-kit-x86-in-docker image target target-in-docker \
 	test-ramses test-ramses27 test-dlt clean
 
 KIT_TESTS = $(H)/map_upload_test $(H)/yuv_atlas_test $(H)/frame_clock_test $(H)/block_pack_test
-CPP_TESTS = $(H)/log_test $(H)/slots_test $(H)/governor_test $(H)/ceiling_test $(H)/compositor_test $(H)/video_composite_test \
-	$(H)/occlusion_test \
+CPP_TESTS = $(H)/log_test $(H)/stage_times_test $(H)/slots_test $(H)/governor_test $(H)/ceiling_test $(H)/compositor_test $(H)/video_composite_test \
+	$(H)/occlusion_test $(H)/widget_memory_test \
 	$(H)/service_test $(H)/idle_memory_test \
 	$(H)/dcsm2_port_test $(H)/ramses_console_test $(H)/ramses_dlt_test $(H)/dcsm27_port_test $(H)/generation_test $(H)/holds_test \
-	$(H)/head_unit_test $(H)/refused_test $(H)/recv_buffer_test $(H)/scene_test $(H)/settings_test $(H)/text_gl_check
+	$(H)/head_unit_test $(H)/refused_test $(H)/recv_buffer_test $(H)/scene_test $(H)/settings_test $(H)/text_gl_check \
+	$(H)/loss_guard_test
 
 all: test
 
@@ -88,13 +90,14 @@ all: test
 # longest, in parts (its --part I/N), one per entry of OCC_PART_IDS.
 OCC_PART_IDS = 0 1 2 3 4 5 6 7
 IDLE_PARTS = alone clients session
+KIT_RUNS = $(patsubst $(H)/%_test,run-%,$(KIT_TESTS))
 CPP_RUNS = $(patsubst $(H)/%_test,run-%,$(filter-out $(H)/occlusion_test $(H)/idle_memory_test $(H)/text_gl_check,$(CPP_TESTS))) \
 	$(addprefix run-occlusion.,$(OCC_PART_IDS)) $(addprefix run-idle_memory.,$(IDLE_PARTS)) run-text_gl_check
 RUN_JOBS ?= $(JOBS)
 
 test:
 	$(MAKE) -j$(JOBS) $(KIT_TESTS) $(CPP_TESTS) $(H)/host_service
-	$(MAKE) -j$(RUN_JOBS) --output-sync=target test-kit $(CPP_RUNS) test-js
+	$(MAKE) -j$(RUN_JOBS) --output-sync=target $(KIT_RUNS) $(CPP_RUNS) test-js
 
 test-cpp: $(CPP_TESTS)
 	$(MAKE) -j$(RUN_JOBS) --output-sync=target $(CPP_RUNS)
@@ -123,25 +126,29 @@ test-js: $(H)/host_service
 test-kit-bin: $(KIT_TESTS)
 
 test-kit: $(KIT_TESTS)
-	$(H)/map_upload_test
-	$(H)/yuv_atlas_test
-	$(H)/frame_clock_test
-	$(H)/block_pack_test
+	$(MAKE) -j$(RUN_JOBS) --output-sync=target $(KIT_RUNS)
+
+UNIT_CV_PRELOAD = /usr/local/lib/libunit_cv_monotonic.so
 
 test-x86:
 	$(DOCKER_IMAGE)
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w/cluster-render" -w /w/cluster-render $(IMAGE) \
-		make -s BUILD=$(BUILD)/x86 CXX=g++ JOBS=$(JOBS) test-x86-in-docker
+		make -s BUILD=$(BUILD)/x86 CXX=g++ JOBS=$(JOBS) CXXFLAGS="$(CXXFLAGS) -msse4.2 -mpopcnt -mtune=intel" test-x86-in-docker
 
 test-x86-in-docker:
+	@grep -rnE '(->|\.)(wait_for|wait_until)[[:space:]]*\(' src kit dcsm client include; [ $$? -eq 1 ] || { \
+		echo "FAIL: std::condition_variable timed waits hang on iDrive 7 (CLOCK_MONOTONIC libstdc++)" >&2; exit 1; }
 	$(MAKE) -j$(JOBS) $(KIT_TESTS) $(CPP_TESTS)
-	$(MAKE) -j1 test-kit
-	$(MAKE) test-cpp
+	LD_PRELOAD=$(UNIT_CV_PRELOAD) $(MAKE) -j$(RUN_JOBS) --output-sync=target $(KIT_RUNS) $(CPP_RUNS)
 
 test-kit-x86:
 	$(DOCKER_IMAGE)
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w/cluster-render" -w /w/cluster-render $(IMAGE) \
-		make -s BUILD=$(BUILD)/x86 CXX=g++ test-kit
+		make -s BUILD=$(BUILD)/x86 CXX=g++ JOBS=$(JOBS) CXXFLAGS="$(CXXFLAGS) -msse4.2 -mpopcnt -mtune=intel" test-kit-x86-in-docker
+
+test-kit-x86-in-docker:
+	$(MAKE) -j$(JOBS) $(KIT_TESTS)
+	LD_PRELOAD=$(UNIT_CV_PRELOAD) $(MAKE) -j$(RUN_JOBS) --output-sync=target $(KIT_RUNS)
 
 # ---- host tests -------------------------------------------------------------
 # Each source compiles once into $(H)/obj (the service's include path) and
@@ -161,6 +168,9 @@ $(KO)/%.o: %.cpp
 
 -include $(wildcard $(O)/*/*.d $(KO)/*/*.d)
 
+$(H)/stage_times_test: $(O)/test/stage_times_test.o $(O)/src/stage_times.o
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
 $(H)/log_test: $(O)/test/log_test.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
@@ -176,8 +186,11 @@ $(H)/ramses_dlt_test: $(O)/test/ramses_dlt_test.o $(O)/src/ramses_dlt.o $(O)/src
 $(H)/governor_test: $(O)/test/governor_test.o $(O)/src/governor.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
-$(H)/ceiling_test: $(O)/test/ceiling_test.o $(O)/src/ceiling_memory.o $(O)/src/link_trace.o $(O)/src/governor.o \
+$(H)/ceiling_test: $(O)/test/ceiling_test.o $(O)/src/ceiling_memory.o $(O)/src/link_trace.o $(O)/src/link_probe.o $(O)/src/governor.o \
 		$(O)/src/log.o
+	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
+
+$(H)/widget_memory_test: $(O)/test/widget_memory_test.o $(O)/src/widget_memory.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
 $(H)/compositor_test: $(O)/test/compositor_test.o $(CORE_OBJ)
@@ -193,8 +206,8 @@ $(H)/dcsm2_port_test: $(O)/test/dcsm2_port_test.o $(O)/src/dcsm2_port.o $(O)/src
 		$(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
-$(H)/dcsm27_port_test: $(O)/test/dcsm27_port_test.o $(O)/src/dcsm27_port.o $(O)/src/slots.o $(O)/src/governor.o \
-		$(O)/src/log.o
+$(H)/dcsm27_port_test: $(O)/test/dcsm27_port_test.o $(O)/src/dcsm27_port.o $(O)/src/widget_memory.o \
+		$(O)/src/slots.o $(O)/src/governor.o $(O)/src/log.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
 $(H)/generation_test: $(O)/test/generation_test.o $(O)/src/generation.o
@@ -212,6 +225,9 @@ $(H)/refused_test: $(O)/test/refused_test.o $(O)/client/protocol.o $(H)/cluster-
 
 $(H)/holds_test: $(O)/test/holds_test.o $(O)/src/holds.o
 	$(CXX) $(CXXFLAGS) -o $@ $^
+
+$(H)/loss_guard_test: $(O)/test/loss_guard_test.o $(O)/src/loss_guard.o $(O)/src/log.o
+	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 
 $(H)/recv_buffer_test: $(O)/test/recv_buffer_test.o $(O)/src/recv_buffer.o $(O)/client/protocol.o
 	$(CXX) $(CXXFLAGS) -o $@ $^
@@ -279,28 +295,68 @@ $(T)/stub/libvsomeip3.so.3: dcsm/abi/libvsomeip3.so.3.symbols
 
 STUBS = $(T)/stub/$(RAMSES_SONAME) $(T)/stub/libvsomeip3.so.3
 
-# Each binary's sources compile in a folder of their own, with that binary's
-# flags and their header dependencies (-MD: the -isystem RAMSES and vsomeip
-# headers too).
-TARGET_CXXFLAGS = $(filter-out -g,$(CXXFLAGS)) -g0
-LAUNCH_FLAGS  = $(TARGET_CXXFLAGS) $(HOSTINC) -pthread
-IDRIVE7_FLAGS = $(TARGET_CXXFLAGS) $(CPPFLAGS) -DCR_VERSION='"$(VERSION)"' -pthread
-IDRIVE8_FLAGS = $(TARGET_CXXFLAGS) $(CPPFLAGS27) -DCR_VERSION='"$(VERSION)"' -pthread
-LD_UNIT       = -Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2
+# Shared sources compile once into $(T)/shared; per-binary sources compile in
+# their own folders with their header dependencies (-MD: -isystem RAMSES and
+# vsomeip headers too).
+TARGET_CXXFLAGS = $(filter-out -g,$(CXXFLAGS)) -g0 -msse4.2 -mpopcnt -mtune=intel -ffunction-sections -fdata-sections
+TARGET_BIN_FLAGS = $(TARGET_CXXFLAGS) -fvisibility=hidden -flto
+SHARED_FLAGS  = $(TARGET_BIN_FLAGS) $(HOSTINC) -pthread
+LAUNCH_FLAGS  = $(TARGET_BIN_FLAGS) $(HOSTINC) -pthread
+IDRIVE7_FLAGS = $(TARGET_BIN_FLAGS) $(CPPFLAGS) -pthread
+IDRIVE8_FLAGS = $(TARGET_BIN_FLAGS) $(CPPFLAGS27) -pthread
+LD_UNIT       = -Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -Wl,--gc-sections -Wl,--as-needed
+
+$(T)/shared/kit/%.o: kit/%.cpp
+	@mkdir -p $(@D)
+	g++ $(SHARED_FLAGS) -O3 -MD -MP -c -o $@ $<
+
+$(T)/shared/src/video_composite.o: src/video_composite.cpp
+	@mkdir -p $(@D)
+	g++ $(SHARED_FLAGS) -O3 -MD -MP -c -o $@ $<
+
+$(T)/shared/%.o: %.cpp
+	@mkdir -p $(@D)
+	g++ $(SHARED_FLAGS) -MD -MP -c -o $@ $<
+
+$(T)/launch/src/main.o: src/main.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(LAUNCH_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+
+$(T)/launch/src/refused.o: src/refused.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(LAUNCH_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
 
 $(T)/launch/%.o: %.cpp
 	@mkdir -p $(@D)
 	g++ $(LAUNCH_FLAGS) -MD -MP -c -o $@ $<
 
-$(T)/idrive7/%.o: %.cpp component.json
+$(T)/idrive7/src/main.o: src/main.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(IDRIVE7_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+
+$(T)/idrive7/src/refused.o: src/refused.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(IDRIVE7_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+
+$(T)/idrive7/%.o: %.cpp
 	@mkdir -p $(@D)
 	g++ $(IDRIVE7_FLAGS) -MD -MP -c -o $@ $<
 
-$(T)/idrive8/%.o: %.cpp component.json
+$(T)/idrive8/src/main.o: src/main.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(IDRIVE8_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+
+$(T)/idrive8/src/refused.o: src/refused.cpp component.json
+	@mkdir -p $(@D)
+	g++ $(IDRIVE8_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+
+$(T)/idrive8/%.o: %.cpp
 	@mkdir -p $(@D)
 	g++ $(IDRIVE8_FLAGS) -MD -MP -c -o $@ $<
 
--include $(wildcard $(T)/launch/*/*.d $(T)/idrive7/*/*.d $(T)/idrive8/*/*.d)
+-include $(wildcard $(T)/shared/*/*.d $(T)/launch/*/*.d $(T)/idrive7/*/*.d $(T)/idrive8/*/*.d)
+
+SHARED_OBJ = $(addprefix $(T)/shared/,$(CORE_SRC:.cpp=.o) $(KIT_SRC:.cpp=.o))
 
 # Starts the service of the unit's generation (src/unit.h): needs neither
 # libramses.
@@ -311,14 +367,14 @@ $(T)/cluster-render: $(addprefix $(T)/launch/,$(LAUNCH_SRC:.cpp=.o))
 
 # Exports dlt_register_log_level_changed_callback for libramses to bind to
 # (src/ramses_dlt.h).
-$(T)/cluster-render-idrive7: $(addprefix $(T)/idrive7/,$(CORE_SRC:.cpp=.o) $(KIT_SRC:.cpp=.o) $(UNIT_SRC:.cpp=.o)) $(STUBS) \
+$(T)/cluster-render-idrive7: $(SHARED_OBJ) $(addprefix $(T)/idrive7/,$(UNIT_SRC:.cpp=.o)) $(STUBS) \
 		src/ramses_dlt.list
 	g++ $(IDRIVE7_FLAGS) $(LD_UNIT) -Wl,--dynamic-list=src/ramses_dlt.list -o $@ $(filter-out %.list,$^) -ldl
 	strip $@
 	$(PYTHON) tools/ramses_abi.py check-imports $@ abi/libramses19.symbols
 	$(PYTHON) dcsm/tools/abi.py check $@ dcsm/abi/libvsomeip3.so.3.symbols
 
-$(T)/cluster-render-idrive8: $(addprefix $(T)/idrive8/,$(CORE_SRC:.cpp=.o) $(KIT_SRC:.cpp=.o) $(UNIT8_SRC:.cpp=.o)) \
+$(T)/cluster-render-idrive8: $(SHARED_OBJ) $(addprefix $(T)/idrive8/,$(UNIT8_SRC:.cpp=.o)) \
 		$(T)/stub/$(RAMSES27_SONAME)
 	g++ $(IDRIVE8_FLAGS) $(LD_UNIT) -o $@ $^
 	strip $@
@@ -384,10 +440,10 @@ $(T)/ramses_check27: test/ramses_check.cpp test/fake_port.h src/graph_ramses27.c
 $(T)/libcluster_render_client.a: $(CLIENT_SRC) include/cluster_render/client.h include/cluster_render/protocol.h \
 		include/cluster_render/text.h
 	mkdir -p $(T)/client
-	g++ $(CXXFLAGS) -Iinclude -c client/client.cpp -o $(T)/client/client.o
-	g++ $(CXXFLAGS) -Iinclude -c client/protocol.cpp -o $(T)/client/protocol.o
-	g++ $(CXXFLAGS) -Iinclude -c client/text.cpp -o $(T)/client/text.o
-	ar rcs $@ $(T)/client/client.o $(T)/client/protocol.o $(T)/client/text.o
+	g++ $(TARGET_CXXFLAGS) -Iinclude -c client/client.cpp -o $(T)/client/client.o
+	g++ $(TARGET_CXXFLAGS) -Iinclude -c client/protocol.cpp -o $(T)/client/protocol.o
+	g++ $(TARGET_CXXFLAGS) -Iinclude -c client/text.cpp -o $(T)/client/text.o
+	ar rcsD $@ $(T)/client/client.o $(T)/client/protocol.o $(T)/client/text.o
 
 clean:
 	rm -rf $(BUILD)

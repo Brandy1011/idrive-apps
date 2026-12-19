@@ -3,14 +3,14 @@
 <!-- Copyright (C) 2026 Robert Nisipeanu -->
 <application>
     <container id="1" type="state" widget="LT_State_Regular_ContentHidden">
-        <property id="4" value="94"/>
+        <property id="4" value="70"/>
         <layoutGroup id="100" name="Titlebar">
             <component id="10" type="title">
                 <property id="2" value="1"/>
             </component>
         </layoutGroup>
         <layoutGroup id="250" name="ContentPreview">
-            <component id="94" type="preview" widget="LT_PreviewTable_1Graphic_1TextBottom"/>
+            <component id="70" type="preview" widget="LT_PreviewTable_1Graphic_1TextBottom"/>
         </layoutGroup>
         <layoutGroup id="200" name="List">
             <property id="3" value="1"/>
@@ -34,15 +34,31 @@
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
+            <component id="98" type="label" widget="LT_Label_3Row_1TextDyn">
+                <property id="2" value="0"/>
+                <property id="3" value="0"/>
+            </component>
             <component id="35" type="checkBox" widget="LT_CheckBox_2Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
+            </component>
+            <component id="40" type="valueList" widget="LT_ValueList_Regular">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
+            <component id="41" type="button" widget="LT_Button_2Row_1TextDyn">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
+            <component id="94" type="label" widget="LT_Label_3Row_1TextDyn">
+                <property id="2" value="0"/>
+                <property id="3" value="0"/>
             </component>
             <component id="39" type="button" widget="LT_Button_2Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
-            <component id="95" type="separator">
+            <component id="71" type="separator">
                 <property id="2" value="1"/>
             </component>
             <component id="93" type="label" widget="LT_Label_Header_1Row">
@@ -53,7 +69,7 @@
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
-            <component id="61" type="checkBox" widget="LT_CheckBox_2Row_1TextDyn">
+            <component id="61" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
@@ -85,14 +101,14 @@
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
-            <component id="96" type="separator">
+            <component id="72" type="separator">
                 <property id="2" value="1"/>
             </component>
             <component id="90" type="label" widget="LT_Label_Header_1Row">
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
-            <component id="20" type="label" widget="LT_Label_2Row_1TextDyn">
+            <component id="20" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
@@ -104,22 +120,34 @@
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
+            <component id="95" type="valueList" widget="LT_ValueList_Regular">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
+            <component id="96" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
+            <component id="97" type="label" widget="LT_Label_3Row_1TextDyn">
+                <property id="2" value="0"/>
+                <property id="3" value="0"/>
+            </component>
             <component id="29" type="label" widget="LT_Label_2Row_1TextDyn">
                 <property id="2" value="0"/>
                 <property id="3" value="0"/>
             </component>
-            <component id="30" type="label" widget="LT_Label_2Row_1TextDyn">
+            <component id="30" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="0"/>
                 <property id="3" value="0"/>
             </component>
-            <component id="97" type="separator">
+            <component id="73" type="separator">
                 <property id="2" value="1"/>
             </component>
             <component id="91" type="label" widget="LT_Label_Header_1Row">
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
-            <component id="22" type="label" widget="LT_Label_2Row_1TextDyn">
+            <component id="22" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
@@ -131,19 +159,11 @@
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
-            <component id="28" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="25" type="button" widget="LT_Button_2Row_1TextDyn">
+            <component id="28" type="slider" widget="LT_Slider_LeftJustified_Fill_Steps">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
-            <component id="26" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="27" type="checkBox" widget="LT_CheckBox_2Row_1TextDyn">
+            <component id="27" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>
@@ -165,7 +185,7 @@
                 <property id="2" value="1"/>
             </component>
         </layoutGroup>
-        <layoutGroup id="350" name="ContentPreview">
+        <layoutGroup id="450" name="ContentPreview">
             <component id="83" type="preview" widget="LT_PreviewTable_1Graphic_1TextBottom"/>
         </layoutGroup>
         <layoutGroup id="400" name="List">
@@ -188,26 +208,26 @@
             </component>
             <component id="84" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="1"/>
-                <property id="3" value="0"/>
+                <property id="3" value="3"/>
             </component>
             <component id="85" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
             <component id="86" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
             <component id="87" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
             <component id="88" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
             <component id="89" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
         </layoutGroup>

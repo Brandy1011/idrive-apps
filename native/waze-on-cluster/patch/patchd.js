@@ -15,14 +15,20 @@
  * only when recmgr loaded its restart entry this boot and systemd loaded the
  * tool's drop-in for it (restartBlocked), else at the next head-unit start;
  * aapd's change always waits for the next head-unit start.
- * It applies no patch on its own. Explicit
- * capture commands go to the DLT capture service on its own socket; reading
- * logs does not change tracing mode. Started with --dlt-capture (its unit),
+ * It applies no patch on its own. Each status read of a patcher also
+ * leaves its build's patch report on tmpfs for the Store's usage
+ * statistics (patch_report.js), and REPORT_AFTER_MS after its start it
+ * reads both at the lowest priority, so every start reports. Capture
+ * commands go to the DLT capture service on its own socket, and so does the
+ * follow that keeps DLT tracing ON for dlt-receive while a wireless CarPlay
+ * or Android Auto session runs (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
  * the daemon runs that service too (dlt_capture.js host, captureCheck): a
  * failure of it restarts the service, never the daemon, and its lines are
  * kept apart from the daemon's own log. It also reads which Wi-Fi band wireless CarPlay
  * runs on (wifi_band.js), from wpa_supplicant's D-Bus, which only root may
- * use, and reports it in its status.
+ * use, and reports it in its status. From its status reads it keeps the
+ * problem the Store shows on the tool's row (STATUS_FILE; PATCH.md "The
+ * Store's row").
  *
  * Protocol (newline-delimited JSON, one object per line):
  *   app -> patchd  {"cmd":"status"}
@@ -44,12 +50,18 @@
  *                                   or Android Auto's, is pending; never
  *                                   stops/restarts carplay or aapd.
  *                                   reboot-reply carries ok/reason.
- *                  {"cmd":"logs"}   carplay + marker + avb log lines, dlt-receive health, patchd log,
+ *                  {"cmd":"logs"}   carplay + marker + avb + audio log lines, dlt-receive health, patchd log,
  *                                   the capture service's log ("capture")
  *                                   (to the asker, read-only). LOGS_SOCK
  *                                   (root:systemd-journal, 0660: Save logs)
- *                                   takes this command alone, one a connection,
- *                                   and answers with the lines and health only
+ *                                   takes this command and kombi-net alone, one
+ *                                   a connection; to logs it answers with the
+ *                                   lines and health only
+ *                  {"cmd":"kombi-net"}   LOGS_SOCK only: kombi-net.txt's text
+ *                                   (logs_extra.js kombiNet), collected now
+ *                                   by read-only, time-bounded commands, one
+ *                                   collection at a time; the asker closing
+ *                                   or patchd stopping kills it
  *                  {"cmd":"cluster","on":0|1}
  *                  {"cmd":"hud","on":0|1}
  *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
@@ -91,6 +103,36 @@
  *                                   is to be moved to them) and own_settings, or
  *                                   reason. own_settings (also in each status):
  *                                   whether any driver has own map settings.
+ *                  {"cmd":"carplay-view","colours":"auto"|"day"|"night","same_view":0|1}
+ *                                   (either or both) the colours of CarPlay's
+ *                                   cluster map (auto: the car's own day and
+ *                                   night), applied live, and whether the
+ *                                   cluster shows the same map view as the
+ *                                   head unit's screen, taken at the phone's
+ *                                   next connection; saved in
+ *                                   CARPLAY_VIEW_FILE and handed to the preload
+ *                                   (VIEW_SETTINGS); not held back by an
+ *                                   operation. carplay-view-reply carries ok
+ *                                   and carplay_view, or reason; every client
+ *                                   then gets a status
+ *                  {"cmd":"layouts"}   the cluster map layouts (layouts.js; README.md
+ *                                   "Map layouts"): layouts-reply with the
+ *                                   catalogue (gen, layouts), carplay's
+ *                                   session (gen, layouts), carplay.active,
+ *                                   pending, refusals and the owners
+ *                  {"cmd":"layout-set","owner":"<id>","layouts":[...]}
+ *                  {"cmd":"layout-clear","owner":"<id>"}
+ *                                   an installed app's (or tool's) runtime
+ *                                   layouts, replacing its last ones, kept
+ *                                   while it is installed; answered with
+ *                                   {"ev":"layout-claim","cmd":...,"code","path"}:
+ *                                   the sender creates the file path names
+ *                                   and sends {"cmd":"layout-claimed","code"};
+ *                                   taken only when the file is the owner's
+ *                                   (layout_claims.js), then layout-set-reply
+ *                                   or layout-clear-reply with ok and reason;
+ *                                   a claim that does not hold:
+ *                                   layout-claimed-reply, ok false, reason
  *                  {"cmd":"capture-start"|"capture-stop"|"capture-status"}
  *                                   (capture-reply to the asker; every client gets
  *                                   ev capture, also once a second)
@@ -102,7 +144,16 @@
  *                    aa.removable the same for aapd and aapd.conf
  *                    mode (when patched): fifo | udp | avb
  *                    res, safe (when the IC_HIGH geometry is patched): the
- *                    advertised size "WxH" and its safe area "WxH+X+Y", else null
+ *                    advertised size "WxH" and its safe area "WxH+X+Y", else
+ *                    null; safe is null too while it is the default this
+ *                    version plans for that size on that build (8x368+534+72
+ *                    at 1088x480, 504x368+286+72 on a build without the
+ *                    ShowUI URL edit; safe_area.js), so an
+ *                    app that compares it with another default it knows
+ *                    (504x368+286+72, apps up to 0.6.21) does not call this
+ *                    version's patch outdated; any other safe area (--safe,
+ *                    full, an earlier release's) is reported as it is. The
+ *                    "logs" reply carries the safe area as it is.
  *                    carplay (after an apply/revert that changed the binary):
  *                    restarted | deferred (takes effect at the next head-unit
  *                    start; state is unknown with that reason until then)
@@ -128,21 +179,31 @@
  *                    wifi: {band: "5" | "2.4", iface, freq (MHz)} while
  *                    CarPlay runs over Wi-Fi and its band is known, else
  *                    null (wifi_band.js); a status goes out when it changes
+ *                    carplay_view: {colours, same_view, dropped (the
+ *                    preload turned same_view off: CarPlay kept
+ *                    disconnecting; until it is ticked again), supported
+ *                    (the preload's hooks in carplay: true on, false off,
+ *                    null not known), hooks_why (why they are off, else
+ *                    null), panels_info (the same view the running or last
+ *                    connection got: 0|1, null for none yet)}; a status goes
+ *                    out when the preload's report changes
  *                    conflict: why the patch is not applied when the tool is
  *                    installed (a head unit that refuses our parts: "not
  *                    supported on this car (head unit: ...)"; a binary the
  *                    patcher cannot patch (an edit site not found or not
  *                    verified: "not patchable: ..."), one something else
- *                    modified, a cluster coding other than KI_KOMBI_VARIANT
- *                    7 (aapd_patch.js codingRefusal: "built in on this
- *                    cluster (...)" for 9 and 10, "not supported on this
- *                    car (KI_KOMBI_VARIANT 0: ...)", "not supported on this
- *                    cluster (...)"), a carplay.service that starts another
+ *                    modified, a cluster coding other than high_4_1
+ *                    (coding.js codingRefusal: "built in on this cluster
+ *                    (...)" for ic_box_high and ic_box_mid, "not supported
+ *                    on this car (kombi nicht_aktiv: ...)", "not supported
+ *                    on this cluster (...)"), a carplay.service that starts another
  *                    program)
  *                  {"ev":"refused","cmd":...,"reason":...}   to the asker: a command
  *                                   not taken (another operation runs, the
  *                                   spacing between changes, a bad value, an
- *                                   apply on a head unit that refuses it)
+ *                                   apply on a head unit that refuses it); cmd
+ *                                   null for a line past MAX_LINE bytes or
+ *                                   one that is not a JSON command
  *                  {"ev":"log","line":...}   the backlog on connect, then each new line
  *
  * Install-time activation (the deploy tool's activate and deactivate hooks,
@@ -182,9 +243,12 @@ var headUnit = require('./head_unit.js');
 var record = require('./patch_record.js');
 var wifiBand = require('./wifi_band.js');
 var inmem = require('./inmem.js');
+var patchReport = require('./patch_report.js');
+var layoutsMod = require('./layouts.js');
+var claimsMod = require('./layout_claims.js');
 
 var HERE = __dirname;
-var PATCHER = path.join(HERE, 'carplay_patch.js');
+var PATCHER = process.env.WOC_CARPLAY_PATCHER || path.join(HERE, 'carplay_patch.js');
 var TARGET = process.env.WOC_CARPLAY || '/usr/bin/carplay';
 var FIFO = process.env.WOC_FIFO || '/run/waze-on-cluster/alt.h264';
 /* The local UDP sink for udp mode. Must match the render's udp_port
@@ -198,10 +262,11 @@ var LOGS_GROUP = process.env.WOC_PATCH_LOGS_GROUP || 'systemd-journal';
 var MOUNT = process.env.WOC_MOUNT || '/bin/mount';
 var PROC_MOUNTS = process.env.WOC_PROC_MOUNTS || '/proc/mounts';
 
-var AA_PATCHER = path.join(HERE, 'aapd_patch.js');
+var AA_PATCHER = process.env.WOC_AAPD_PATCHER || path.join(HERE, 'aapd_patch.js');
 var AAPD = process.env.WOC_AAPD || '/usr/bin/aapd';
 var AAPD_CONF = process.env.WOC_AAPD_CONF || '/etc/aapd.conf';
-var CODING = process.env.WOC_CODING || '/dev/shm/rawcodingdata';
+/* The cluster coding the patchers read (coding.js). */
+var KOMBI = require('./coding.js').kombiDir();
 var aapdConf = require('./aapd_conf.js');
 /* The density the owner chose for Android Auto, and the head-unit restarts
  * asked for, kept across updates. */
@@ -587,7 +652,7 @@ function profileCmd(msg, sock) {
     }
     reply(sock, { ev: ev, ok: true, id: id, own: !!target, changed: changed || restored, settings: want, own_settings: ownSettings() });
     restored = false;
-    if (profilesInUse(p) !== inUse) status();
+    if (profilesInUse(p) !== inUse && clients.length) status();
 }
 
 /* The map settings the app writes. A write names the driver profile its
@@ -615,7 +680,10 @@ function settingsInEffect() {
     return Object.assign({}, (profiles && profilesKept(profiles) && profileEntry(profiles)) || mapSettingsNow());
 }
 var statusWaiters = null;    /* the callers of the carplay_patch status read in flight */
-var MAX_LINE = 64 * 1024;    /* drop a client that floods without a newline */
+/* A line at most, in bytes: a layout-set of the catalogue's 8192 layouts,
+ * each at most 104 bytes in the helper's JSON. */
+var MAX_LINE = 1024 * 1024;
+var MAX_CONNECTIONS = 32;    /* patch.sock's at once */
 
 /* A ring of recent carplay log lines (carplay.service's journal and, by marker,
  * DLT), so the remote diagnostic endpoint can say why "no map" happened without
@@ -778,29 +846,32 @@ function writePending(t, action, run, extra) {
 /* The CarPlay state the edit lines of a patcher status say (status or
  * overlay): {state, mode, reason, res, safe, mapurl, panel, ours}. */
 function editState(text, known) {
-    var variant = /variant:\s+PATCHED -> IC_(HIGH|MID)/.exec(text);
-    var redirect = /sink:\s+REDIRECTED -> (\S+)/.exec(text);
+    var variant = /^variant:\s+PATCHED -> IC_(HIGH|MID)/m.exec(text);
+    var redirect = /^sink:\s+REDIRECTED -> (\S+)/m.exec(text);
     var sinkRedirected = !!redirect;
-    var sinkOriginal = /sink:\s+ORIGINAL/.test(text);
-    var selfstart = /selfstart:\s+SELF-START/.test(text);
-    var resMatch = /res:\s+PATCHED \(IC_HIGH advertises (\d+x\d+)/.exec(text);
-    var safeMatch = /res:\s+PATCHED \(IC_HIGH advertises [^,\n]*, safe (\d+x\d+) at (\d+),(\d+)\)/.exec(text);
-    var resOriginal = /res:\s+ORIGINAL/.test(text);
-    /* The URL edits (map URL, ShowUI URL): 'eta' (the ShowUI URL with
-     * the arrival-time card), 'map' (the map URL alone, on a build
-     * without the ShowUI URL edit), 'no-eta' (either in a form CarPlay's
-     * Patch button replaces or completes), 'off', or null where the
-     * build lacks both or the status says neither. */
-    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED) /m.exec(text);
+    var sinkOriginal = /^sink:\s+ORIGINAL/m.test(text);
+    var selfstart = /^selfstart:\s+SELF-START/m.test(text);
+    var resMatch = /^res:\s+PATCHED \(IC_HIGH advertises (\d+x\d+)/m.exec(text);
+    var safeMatch = /^res:\s+PATCHED \(IC_HIGH advertises [^,\n]*, safe (\d+x\d+) at (\d+),(\d+)\)/m.exec(text);
+    var resOriginal = /^res:\s+ORIGINAL/m.test(text);
+    /* The URL edits (map URL, ShowUI URL): 'map' (the phone asked for the
+     * map alone, by both, or by the one of them the build has), 'outdated' (either in a form CarPlay's Patch button
+     * replaces or completes: the URL with `?showETA=yes`, or one patched
+     * and the other not), 'off', or null where the build lacks both or the
+     * status says neither. */
+    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text);
     var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null;
-    var mapurl = e5 === 'PATCHED WITH ETA' || (e5 === 'PATCHED' && e6 === 'ORIGINAL') || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'no-eta'
-        : e6 === 'PATCHED' ? 'eta' : e5 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
+    var mapurl = e5 === 'PATCHED WITH ETA' || e6 === 'PATCHED WITH ETA' || (e5 === 'PATCHED' && e6 === 'ORIGINAL') || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'outdated'
+        : e5 === 'PATCHED' || e6 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
     var state, mode = null, reason = null;
     var res = resMatch ? resMatch[1] : null;
-    /* The advertised safe area as "WxH+X+Y". A patched binary with another
-     * safe area than the one CarPlay's Patch button writes is still
-     * patched; the app compares the two and offers that button. */
+    /* The advertised safe area as "WxH+X+Y", and whether it is the default
+     * this version plans for that size on this build (the ShowUI URL edit
+     * found or not). A patched binary with another safe area than the one
+     * CarPlay's Patch button writes is still patched; the app offers that
+     * button. */
     var safe = safeMatch ? safeMatch[1] + '+' + safeMatch[2] + '+' + safeMatch[3] : null;
+    var safeDefault = !!safe && safe === require('./safe_area.js').defaultSafeKey(res, !/^showui:\s+NOT APPLIED/m.test(text));
     var resOk = !variant || variant[1] !== 'HIGH' || !!resMatch;
     if (!known) state = 'unknown';
     else if (variant && selfstart && resOk && (sinkRedirected || sinkOriginal)) {
@@ -816,9 +887,9 @@ function editState(text, known) {
         state = 'unknown';
         reason = 'resolution edit missing (older patch); CarPlay\'s Patch button applies it';
     }
-    else if (/variant:\s+ORIGINAL/.test(text) && sinkOriginal) state = 'original';
+    else if (/^variant:\s+ORIGINAL/m.test(text) && sinkOriginal) state = 'original';
     else state = 'unknown';
-    return { state: state, mode: mode, reason: reason, res: res, safe: safe, mapurl: mapurl, panel: variant ? variant[1].toLowerCase() : null,
+    return { state: state, mode: mode, reason: reason, res: res, safe: safe, safeDefault: safeDefault, mapurl: mapurl, panel: variant ? variant[1].toLowerCase() : null,
              ours: !!(variant || selfstart || resMatch || sinkRedirected) };
 }
 
@@ -837,13 +908,13 @@ function statKey(files) {
 }
 function statusStatKey(t) {
     var ip = inmem.paths(t.name);
-    var files = [t.target, t.target + '.woc-orig', record.recordPath(t.target), CODING, t.pending,
+    var files = [t.target, t.target + '.woc-orig', record.recordPath(t.target), t.pending,
         ip.record, ip.plan, ip.env, ip.result, ip.err];
     if (t === AA) {
         files.push(AAPD_CONF, AAPD_CONF + '.woc-orig', AA_DPI_FILE, AA_CARD_FILE, AA_CROP_ENV);
         if (ip.copies && ip.copies[0]) files.push(ip.copies[0].state, ip.copies[0].run);
     }
-    return statKey(files);
+    return statKey(files) + '|' + require('./coding.js').folderKey(KOMBI);
 }
 function cacheHit(t, entry) {
     if (!entry || entry.st.unreadable) return null;
@@ -852,11 +923,128 @@ function cacheHit(t, entry) {
     return entry.st;
 }
 
+/* What the Store shows on the tool's row: mgu-updater reads the "problem"
+ * of STATUS_FILE. A problem is a patch the owner has on (its record
+ * enabled) that does not run because of this tool itself: its patcher
+ * fails, its plan could not be made, or arming it failed. A head
+ * unit or coding the patch refuses, any other conflict, a patch turned off
+ * (by the owner or by boot recovery), a change waiting for the next start
+ * and no Android Auto are not: the app shows those. Each read that
+ * concluded sets its patch's entry (one cut off by its timeout leaves it as
+ * it was); the daemon writes the file once both patches were read, and
+ * again only when the text changes. */
+var STATUS_FILE = path.join(STATE_DIR, 'status.json');
+var problems = null;   /* the daemon's entries by target name; the install hooks keep none */
+/* Boot recovery, the install hooks and the Patch buttons plan and arm
+ * outside patchd's reads: the daemon reads both patches again when a
+ * record or an arm error changed (problemFiles), checked this often. */
+var PROBLEM_POLL_MS = parseInt(process.env.WOC_PROBLEM_POLL_MS, 10) || 30000;
+function problemFiles() {
+    return statKey([CP, AA].reduce(function (a, t) { var p = inmem.paths(t.name); return a.concat(p.record, p.armError); }, []));
+}
+
+/* The message of a JavaScript error a text holds ("Error: Cannot find
+ * module 'x'": "Cannot find module 'x'"), else null. */
+function errorLine(text) {
+    var m = /^\s*(?:[A-Z]\w*)?Error(?: \[\w+\])?: (.+)$/m.exec(text || '');
+    return m ? m[1].trim() : null;
+}
+
+/* Why a patcher run failed by itself (it exited non-zero, not killed for
+ * its timeout): an exception it did not catch, or with nothing on stdout
+ * (out) the first line it wrote to stderr; null otherwise. */
+function patcherFailed(err, out, errOut) {
+    if (!err || typeof err.code !== 'number' || err.killed) return null;
+    var text = (errOut || '') + '';
+    return errorLine(text) || (out ? null : (text.trim().split('\n')[0] || '').replace(/^error:\s*/, '').trim() || 'exit code ' + err.code);
+}
+
+/* The problem of a plan still to make (its record): the error of a plan
+ * that failed (failed: inmem.js planFailed), none for one only waiting to be
+ * planned, or cut off by its timeout. */
+function planProblem(rec) {
+    var why = (rec.error || '') + '';
+    if (rec.failed !== true) return null;
+    if (/^Command failed: /.test(why)) return errorLine(why);
+    return 'could not be planned (' + why.split('\n')[0] + ')';
+}
+
+/* t's entry from its status read st: the problem, null for none, undefined
+ * when the read concluded nothing. */
+function problemOf(t, st) {
+    if (st.inconclusive) return undefined;
+    var rec = inmem.readRecord(t.name);
+    if (!rec || rec.enabled !== true || headUnit.refused()) return null;
+    if (st.failed) return st.failed;
+    return st.diskConflict ? null : st.fault || null;
+}
+
+/* The Store's line for the entries: one per patch, or one for both when
+ * they say the same. */
+function problemLine(p) {
+    if (p.carplay && p.carplay === p.aapd) return 'CarPlay and Android Auto patches not working: ' + p.carplay;
+    return [p.carplay ? 'CarPlay patch not working: ' + p.carplay : null, p.aapd ? 'Android Auto patch not working: ' + p.aapd : null]
+        .filter(Boolean).join('; ') || null;
+}
+
+/* STATUS_FILE with problem set to text (null: none), its other fields
+ * kept; written only when that changes, and removed when nothing is left. */
+function writeProblem(text) {
+    var o = null;
+    try { o = JSON.parse(fs.readFileSync(STATUS_FILE, 'utf8')); } catch (e) {}
+    if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
+    if ((o.problem || null) === text) return;
+    if (text) o.problem = text; else delete o.problem;
+    try {
+        if (Object.keys(o).length) saveFile(STATUS_FILE, JSON.stringify(o) + '\n');
+        else fs.unlinkSync(STATUS_FILE);
+        log(text ? 'the Store shows: ' + text : 'the Store shows no problem');
+    } catch (e) { log('writing ' + STATUS_FILE + ': ' + e.message); }
+}
+
+/* A status read of t ended with st: the Store's line follows it. While
+ * the other patch's read runs, that read writes the line for both. */
+function noteProblem(t, st) {
+    if (!problems) return;
+    var p = problemOf(t, st);
+    if (p !== undefined) problems[t.name] = p;
+    if ((t === CP ? aaInFlight : statusWaiters) || !(CP.name in problems && AA.name in problems)) return;
+    writeProblem(problemLine(problems));
+}
+
+/* Each status read's patch report, for the Store's usage statistics
+ * (patch_report.js): on tmpfs, rewritten only when it changes. */
+var publishReport = patchReport.writer(HERE, function (m) { log(m); });
+/* Every start reads both patches' state for the report, whether or not the
+ * app asks for a status, REPORT_AFTER_MS after patchd starts: well before
+ * the Store's updater can send its day's ping (its first check, a minute
+ * after it starts, sends it), so the ping carries this start's report. So
+ * as not to load the head unit's start, that read runs carplay's patcher,
+ * then aapd's (each holds about 200 MB while it reads), at the lowest CPU
+ * priority (lowly), which an I/O scheduler that takes priorities turns
+ * into the lowest best-effort I/O priority. An app that asks meanwhile
+ * waits for that read. */
+var REPORT_AFTER_MS = parseInt(process.env.WOC_REPORT_AFTER_MS, 10) || 10000;
+/* A read at the lowest priority may wait for the busy start: it is given
+ * this long. */
+var LOW_TIMEOUT_MS = 60000;
+/* [file, args] that run `file args` at nice 19: the shell renices itself,
+ * then execs it. */
+function lowly(file, args) {
+    return ['/bin/sh', ['-c', 'renice -n 19 -p $$ >/dev/null 2>&1; exec "$0" "$@"', file].concat(args)];
+}
+/* execFile for a patcher read: low, at the lowest priority (lowly). */
+function patcherRead(args, low, ms, cb) {
+    var c = low ? lowly(process.execPath, args) : [process.execPath, args];
+    return cp.execFile(c[0], c[1], { timeout: tmo(low ? Math.max(ms, LOW_TIMEOUT_MS) : ms) }, cb);
+}
+
 /* Read the patcher's state of the target binary. Only one hashing subprocess
  * runs at a time; a caller that arrives while one is in flight gets that
  * read's state. When `fresh` is false, a cached read whose watched files and
- * running PID have not changed is returned without spawning a subprocess. */
-function readState(cb, fresh) {
+ * running PID have not changed is returned without spawning a subprocess.
+ * `low`: at the lowest priority (patcherRead). */
+function readState(cb, fresh, low) {
     if (fresh === false) {
         var hit = cacheHit(CP, cpCache);
         if (hit) { cb(hit); return; }
@@ -864,14 +1052,15 @@ function readState(cb, fresh) {
     if (statusWaiters) { statusWaiters.push(cb); return; }
     statusWaiters = [cb];
     var keyBefore = statusStatKey(CP);
-    cp.execFile(process.execPath, [PATCHER, 'status', '--target', TARGET, '--coding', CODING], { timeout: tmo(15000) }, function (err, out) {
+    patcherRead([PATCHER, 'status', '--target', TARGET, '--kombi', KOMBI], low, 15000, function (err, out, errOut) {
         var text = (out || '') + '';
-        var known = /known:\s+NO/.test(text) ? false : true;
-        var unknownWhy = /known:\s+NO — (.*)/.exec(text);
-        var pristine = /known:\s+yes, pristine/.test(text);
+        publishReport(patchReport.parse(text));
+        var known = /^known:\s+NO/m.test(text) ? false : true;
+        var unknownWhy = /^known:\s+NO — (.*)$/m.exec(text);
+        var pristine = /^known:\s+yes, pristine/m.test(text);
         var restorable = /^restorable:\s+yes$/m.test(text);
-        var backup = /backup:\s+(\S+)/.exec(text);
-        var coding = /^coding:\s+KI_KOMBI_VARIANT (\d+)$/m.exec(text);
+        var backup = /^backup:\s+(\S+)/m.exec(text);
+        var coding = codingOf((/^coding:\s+(.*)$/m.exec(text) || [])[1]);
         var foreign = /^foreign:\s+yes$/m.test(text);
         var hasBackup = !!backup && backup[1] !== 'none';
         /* Our backup beside another build: one by its build-id is a car
@@ -910,14 +1099,17 @@ function readState(cb, fresh) {
         var carplay = null, binary = state;
         var pending = readPending(CP);
         if (pending) { state = 'unknown'; mode = null; reason = pending.reason; carplay = 'deferred'; }
-        var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, mapurl: mapurl, reason: reason, carplay: carplay,
+        var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, safeDefault: es.safeDefault, mapurl: mapurl, reason: reason, carplay: carplay,
                         pending: pending ? pending.action || 'apply' : null, pendingBy: pending ? pending.by : null,
-                        conflict: conflict, coding: coding ? Number(coding[1]) : null, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
+                        conflict: conflict, coding: coding, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
                         otherBuild: !!other, replaced: replaced,
                         ours: es.ours, foreign: foreign, unreadable: !!(err && !text),
                         complete: !err && /^end:\s+complete$/m.test(text), _pid: 0 };
         st.diskConflict = conflict;
-        inmemOverlay(CP, st, function () {
+        st.failed = patcherFailed(err, text, errOut);
+        if (err && !st.failed && (err.killed || err.signal || st.unreadable)) st.inconclusive = true;
+        inmemOverlay(CP, st, low, function () {
+            noteProblem(CP, st);
             if (!st.unreadable && statusStatKey(CP) === keyBefore) cpCache = { st: st, key: keyBefore, pid: st._pid || 0 };
             var waiters = statusWaiters;
             statusWaiters = null;
@@ -935,7 +1127,7 @@ function readState(cb, fresh) {
  * running the patch, the removal waiting. st[t.svc]: deferred while a
  * change waits. */
 var unusable = {};
-function inmemOverlay(t, st, cb) {
+function inmemOverlay(t, st, low, cb) {
     var rec = inmem.readRecord(t.name), cur = inmem.current(t.name);
     /* A migration's record that has not adopted the file yet: the file's
      * own state is what runs. An earlier release's Remove patch left the
@@ -948,6 +1140,7 @@ function inmemOverlay(t, st, cb) {
     if (rec.needsPlan) {
         st.state = 'error'; st[t.svc] = null; st.pending = null;
         st.reason = 'the patch in memory could not be planned (' + (rec.error || 'no reason given') + '); it is tried again at the next head-unit start';
+        st.fault = planProblem(rec);
         cb();
         return;
     }
@@ -965,9 +1158,12 @@ function inmemOverlay(t, st, cb) {
         }
         var args = t === AA ? ['overlay'].concat(AA_FILES, ['--plan', inmem.paths('aapd').plan, '--conf-copy', inmem.paths('aapd').copies[0].state])
             : ['overlay', '--target', TARGET, '--plan', inmem.paths('carplay').plan];
-        cp.execFile(process.execPath, [t.patcher].concat(args), { timeout: tmo(15000) }, function (err, out) {
+        patcherRead([t.patcher].concat(args), low, 15000, function (err, out, errOut) {
             var text = (out || '') + '';
             if (err || !/^overlay:\s+ok$/m.test(text)) {
+                var oFail = patcherFailed(err, text, errOut);
+                if (oFail) st.failed = st.failed || oFail;
+                else if (err && (err.killed || err.signal || !text)) st.inconclusive = true;
                 st.state = 'unknown';
                 st.conflict = 'in-memory plan unusable: ' + ((/^overlay:\s+NO — (.*)$/m.exec(text) || [])[1] || (err ? err.message : 'no answer'));
                 if (unusable[t.name] !== st.conflict) { unusable[t.name] = st.conflict; log(t.name + ': ' + st.conflict); }
@@ -977,15 +1173,21 @@ function inmemOverlay(t, st, cb) {
             var es = t.overlayState(text);
             Object.keys(es.show).forEach(function (k) { st[k] = es.show[k]; });
             st.removable = true;
-            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : codingConflict(st.coding === null || st.coding === undefined ? null : [null, String(st.coding)]) || foreignStart(t);
+            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : codingConflict(st.coding) || foreignStart(t);
             var res = inmem.result(t.name);
-            if (!runsPatch(t, pid, mem) && !inmem.armed(t.name)) {
+            var running = runsPatch(t, pid, mem);
+            if (!running && !inmem.armed(t.name)) {
                 /* Planned but not armed (the library or the unit's user
                  * missing, /run not writable): the next start runs stock,
                  * and the next head-unit start tries again. */
                 st.state = 'error'; st.mode = null; st[t.svc] = null; st.pending = null;
-                st.reason = 'the patch in memory is not armed for ' + t.name + '\'s next start (' + (((inmem.armError(t.name) || '') + '').trim() || 'see the journal') + ')';
-            } else if (runsPatch(t, pid, mem)) {
+                var armErr = ((inmem.armError(t.name) || '') + '').trim();
+                st.reason = 'the patch in memory is not armed for ' + t.name + '\'s next start (' + (armErr || 'see the journal') + ')';
+                /* Only an arm that failed: the error stays until an arm
+                 * succeeds, so before this boot's boot step armed, the
+                 * last boot's shows, and goes once it armed. */
+                if (armErr) st.fault = 'could not be armed (' + armErr.split('\n')[0] + ')';
+            } else if (running) {
                 st.state = es.state; st.mode = es.mode; st.reason = es.reason; st[t.svc] = null;
                 /* aapd runs the plan; a crop override the render reads at
                  * its start still waits for the head-unit start. */
@@ -1011,7 +1213,7 @@ function inmemOverlay(t, st, cb) {
  * the status shows. */
 function cpOverlayState(text) {
     var es = editState(text, true);
-    return { state: es.state, mode: es.mode, reason: es.reason, show: { panel: es.panel, res: es.res, safe: es.safe, mapurl: es.mapurl } };
+    return { state: es.state, mode: es.mode, reason: es.reason, show: { panel: es.panel, res: es.res, safe: es.safe, safeDefault: es.safeDefault, mapurl: es.mapurl } };
 }
 
 /* aapd's: every site patched and the geometry of the copy it reads. */
@@ -1038,43 +1240,52 @@ function recoveredAa() {
     var rec = record.current(AAPD);
     return rec && rec.by === 'recovery' ? { why: rec.why === 'crash' ? 'crash' : 'boot', rev: rec.rev || 1 } : null;
 }
-var AA_PATCH_REV = require('./aapd_patch.js').PATCH_REV;
+var _aaPatchRev = null;
+function aaPatchRev() {
+    if (_aaPatchRev === null) _aaPatchRev = require('./aapd_patch.js').PATCH_REV;
+    return _aaPatchRev;
+}
 /* The revision a turned-off record must reach to stay off: 2 for this
  * version's own plan of a build without the ready start's site, else
- * AA_PATCH_REV, so an earlier release's record at revision 2 (0.13.x) is
- * planned again. */
-function aaPlanRev(rec) { return rec.v >= 2 && Array.isArray(rec.edits) && rec.edits.indexOf('readystart') < 0 ? 2 : AA_PATCH_REV; }
+ * aapd_patch.js's PATCH_REV, so an earlier release's record at revision 2
+ * (0.13.x) is planned again. */
+function aaPlanRev(rec) { return rec.v >= 2 && Array.isArray(rec.edits) && rec.edits.indexOf('readystart') < 0 ? 2 : aaPatchRev(); }
 
 /* The Android Auto patch as aapd_patch.js status reads it: { state:
  * original | patched | unknown | absent, reason, conflict, pending, dpi (the
  * density on disk), density (the chosen one), restorable, backup, known,
- * binary }. Only one read runs at a time; a caller meanwhile gets the last,
- * or with fresh, a read that starts after it (one an operation takes, so
- * nothing read before its command arrived decides it). */
+ * binary }. Only one read runs at a time; a caller meanwhile gets that
+ * read's state, or with fresh, a read that starts after it (one an
+ * operation takes, so nothing read before its command arrived decides it).
+ * `low`: at the lowest priority (patcherRead). */
 var aaState = { state: 'unknown', density: aaDensity(), card: aaCard() };
 var aaInFlight = false;
+var aaWaiters = [];   /* callers of the read in flight */
 var aaFresh = [];     /* callers waiting for a read that starts after the one in flight */
-function readAaState(cb, fresh) {
+function readAaState(cb, fresh, low) {
     if (fresh === false) {
         var hit = cacheHit(AA, aaCache);
         if (hit) { cb(hit); return; }
     }
     if (aaInFlight) {
-        if (fresh) aaFresh.push(cb); else cb(aaState);
+        (fresh ? aaFresh : aaWaiters).push(cb);
         return;
     }
     aaInFlight = true;
     var keyBefore = statusStatKey(AA);
     function done(st) {
+        noteProblem(AA, st);
         aaInFlight = false;
         aaState = st;
         if (!st.unreadable && statusStatKey(AA) === keyBefore) aaCache = { st: st, key: keyBefore, pid: st._pid || 0 };
         cb(st);
+        aaWaiters.splice(0).forEach(function (w) { w(st); });
         var waiting = aaFresh.splice(0);
         if (waiting.length) readAaState(function (next) { waiting.forEach(function (w) { w(next); }); }, true);
     }
-    cp.execFile(process.execPath, [AA_PATCHER, 'status', '--target', AAPD, '--conf', AAPD_CONF, '--coding', CODING], { timeout: tmo(15000) }, function (err, out, errOut) {
+    patcherRead([AA_PATCHER, 'status', '--target', AAPD, '--conf', AAPD_CONF, '--kombi', KOMBI], low, 15000, function (err, out, errOut) {
         var text = (out || '') + '';
+        publishReport(patchReport.parse(text));
         function get(k) { var m = new RegExp('^' + k + ':\\s+(.*)$', 'm').exec(text); return m ? m[1] : ''; }
         var st = { state: 'unknown', reason: null, conflict: null, dpi: null, density: aaDensity(), card: aaCard(), restorable: /^yes$/.test(get('restorable')),
                    complete: !err && /^end:\s+complete$/m.test(text) };
@@ -1083,6 +1294,8 @@ function readAaState(cb, fresh) {
             st.state = gone ? 'absent' : 'unknown';
             st.conflict = gone ? 'no Android Auto on this head unit' : 'aapd status unreadable: ' + (((errOut || '') + '').trim() || (err && err.message));
             st.unreadable = !gone;
+            if (!gone) st.failed = patcherFailed(err, text, errOut);
+            if (!gone && !st.failed) st.inconclusive = true;
             done(st);
             return;
         }
@@ -1090,11 +1303,11 @@ function readAaState(cb, fresh) {
          * an apply brings up to date. */
         var edits = ['gate', 'selfstart-call', 'selfstart-guard', 'screen'].map(get).map(function (e) { return e === 'OUTDATED' ? 'PATCHED' : e; }), geom = get('geometry');
         st.ours = edits.indexOf('PATCHED') >= 0 || /^PATCHED/.test(geom);
-        var dpi = /^PATCHED \((\d+) dpi, card (\w+)/.exec(geom), coding = /^KI_KOMBI_VARIANT (\d+)$/.exec(get('coding'));
+        var dpi = /^PATCHED \((\d+) dpi, card (\w+)/.exec(geom), coding = codingOf(get('coding'));
         var backup = get('backup') !== 'none', known = !/^NO/.test(get('known')), pristine = /^yes, pristine/.test(get('known'));
         var unknownWhy = /^NO — (.*)$/.exec(get('known')), confWhy = /^UNKNOWN \((.*)\)$/.exec(geom);
         st.foreign = get('foreign') === 'yes';
-        st.coding = coding ? Number(coding[1]) : null;
+        st.coding = coding;
         st.dpi = dpi ? Number(dpi[1]) : null;
         st.diskCard = dpi ? dpi[2] : null;
         st.known = known;
@@ -1115,6 +1328,9 @@ function readAaState(cb, fresh) {
             : !backup && !pristine ? AA.modified
             : confWhy && !backup ? 'aapd.conf not usable: ' + confWhy[1]
             : foreignStart(AA));
+        st.diskConflict = st.conflict;
+        st.failed = patcherFailed(err, text, errOut);
+        if (err && (err.killed || err.signal)) st.inconclusive = true;
         st.recovered = recovered(AAPD);
         var ra = recoveredAa();
         if (ra) { st.recoveredWhy = ra.why; st.recoveredRev = ra.rev; }
@@ -1123,15 +1339,22 @@ function readAaState(cb, fresh) {
             st.state = 'unknown'; st.reason = pending.reason; st.aapd = 'deferred'; st.pending = pending.action || 'apply'; st.pendingBy = pending.by;
             st.run = pending.run;
         }
-        inmemOverlay(AA, st, function () { done(st); });
+        inmemOverlay(AA, st, low, function () { done(st); });
     });
 }
-/* The conflict of a coding a status read (its "coding:" line matched for
- * the variant, or null when it is unreadable), in the patchers' words
- * (aapd_patch.js codingRefusal): every coding but KI_KOMBI_VARIANT 7 has
- * one; an unreadable coding has none and is patched as 7. */
+/* The conflict of a coding a status read (codingOf: its name, or null when
+ * it is unreadable), in the patchers' words (coding.js codingRefusal):
+ * every coding but high_4_1 has one; an unreadable coding has none and is
+ * patched as high_4_1. */
 function codingConflict(coding) {
-    return coding ? require('./coding.js').codingRefusal({ variant: Number(coding[1]) }) : null;
+    return coding ? require('./coding.js').codingRefusal({ kombi: coding }) : null;
+}
+
+/* The coding a status's "coding:" line names (coding.js statusText), or
+ * null when it could not be read. */
+function codingOf(text) {
+    var m = require('./coding.js').STATUS_RE.exec(text || '');
+    return m ? m[1] : null;
 }
 
 /* The conflict of a head unit that refuses our parts, in the words the
@@ -1158,7 +1381,8 @@ function aaMsg(st) {
     if (busy !== 'aa') ['reason', 'conflict', 'aapd', 'recovered', 'recoveredWhy', 'removed'].forEach(function (k) { if (st[k]) m[k] = st[k]; });
     ['pending', 'dpi', 'diskCard'].forEach(function (k) { if (st[k]) m[k] = st[k]; });
     if (st.pending && st.run !== undefined) { m.runDpi = st.run ? st.run.dpi : null; m.runCard = st.run ? st.run.card : null; }
-    if (lastDensityAt + DENSITY_SPACING_MS > Date.now()) m.changeAt = lastDensityAt + DENSITY_SPACING_MS;
+    var densityLeft = lastDensityAt + DENSITY_SPACING_MS - monoMs();
+    if (densityLeft > 0) m.changeAt = Date.now() + Math.ceil(densityLeft);
     if (aaError) m.error = aaError;
     return m;
 }
@@ -1176,25 +1400,36 @@ function restartMsg() {
 function status(extra, aaExtra, opts) {
     var fresh = opts && opts.fresh === true ? true : false;
     var sock = opts && opts.sock ? opts.sock : null;
-    readState(function (st) {
-        readAaState(function (aa) {
-            var cpBusy = busy === 'carplay';
-            var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safe, mapurl: st.mapurl,
-                        removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
-            if (!cpBusy && st.reason) msg.reason = st.reason;
-            if (!cpBusy && st.carplay) msg.carplay = st.carplay;
-            if (!cpBusy && st.pending) msg.pending = st.pending;
-            if (!cpBusy && st.conflict) msg.conflict = st.conflict;
-            if (!cpBusy && st.recovered) msg.recovered = st.recovered;
-            if (!cpBusy && st.removed) msg.removed = st.removed;
-            if (extra) Object.keys(extra).forEach(function (k) { msg[k] = extra[k]; });
-            msg.aa = aaMsg(aa);
-            if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
-            msg.wifi = wifi ? wifi.current() : null;
-            msg.own_settings = ownSettings();
-            if (sock) reply(sock, msg); else send(msg);
-        }, fresh);
-    }, fresh);
+    var st = null, aa = null, left = 2;
+    function done() {
+        if (--left) return;
+        var cpBusy = busy === 'carplay';
+        /* safe: null for the default (the protocol, above) */
+        var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safeDefault ? null : st.safe, mapurl: st.mapurl,
+                    removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
+        if (!cpBusy && st.reason) msg.reason = st.reason;
+        if (!cpBusy && st.carplay) msg.carplay = st.carplay;
+        if (!cpBusy && st.pending) msg.pending = st.pending;
+        if (!cpBusy && st.conflict) msg.conflict = st.conflict;
+        if (!cpBusy && st.recovered) msg.recovered = st.recovered;
+        if (!cpBusy && st.removed) msg.removed = st.removed;
+        if (extra) Object.keys(extra).forEach(function (k) { msg[k] = extra[k]; });
+        msg.aa = aaMsg(aa);
+        if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
+        msg.wifi = wifi ? wifi.current() : null;
+        msg.own_settings = ownSettings();
+        ensureViewFiles();
+        var vs = readViewState(), dropped = viewDrop(vs);
+        msg.carplay_view = viewMsg(vs);
+        if (layouts) {
+            msg.layouts_pending = layoutsList().pending;
+            /* what every client was told: a status to one new client tells the others nothing */
+            if (!sock || dropped) layoutsPendingNow = msg.layouts_pending;
+        }
+        if (sock && !dropped) reply(sock, msg); else send(msg);
+    }
+    readState(function (s) { st = s; done(); }, fresh);
+    readAaState(function (a) { aa = a; done(); }, fresh);
 }
 
 function remount(rw, cb) {
@@ -1236,7 +1471,7 @@ function remountRo(tries, cb) {
  * until the next head-unit start. Otherwise a change is left to take effect
  * at the next head-unit start. */
 var recmgrLoaded = require('./recmgr_list.js').recmgrLoaded;
-var parseShow = require('./recovery.js').parseShow;
+var parseShow = inmem.parseShow;
 var DROPIN = process.env.WOC_CARPLAY_DROPIN || '/etc/systemd/system/carplay.service.d/50-waze-on-cluster.conf';
 
 /* cb(null) when t's service may be restarted, else cb(why not). */
@@ -1329,50 +1564,76 @@ function waitActive(t, tries, cb) {
     });
 }
 
-/* Follow one or more units' journals; onLine(text) decides what to keep. oformat
- * is journalctl's -o value: "cat" is the message only (so content matching does
- * not trip on the unit identifier in the prefix). Respawns if journalctl exits;
- * root reads the journal directly. */
-function followJournal(units, oformat, onLine) {
+/* Follow one or more units' journals; onLine(text) decides what to keep.
+ * Respawns if journalctl exits while not quitting; root reads the journal
+ * directly. */
+var journalProcs = [];
+var journalTimers = [];
+function followJournal(units, oformat, extraArgs, onLine) {
+    if (quitting) return;
     var args = [];
     units.forEach(function (u) { args.push('-u', u); });
     args.push('-f', '-o', oformat, '-n', '0');
+    if (extraArgs && extraArgs.length) args = args.concat(extraArgs);
     var j;
     try {
         j = cp.spawn('journalctl', args, { stdio: ['ignore', 'pipe', 'ignore'] });
     } catch (e) { log('journalctl spawn failed: ' + e.message); return; }
+    journalProcs.push(j);
     var buf = '';
     j.stdout.setEncoding('utf8');
     j.stdout.on('data', function (d) {
         buf += d;
         if (buf.length > 1 << 20) buf = buf.slice(-(1 << 16));
-        var i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-            var line = buf.slice(0, i);
-            buf = buf.slice(i + 1);
+        var start = 0, i;
+        while ((i = buf.indexOf('\n', start)) >= 0) {
+            var line = buf.slice(start, i);
+            start = i + 1;
             if (line) onLine(line);
         }
+        if (start > 0) buf = start < buf.length ? buf.slice(start) : '';
     });
-    j.on('close', function () { setTimeout(function () { followJournal(units, oformat, onLine); }, 5000); });
+    j.on('close', function () {
+        var idx = journalProcs.indexOf(j);
+        if (idx >= 0) journalProcs.splice(idx, 1);
+        if (quitting) return;
+        var t = setTimeout(function () {
+            var ti = journalTimers.indexOf(t);
+            if (ti >= 0) journalTimers.splice(ti, 1);
+            followJournal(units, oformat, extraArgs, onLine);
+        }, 5000);
+        journalTimers.push(t);
+    });
     j.on('error', function (e) { log('journalctl error: ' + e.message); });
 }
 
-/* Keep carplay's journal lines (timestamped), flagging the "no map" markers;
- * the LD_PRELOAD scheduler shim's lines carry nothing about CarPlay. */
+/* Follow CarPlay and the AVB talker units in one journalctl process: CarPlay
+ * lines (timestamped, excluding libschedconfig noise) go to carplayLines with
+ * marker flags, and AVB marker lines match on MESSAGE only so the unit name
+ * does not trip them. */
 function followCarplayJournal() {
-    followJournal(['carplay.service'], 'short-iso', function (line) {
-        if (line.indexOf('libschedconfig') >= 0) return;
-        pushCarplay({ t: Date.now(), msg: line.slice(0, 4096), marker: isMarker(line) });
-    });
-}
-
-/* Keep only marker lines of the AVB talker's messages (otherwise noisy); -o cat
- * so the match is on the message, not the avbstreamhandler identifier. */
-function followAvbJournal() {
-    followJournal(['avbstreamhandler.service', 'avbsourcesinkcontroller.service'], 'cat', function (line) {
-        if (!isAvbMarker(line)) return;
-        avbLines.push({ t: Date.now(), msg: line.slice(0, 4096) });
-        if (avbLines.length > 400) avbLines.shift();
+    followJournal(['carplay.service', 'avbstreamhandler.service', 'avbsourcesinkcontroller.service'],
+        'json', ['--output-fields=MESSAGE,_SYSTEMD_UNIT,UNIT,SYSLOG_IDENTIFIER,_PID'], function (line) {
+        var entry;
+        try { entry = JSON.parse(line); } catch (e) { return; }
+        var msg = Array.isArray(entry.MESSAGE) ? Buffer.from(entry.MESSAGE).toString('utf8')
+            : entry.MESSAGE == null ? '' : String(entry.MESSAGE);
+        if (!msg) return;
+        var unit = (entry._SYSTEMD_UNIT && entry._SYSTEMD_UNIT !== 'init.scope') ? entry._SYSTEMD_UNIT : String(entry.UNIT || '');
+        var now = Date.now();
+        if (unit === 'carplay.service') {
+            if (msg.indexOf('libschedconfig') >= 0) return;
+            var ident = entry.SYSLOG_IDENTIFIER || 'carplay';
+            var pid = entry._PID ? '[' + entry._PID + ']' : '';
+            var us = Number(entry.__REALTIME_TIMESTAMP);
+            var ts = new Date(us > 0 ? Math.floor(us / 1000) : now).toISOString().replace(/\.\d+Z$/, 'Z');
+            var text = ts + ' ' + ident + pid + ': ' + msg;
+            pushCarplay({ t: now, msg: own(text.slice(0, 4096)), marker: isMarker(msg) });
+        } else if (unit === 'avbstreamhandler.service' || unit === 'avbsourcesinkcontroller.service') {
+            if (!isAvbMarker(msg)) return;
+            avbLines.push({ t: now, msg: own(msg.slice(0, 4096)) });
+            if (avbLines.length > 400) avbLines.shift();
+        }
     });
 }
 
@@ -1393,6 +1654,32 @@ function isDltAvbMarker(line) {
 var dltErrorLogged = false;
 function own(s) { return Buffer.from(s, 'utf8').toString('utf8'); }
 
+/* Audio diagnostics on DLT, from CarPlay's and Android Auto's apps (whose
+ * Cinemo contexts the follow raises): Cinemo's CarPlay receiver (its
+ * glitch minutes, session summaries, lost, late, concealed and
+ * retransmitted packets, jitter buffer underruns) and its ALSA output, which
+ * Android Auto's player shares (underruns, XRUN recoveries). Each kept line
+ * is dlt-receive's, with the daemon's time and the message's timestamp, in
+ * audioLines (AUDIO_RING, the newest kept); audio counts every line that
+ * matched, since patchd started. */
+var AUDIO = /glitch|underrun|underflow|xrun|snd_pcm_recover|retransmit|lost packets|burst packet loss|unrecovered|late packet|late units|concealed|jitter buffer|buffer full|unacknowledged|AirPlay session ended|Idle timeout/i;
+var AUDIO_RING = 600;
+var AUDIO_LINE_MAX = 600;
+var audioLines = [];
+var audio = { lines: 0, since: Date.now() };
+/* dlt-receive -a: "<date> <time> <timestamp> <counter> <ECU> <app> <context> ..." */
+var AUDIO_APPS = Object.keys(require('./dlt_capture.js').APPS).map(function (k) { return require('./dlt_capture.js').APPS[k].apid; });
+var DLT_APP = /^\S+ \S+\s+[\d.-]+ [\d-]+ \S+ (\S+) /;
+function isAudioLine(line) {
+    var m = DLT_APP.exec(line);
+    return !!m && AUDIO_APPS.indexOf(m[1]) >= 0 && AUDIO.test(line);
+}
+function pushAudio(t, line) {
+    audio.lines++;
+    audioLines.push({ t: t, msg: own(line.slice(0, AUDIO_LINE_MAX)) });
+    if (audioLines.length > AUDIO_RING) audioLines.shift();
+}
+
 /* dlt-receive's health, so an empty DLT capture can be told apart from no
  * CarPlay activity. Each start of dlt-receive is a run: its DLT lines, when the
  * first and last arrived, and the last DLT_TAIL chars of its own messages
@@ -1407,12 +1694,15 @@ var DLT_RETRY_MS = parseInt(process.env.WOC_DLT_RETRY_MS, 10) || 5000;
 var DLT_RETRY_MAX_MS = parseInt(process.env.WOC_DLT_RETRY_MAX_MS, 10) || 60000;
 var DLT_TAIL = 1024;
 var DLT_FAIL_LOG_AFTER = 3;
-var dlt = { state: 'starting', runs: 0, failed_runs: 0, run: null, last_exit: null };
+var dlt = { state: 'idle', runs: 0, failed_runs: 0, run: null, last_exit: null };
 var dltEverReceived = false;
 var dltRetryTimer = null;      /* the pending dlt-receive restart */
 var dltProc = null;            /* the running dlt-receive child */
 var dltStreakLogged = false;   /* a failure streak was logged; log the recovery */
-function isDltClientMsg(line) { return /^\[[\d. ]+\]~DLT~/.test(line) || line.indexOf('DLT| ') === 0; }
+function isDltClientMsg(line) {
+    var c = line.charCodeAt(0);
+    return (c === 91 && /^\[[\d. ]+\]~DLT~/.test(line)) || (c === 68 && line.indexOf('DLT| ') === 0);
+}
 function dltMessage(run, s) { run.messages = own((run.messages + s).slice(-DLT_TAIL)); }
 function dltHow(run) {
     var how = run.error || (run.signal ? 'signal ' + run.signal : 'exit code ' + run.code);
@@ -1480,20 +1770,34 @@ function followDlt() {
         if (buf.length > 1 << 20) buf = buf.slice(-(1 << 16)); /* a stuck partial line cannot grow unbounded */
         var now = Date.now();
         var had = run.lines;
-        var i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-            var line = buf.slice(0, i).replace(/\s+$/, '');
-            buf = buf.slice(i + 1);
+        var start = 0, i;
+        while ((i = buf.indexOf('\n', start)) >= 0) {
+            var line = buf.slice(start, i);
+            start = i + 1;
             if (!line) continue;
-            if (isDltClientMsg(line)) dltMessage(run, line + '\n');
-            else run.lines++;
+            var end = line.length;
+            while (end > 0) {
+                var ch = line.charCodeAt(end - 1);
+                if (ch === 32 || ch === 9 || ch === 13) end--;
+                else break;
+            }
+            if (end === 0) continue;
+            if (isDltClientMsg(line)) {
+                dltMessage(run, (end < line.length ? line.slice(0, end) : line) + '\n');
+            } else {
+                run.lines++;
+                if (isAudioLine(line)) pushAudio(now, end < line.length ? line.slice(0, end) : line);
+            }
             if (isMarker(line)) {
-                pushCarplay({ t: Date.now(), msg: own('DLT ' + line.slice(0, 4096)), marker: true });
+                var trimmed = end < line.length ? line.slice(0, end) : line;
+                pushCarplay({ t: now, msg: own('DLT ' + trimmed.slice(0, 4096)), marker: true });
             } else if (isDltAvbMarker(line)) {
-                avbLines.push({ t: Date.now(), msg: own('DLT ' + line.slice(0, 4096)) });
+                var trimmedAvb = end < line.length ? line.slice(0, end) : line;
+                avbLines.push({ t: now, msg: own('DLT ' + trimmedAvb.slice(0, 4096)) });
                 if (avbLines.length > 400) avbLines.shift();
             }
         }
+        if (start > 0) buf = start < buf.length ? buf.slice(start) : '';
         if (run.lines > had) {
             run.last_data = now;
             if (!run.first_data) dltReceiving(run, now);
@@ -1503,8 +1807,10 @@ function followDlt() {
         if (dltProc === j) dltProc = null;
         dltEnded(run, code, signal);
         if (quitting) { dlt.state = 'stopped'; return; }
+        if (!dltWanted()) { dlt.state = 'idle'; return; }
         dlt.state = 'retrying';
-        dltRetryTimer = setTimeout(function () { dltRetryTimer = null; followDlt(); }, dltRetryDelay());
+        dltRetryTimer = setTimeout(function () { dltRetryTimer = null; if (dltWanted()) followDlt(); else dlt.state = 'idle'; },
+            dltRetryDelay());
     });
     j.on('error', function (e) {
         run.error = e.message;
@@ -1518,10 +1824,13 @@ var CAPTURE_SOCK = process.env.WOC_CAPTURE_SOCK || '/run/woc-dlt-capture/control
  * so, and after a failed one, until a status says otherwise. A reply to a
  * request sent before the last start or stop does not change it. */
 var captureMayBeOpen = true;
-var captureSent = 0, captureChanged = 0;
+var captureSent = 0, captureChanged = 0, followChanged = 0;
 function captureCommand(command, cb) {
+    var msg = typeof command === 'string' ? { cmd: command } : command;
+    command = msg.cmd;
     var socket = net.connect(CAPTURE_SOCK), buf = '', done = false, sent = ++captureSent;
     if (command === 'start' || command === 'stop') captureChanged = sent;
+    if (command === 'follow' || command === 'unfollow') followChanged = sent;
     var timer = setTimeout(function () { finish(new Error('capture service timed out')); }, 3000);
     function finish(err, result) {
         if (done) return;
@@ -1530,10 +1839,12 @@ function captureCommand(command, cb) {
         socket.destroy();
         var state = err ? { state: 'unavailable', error: err.message } : result;
         if (sent >= captureChanged) captureMayBeOpen = !!err || state.state === 'opening' || state.state === 'open';
-        if (state.state === 'open') dltRetryNow();
+        if (sent >= captureChanged) captureWindow = !err && state.state === 'open';
+        if (!err && state.follow && sent >= followChanged) followSeen(state);
+        if (dltWanted()) dltRetryNow();
         cb(state);
     }
-    socket.on('connect', function () { socket.write(JSON.stringify({ cmd: command }) + '\n'); });
+    socket.on('connect', function () { socket.write(JSON.stringify(msg) + '\n'); });
     socket.on('error', function (err) { finish(err); });
     socket.on('end', function () { finish(new Error('capture service closed without a reply')); });
     socket.on('data', function (data) {
@@ -1544,11 +1855,55 @@ function captureCommand(command, cb) {
         try { finish(null, JSON.parse(buf.slice(0, i))); } catch (err) { finish(err); }
     });
 }
+/* dlt-receive started now when it is neither running nor waiting for its
+ * next start (whose backoff stands): the DLT daemon has a listener while a
+ * capture window or the follow is open. */
 function dltRetryNow() {
-    if (!dltRetryTimer || quitting) return;
-    clearTimeout(dltRetryTimer);
-    dltRetryTimer = null;
+    if (quitting || dltProc || dltRetryTimer) return;
     followDlt();
+}
+
+/* The DLT follow: tracing ON, with the Cinemo contexts of the app in session
+ * at INFO (dlt_capture.js), only while a wireless CarPlay or Android Auto
+ * session runs (projection.js), so the daemon has a listener for
+ * dlt-receive then; the default log level and every other context stay as
+ * they are. Every FOLLOW_MS the session is read again and the capture
+ * service asked for the follow of that app and session; once no session has
+ * run for SESSION_END_MS (a brief reconnect keeps the follow), it is asked
+ * to end it, again each time until it says the follow is off. dlt-receive
+ * runs only while a capture window or the follow is open (dltWanted), never
+ * while one opens or is refused. Each change of the follow, with its
+ * contexts or the reason it is refused, goes to the log once. */
+var FOLLOW_MS = parseInt(process.env.WOC_FOLLOW_MS, 10) || 5000;
+var SESSION_END_MS = parseInt(process.env.WOC_SESSION_END_MS, 10) || 25000;
+var projection = null;
+var captureWindow = false;   /* a capture window is open */
+var followState = 'off';     /* the follow as the capture service last said */
+var followLogged = 'DLT follow: off';
+var followApp = null;        /* the session followed: { name, pid, since } */
+var sessionSeen = 0;         /* when a session last ran */
+function dltWanted() { return !quitting && (captureWindow || followState === 'open'); }
+function followSeen(st) {
+    followState = st.follow;
+    var line = 'DLT follow: ' + st.follow + (st.follow === 'open' && st.contexts ? '; Cinemo contexts ' + st.contexts : '') +
+        (st.follow_error && st.follow !== 'open' && st.follow !== 'off' ? ' (' + st.follow_error + ')' : '');
+    if (line !== followLogged) log(line);
+    followLogged = line;
+}
+function followSync() {
+    if (quitting) return;
+    var now = monoMs(), session = projection.poll(now);
+    if (session) {
+        /* a session begins when none ran, or another app's or process's does */
+        if (!followApp || followApp.name !== session.name || followApp.pid !== session.pid) followApp = { name: session.name, pid: session.pid, since: now };
+        sessionSeen = now;
+    }
+    if (followApp && now - sessionSeen < SESSION_END_MS) {
+        captureCommand({ cmd: 'follow', app: followApp.name, session: followApp.name + '-' + followApp.pid + '-' + followApp.since }, function () {});
+    } else if (followState !== 'off') {
+        followApp = null;
+        captureCommand('unfollow', function (st) { if (st.state === 'unavailable') log('DLT follow: not ended yet (' + st.error + ')'); });
+    } else followApp = null;
 }
 
 /* The capture service (dlt_capture.js) runs in this daemon when its unit
@@ -1614,8 +1969,11 @@ function captureCheck() {
 function quit() {
     if (quitting) return;
     quitting = true;
+    if (kombiAbort) { var a = kombiAbort; kombiAbort = null; a(); }
     if (dltRetryTimer) { clearTimeout(dltRetryTimer); dltRetryTimer = null; }
     if (dltProc) { try { dltProc.kill('SIGTERM'); } catch (e) {} }
+    journalTimers.splice(0).forEach(clearTimeout);
+    journalProcs.splice(0).forEach(function (j) { try { j.kill('SIGTERM'); } catch (e) {} });
     flushMapSettings();
     if (capture) {
         var c = capture;
@@ -1872,20 +2230,20 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
  * with the error in the status, and is tried again at the next head-unit
  * start (its boot step, the watcher) or by its Patch button. */
 
-/* The plan's arguments for the patcher: the panel, the coding it checks
- * and the sink of the mode (avb: the stock sink; udp: the stream sink this
- * tool receives; fifo: the file:// FIFO). */
+/* The plan's arguments for the patcher: the panel and the sink of the
+ * mode (avb: the stock sink; udp: the stream sink this tool receives;
+ * fifo: the file:// FIFO). */
 function planArgs(panel, mode) {
-    var args = ['--panel', panel, '--coding', CODING];
+    var args = ['--panel', panel];
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
     else if (mode !== 'avb') args.push('--capture', FIFO);
     return args;
 }
 
-/* Android Auto's: aapd.conf, the coding and the owner's density and
- * turn-card setting. */
+/* Android Auto's: aapd.conf and the owner's density and turn-card
+ * setting. */
 function aaPlanArgs() {
-    return ['--conf', AAPD_CONF, '--coding', CODING, '--dpi', String(aaDensity()), '--card', aaCard()];
+    return ['--conf', AAPD_CONF, '--dpi', String(aaDensity()), '--card', aaCard()];
 }
 
 /* t's main PID now (0 when none) and what its memory holds at the plan's
@@ -1902,7 +2260,7 @@ function memOf(t, cb, planText) {
  * the copy of aapd.conf the record names (a density or turn-card change
  * plans a new copy). */
 function runsPatch(t, pid, mem) {
-    return mem === 'patched' && (t !== AA || inmem.runsCurrent(t.name, pid) === true);
+    return mem === 'patched' && (t !== AA || inmem.runsCurrent(t.name, pid, mem) === true);
 }
 
 /* Boot recovery's decision for this boot, run now (recovery.js _decide):
@@ -1922,7 +2280,7 @@ function armNow(t, fresh, cb) {
 function planFailed(t, args, why) {
     log(t.name + ': the patch in memory could not be planned (' + why + '); ' + t.name + ' runs as it ships until it is');
     inmem.disarm(t.name);
-    try { inmem.planFailed(t.name, args, why); } catch (e) { log(t.name + ': recording that failed too: ' + e.message); }
+    try { inmem.planFailed(t.name, args, why, true); } catch (e) { log(t.name + ': recording that failed too: ' + e.message); }
 }
 
 /* The state read of t, fresh: one that starts after this call. */
@@ -2125,7 +2483,7 @@ function inmemHook(which, cb) {
          * as carplay keep the install from planning; an earlier patch of
          * ours still goes back to stock (Remove patch semantics: nothing
          * else is written), and a plan made for another coding goes. */
-        var cc = codingConflict(st.coding === null ? null : [null, String(st.coding)]), conflict = cc || foreignStart(CP);
+        var cc = codingConflict(st.coding), conflict = cc || foreignStart(CP);
         if (cc) dropPlan(CP, cc);
         if (conflict) {
             if (!ours || st.foreign || !st.restorable) { out(0, 'carplay left as it is: ' + conflict, conflict); return; }
@@ -2211,7 +2569,7 @@ function aaHook(which, cb) {
             out(0, 'the patch was turned off; its Patch button applies it');
             return;
         }
-        var reset = highfReset(AA, st), retry = !!st.recovered && !!st.recoveredRev && st.recoveredRev < AA_PATCH_REV;
+        var reset = highfReset(AA, st), retry = !!st.recovered && !!st.recoveredRev && st.recoveredRev < aaPatchRev();
         var off = st.binary === 'original' && st.backup && !st.otherBuild && !st.pending && !(rec && rec.enabled === true);
         function settle() { if (highfInstall && (reset || !off)) highfMark(AA, reset ? 'applied' : 'left'); }
         /* An earlier release's boot recovery put its patch in the files back
@@ -2231,7 +2589,7 @@ function aaHook(which, cb) {
          * still goes back to stock. Any other build is planned, on trial
          * until it ran healthy on this car. */
         var conflict = st.conflict && !aaRetryable(st.conflict) ? st.conflict : null;
-        var acc = codingConflict(st.coding === null ? null : [null, String(st.coding)]);
+        var acc = codingConflict(st.coding);
         if (acc) dropPlan(AA, acc);
         if (conflict) {
             if (!ours || st.foreign || !st.restorable) { out(0, 'aapd left as it is: ' + conflict, conflict); return; }
@@ -2356,10 +2714,228 @@ function recentReboots(now) {
     try { at = JSON.parse(fs.readFileSync(REBOOTS_FILE, 'utf8')).at; } catch (e) {}
     return (Array.isArray(at) ? at : []).filter(function (t) { return isFinite(t) && t <= now && now - t < REBOOT_SPACING_MS; });
 }
+function fsyncDir(dir) {
+    try {
+        var fd = fs.openSync(dir, 'r');
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    } catch (e) {}
+}
 function recordReboots(times) {
     try { fs.mkdirSync(STATE_DIR, 0o755); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    fs.writeFileSync(REBOOTS_FILE + '.tmp', JSON.stringify({ at: times }) + '\n');
-    fs.renameSync(REBOOTS_FILE + '.tmp', REBOOTS_FILE);
+    var tmp = REBOOTS_FILE + '.tmp.' + process.pid;
+    var fd = fs.openSync(tmp, 'w', 0o644);
+    try {
+        fs.fchmodSync(fd, 0o644);
+        fs.writeSync(fd, JSON.stringify({ at: times }) + '\n');
+        fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, REBOOTS_FILE);
+    fsyncDir(STATE_DIR);
+}
+
+/* CarPlay's cluster map view, which the preload's hooks in carplay apply
+ * (wocpatch.c): the colours of the map (auto: the car's own day and night)
+ * and whether the cluster shows the same map view as the head unit's screen
+ * (same_view; "panels" to the preload), which the phone takes at its next
+ * connection. The owner's choice is kept in CARPLAY_VIEW_FILE, written
+ * whole only when the owner changes it or the preload drops same_view;
+ * global, not per driver profile. The preload reads VIEW_SETTINGS (RAM,
+ * root's, 0644):
+ *
+ *   wocview 1
+ *   colours auto|day|night
+ *   panels 0|1
+ *   end
+ *
+ * written by rename at patchd's start, on each change, and again at a
+ * status or command when it is gone (a removal may empty RUN_DIR). The
+ * preload reports in VIEW_STATE, which patchd creates empty, owned by
+ * carplay.service's user, and the preload rewrites whole in one write:
+ *
+ *   wocviewstate 1
+ *   pid <carplay's>
+ *   hooks on | hooks off <reason words...>
+ *   panels-info 0|1|-
+ *   panels-dropped 0|1
+ *   end
+ *
+ * panels-info: whether the running or last connection got the same view (-:
+ * none yet); panels-dropped 1: the preload gave it up because CarPlay kept
+ * disconnecting. patchd then turns same_view off and keeps dropped (shown
+ * until the owner ticks it again). A report of a carplay no longer
+ * running (one started without the preload since), anything else, an
+ * empty file or none is unknown. */
+var CARPLAY_VIEW_FILE = path.join(STATE_DIR, 'carplay-view.json');
+var VIEW_SETTINGS = path.join(inmem.RUN_DIR, 'carplay-view');
+var VIEW_STATE = path.join(inmem.RUN_DIR, 'carplay-view.state');
+var VIEW_COLOURS = ['auto', 'day', 'night'];
+var carplayView = { colours: 'night', same_view: 0, dropped: false };
+var viewWatch = null;      /* fs.watch of RUN_DIR while VIEW_STATE is there */
+var viewWriteError = null; /* the last failure to write the files in RUN_DIR, logged once */
+/* VIEW_STATE as it was when the owner last ticked same_view: a drop it
+ * reports is from before, and does not count. */
+var viewTickedOver = null;
+
+function readCarplayView() {
+    var v = { colours: 'night', same_view: 0, dropped: false }, j;
+    try { j = JSON.parse(fs.readFileSync(CARPLAY_VIEW_FILE, 'utf8')); } catch (e) {
+        if (e.code !== 'ENOENT') log('WARNING: CarPlay map view: ' + CARPLAY_VIEW_FILE + ' unreadable (' + e.message + '); the defaults are in effect');
+        return v;
+    }
+    if (j && VIEW_COLOURS.indexOf(j.colours) >= 0) v.colours = j.colours;
+    if (j && (j.same_view === 0 || j.same_view === 1)) v.same_view = j.same_view;
+    if (j && j.dropped === true) v.dropped = true;
+    return v;
+}
+function carplayViewText(v) { return JSON.stringify({ colours: v.colours, same_view: v.same_view, dropped: v.dropped }) + '\n'; }
+function viewSettingsText(v) { return 'wocview 1\ncolours ' + v.colours + '\npanels ' + v.same_view + '\nend\n'; }
+
+/* VIEW_STATE's report: {pid, hooks: true|false, why, panelsInfo: 0|1|null,
+ * dropped: 0|1}, or null when it is not one. */
+function parseViewState(text) {
+    if (typeof text !== 'string') return null;
+    var lines = text.split('\n');
+    if (lines[lines.length - 1] === '') lines.pop();
+    if (lines.length < 2 || lines[0] !== 'wocviewstate 1' || lines[lines.length - 1] !== 'end') return null;
+    var s = {}, m;
+    for (var i = 1; i < lines.length - 1; i++) {
+        var l = lines[i];
+        if ((m = /^pid ([1-9]\d{0,9})$/.exec(l))) {
+            if ('pid' in s) return null;
+            s.pid = Number(m[1]);
+        } else if ((m = /^hooks (on|off)(?: (\S.*))?$/.exec(l)) && (m[1] === 'on') === (m[2] === undefined)) {
+            if ('hooks' in s) return null;
+            s.hooks = m[1] === 'on';
+            s.why = m[2] === undefined ? null : m[2];
+        } else if ((m = /^panels-info ([01-])$/.exec(l))) {
+            if ('panelsInfo' in s) return null;
+            s.panelsInfo = m[1] === '-' ? null : Number(m[1]);
+        } else if ((m = /^panels-dropped ([01])$/.exec(l))) {
+            if ('dropped' in s) return null;
+            s.dropped = Number(m[1]);
+        } else return null;
+    }
+    return 'pid' in s && 'hooks' in s && 'panelsInfo' in s && 'dropped' in s ? s : null;
+}
+/* The report, while the carplay that wrote it runs. */
+function readViewState() {
+    var s = parseViewState(readText(VIEW_STATE));
+    return s && fs.existsSync(path.join(PROC_DIR, String(s.pid))) ? s : null;
+}
+/* VIEW_STATE's text and when it was written. */
+function viewStateKey() {
+    try { return fs.statSync(VIEW_STATE).mtime.getTime() + ':' + fs.readFileSync(VIEW_STATE, 'utf8'); } catch (e) { return null; }
+}
+
+/* RUN_DIR, made 0755 if missing, as inmem.js does; throws when it is not
+ * root's folder. */
+function viewDir() {
+    var d = inmem.RUN_DIR;
+    try { fs.mkdirSync(d, 0o755); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    var st = fs.lstatSync(d);
+    if (!st.isDirectory() || st.uid !== (process.getuid ? process.getuid() : st.uid)) throw new Error(d + ' is not our folder');
+    fs.chmodSync(d, 0o755);
+    return d;
+}
+
+/* VIEW_SETTINGS written whole; VIEW_STATE created empty for the preload
+ * when it is missing. Never throws: a failure is logged once and tried
+ * again at the next status or command. */
+function writeViewFiles() {
+    try {
+        viewDir();
+        var tmp = VIEW_SETTINGS + '.tmp';
+        var fd = fs.openSync(tmp, 'w', 0o644);
+        try { fs.fchmodSync(fd, 0o644); fs.writeSync(fd, viewSettingsText(carplayView)); } finally { fs.closeSync(fd); }
+        fs.renameSync(tmp, VIEW_SETTINGS);
+        if (!fs.existsSync(VIEW_STATE)) createViewState();
+        viewWriteError = null;
+    } catch (e) {
+        if (viewWriteError !== e.message) log('CarPlay map view: writing ' + VIEW_SETTINGS + ' failed: ' + e.message);
+        viewWriteError = e.message;
+    }
+    /* RUN_DIR may be a new folder: the watch starts again */
+    if (viewWatch) { try { viewWatch.close(); } catch (e) {} viewWatch = null; }
+    watchViewState();
+}
+function createViewState() {
+    var props = inmem.unitProps('carplay.service'), ids = props && props.user ? inmem.uidOf(props.user) : null;
+    var fd = fs.openSync(VIEW_STATE, 'wx', 0o644);
+    try {
+        fs.fchmodSync(fd, 0o644);
+        if (ids) fs.fchownSync(fd, ids.uid, ids.gid);
+        else log('CarPlay map view: no user for carplay.service; ' + VIEW_STATE + ' stays root\'s');
+    } finally { fs.closeSync(fd); }
+}
+/* Both files there; written again when either is gone. */
+function ensureViewFiles() {
+    if (!fs.existsSync(VIEW_SETTINGS) || !fs.existsSync(VIEW_STATE)) writeViewFiles();
+    else watchViewState();
+}
+
+/* A change of VIEW_STATE, as the preload writes it: a status to every
+ * client. The watch ends with RUN_DIR and starts again with the files. */
+function watchViewState() {
+    if (viewWatch || quitting) return;
+    try {
+        viewWatch = fs.watch(inmem.RUN_DIR, { persistent: false }, function (ev, name) {
+            if (name && name !== path.basename(VIEW_STATE)) return;
+            viewStateChanged();
+        });
+    } catch (e) { viewWatch = null; return; }
+    viewWatch.on('error', function () { try { viewWatch.close(); } catch (e) {} viewWatch = null; });
+}
+var lastViewState;
+function viewStateChanged() {
+    var key = viewStateKey();
+    if (key === lastViewState) return;
+    lastViewState = key;
+    viewDrop(readViewState());
+    if (clients.length) status();
+}
+
+/* The preload gave up same_view (report s) while it is on: off, and
+ * dropped, saved. True when it changed. */
+function viewDrop(s) {
+    if (!s || s.dropped !== 1 || carplayView.same_view !== 1 || viewStateKey() === viewTickedOver) return false;
+    var next = { colours: carplayView.colours, same_view: 0, dropped: true };
+    try { saveFile(CARPLAY_VIEW_FILE, carplayViewText(next)); } catch (e) { log('saving the CarPlay map view failed: ' + e.message); }
+    carplayView = next;
+    log('CarPlay map view: same view on both screens turned off: CarPlay kept disconnecting');
+    writeViewFiles();
+    return true;
+}
+
+/* carplay_view in a status or reply, from report s. */
+function viewMsg(s) {
+    return { colours: carplayView.colours, same_view: carplayView.same_view, dropped: carplayView.dropped,
+             supported: s ? s.hooks : null, hooks_why: s && !s.hooks ? s.why : null, panels_info: s ? s.panelsInfo : null };
+}
+
+/* {"cmd":"carplay-view","colours":...,"same_view":...}: saved, handed to
+ * the preload, answered with the settings, and a status to every client.
+ * Ticking same_view clears dropped. */
+function carplayViewCmd(msg, sock) {
+    function no(why) { reply(sock, { ev: 'carplay-view-reply', ok: false, reason: why }); }
+    if (!('colours' in msg) && !('same_view' in msg)) { no('nothing to change'); return; }
+    if ('colours' in msg && VIEW_COLOURS.indexOf(msg.colours) < 0) { no('colours must be auto, day or night'); return; }
+    if ('same_view' in msg && msg.same_view !== 0 && msg.same_view !== 1) { no('same_view must be 0 or 1'); return; }
+    var next = { colours: 'colours' in msg ? msg.colours : carplayView.colours,
+                 same_view: 'same_view' in msg ? msg.same_view : carplayView.same_view,
+                 dropped: msg.same_view === 1 ? false : carplayView.dropped };
+    if (msg.same_view === 1 && carplayView.same_view !== 1) viewTickedOver = viewStateKey();
+    if (next.colours !== carplayView.colours || next.same_view !== carplayView.same_view || next.dropped !== carplayView.dropped) {
+        try { saveFile(CARPLAY_VIEW_FILE, carplayViewText(next)); } catch (e) {
+            log('saving the CarPlay map view failed: ' + e.message);
+            no('saving failed: ' + e.message);
+            return;
+        }
+        carplayView = next;
+        log('CarPlay map view: colours ' + next.colours + ', same view on both screens ' + (next.same_view ? 'on' : 'off'));
+        writeViewFiles();
+    } else ensureViewFiles();
+    reply(sock, { ev: 'carplay-view-reply', ok: true, carplay_view: viewMsg(readViewState()) });
+    status();
 }
 
 function reply(sock, obj) { try { sock.write(JSON.stringify(obj) + '\n'); } catch (e) {} }
@@ -2454,8 +3030,10 @@ function operate(target, label, fn) {
  * against. */
 function logsRings() {
     return { ev: 'logs', now: Date.now(), carplay: carplayLines.slice(), markers: markerLines.slice(), avb: avbLines.slice(),
+             audio: Object.assign({ ring: AUDIO_RING }, audio, { kept: audioLines.slice() }),
              dlt: Object.assign({}, dlt, { window: undefined }), patchd: logLines.slice(),
-             capture: captureLines.slice() };
+             capture: captureLines.slice(),
+             layouts: layouts ? Object.assign(layoutsList(), { claim: claims && claims.last }) : null };
 }
 
 /* For the remote diagnostic endpoint: the rings with the capture window and
@@ -2472,10 +3050,29 @@ function logsReply(sock) {
     });
 }
 
-/* LOGS_SOCK: one {"cmd":"logs"} a connection, answered and closed; nothing
- * else is read from it, and its clients get no other message. The reply is
- * the rings alone (logsRings), at once: Save logs reads the patches' state
- * itself. */
+/* The kombi-net collection under way (logs_extra.js kombiNet's abort), or
+ * null. */
+var kombiAbort = null;
+var KOMBI_SOCK_MS = 40000;
+
+function kombiNetReply(sock) {
+    function answer(text) { reply(sock, { ev: 'kombi-net', text: text }); sock.end(); }
+    if (quitting) return answer('(patchd is stopping)\n');
+    if (kombiAbort) return answer('(another collection is under way)\n');
+    sock.setTimeout(KOMBI_SOCK_MS);
+    var abort = require('./logs_extra.js').kombiNet(function (text) {
+        if (kombiAbort === abort) kombiAbort = null;
+        if (text !== null) answer(text);
+        else if (quitting) answer('(patchd is stopping)\n');
+    });
+    kombiAbort = abort;
+    sock.on('close', function () { if (kombiAbort === abort) { kombiAbort = null; abort(); } });
+}
+
+/* LOGS_SOCK: one {"cmd":"logs"} or {"cmd":"kombi-net"} a connection,
+ * answered and closed; nothing else is read from it, and its clients get no
+ * other message. The logs reply is the rings alone (logsRings), at once:
+ * Save logs reads the patches' state itself. */
 function acceptLogs(sock) {
     var buf = '', asked = false;
     sock.setEncoding('utf8');
@@ -2488,6 +3085,7 @@ function acceptLogs(sock) {
         var msg = null;
         try { msg = JSON.parse(buf.slice(0, i)); } catch (e) { /* not a request */ }
         asked = true;
+        if (msg && msg.cmd === 'kombi-net') return kombiNetReply(sock);
         if (!msg || msg.cmd !== 'logs') { sock.destroy(); return; }
         reply(sock, logsRings());
         sock.end();
@@ -2495,17 +3093,96 @@ function acceptLogs(sock) {
     sock.on('error', function () {});
 }
 
+/* The cluster map layouts (layouts.js, layout_claims.js); null outside the
+ * daemon. */
+var layouts = null, claims = null, layoutsPendingNow = false;
+var CLAIMS_GROUP = process.env.WOC_CLAIMS_GROUP || SOCK_GROUP;
+function sessionUp(name) { return !!followApp && followApp.name === name && monoMs() - sessionSeen < SESSION_END_MS; }
+function layoutsList() { return layouts.list(sessionUp('carplay'), sessionUp('aapd')); }
+/* a status to every client when the app's "applies at next phone
+ * connection" line comes or goes */
+function layoutsFollow() {
+    if (layouts && clients.length && layoutsList().pending !== layoutsPendingNow) status();
+}
+function startLayouts() {
+    var dir = path.dirname(SOCK);
+    layouts = new layoutsMod.Layouts({
+        paths: {
+            varopt: process.env.WOC_VAROPT, public: process.env.WOC_PUBLIC, deploy: process.env.WOC_DEPLOY,
+            root: process.env.WOC_LAYOUT_ROOT, run: process.env.WOC_LAYOUT_RUN, mounts: process.env.WOC_MOUNTS,
+            bootId: process.env.WOC_BOOT_ID
+        },
+        log: log, now: monoMs, onChange: layoutsFollow
+    });
+    claims = new claimsMod.Claims({
+        dir: process.env.WOC_CLAIMS_DIR || path.join(dir, 'claims'), now: monoMs,
+        owner: function (o) { return layouts.installed(o); },
+        prepare: function (d) {
+            try { fs.mkdirSync(d); } catch (e) { if (e.code !== 'EEXIST') { log('layouts: ' + d + ': ' + e.message); return; } }
+            try {
+                if (!fs.lstatSync(d).isDirectory()) { log('layouts: ' + d + ' is not a folder'); return; }
+                if (process.getuid && process.getuid() === 0) {
+                    var gid = groupId(CLAIMS_GROUP);
+                    if (gid >= 0) fs.chownSync(d, 0, gid);
+                }
+                fs.chmodSync(d, 0o1770);
+            } catch (e) { log('layouts: ' + d + ': ' + e.message); }
+        }
+    });
+    layouts.start();
+}
+/* A layouts command. Whatever it throws is answered with why. */
+function layoutCmd(msg, sock) {
+    try { layoutCmdIn(msg, sock); } catch (e) {
+        var why = 'the command could not be taken: ' + (e && e.message ? e.message : String(e));
+        log('layouts: ' + msg.cmd + ': ' + why);
+        reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: why });
+    }
+}
+function layoutCmdIn(msg, sock) {
+    if (!layouts) { reply(sock, { ev: 'refused', cmd: msg.cmd, reason: 'layouts are kept by the daemon' }); return; }
+    if (msg.cmd === 'layouts') { reply(sock, Object.assign({ ev: 'layouts-reply' }, layoutsList())); return; }
+    if (msg.cmd === 'layout-set' || msg.cmd === 'layout-clear') {
+        var what = { cmd: msg.cmd, layouts: msg.cmd === 'layout-set' ? msg.layouts : [] };
+        if (typeof msg.owner !== 'string' || !layouts.installed(msg.owner)) {
+            reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'owner must be an installed app or tool' });
+            return;
+        }
+        if (!Array.isArray(what.layouts)) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'layouts must be a list' }); return; }
+        var c = claims.ask(msg.owner, what);
+        if (c.reason) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: c.reason }); return; }
+        reply(sock, { ev: 'layout-claim', cmd: msg.cmd, owner: msg.owner, code: c.code, path: c.path });
+        return;
+    }
+    var r = claims.redeem(msg.code);
+    if (r.reason) {
+        log('layouts: a runtime registration refused: ' + r.reason);
+        reply(sock, { ev: 'layout-claimed-reply', ok: false, reason: r.reason });
+        return;
+    }
+    var why = layouts.setRuntime(r.owner, r.kind, r.what.layouts);
+    if (why) claims.last = { owner: r.owner, ok: false, reason: why };
+    reply(sock, { ev: r.what.cmd + '-reply', owner: r.owner, ok: !why, reason: why || null });
+}
+
 function handle(line, sock) {
-    var msg;
-    try { msg = JSON.parse(line); } catch (e) { return; }
-    if (!msg || !msg.cmd) return;
-    if (msg.cmd === 'status') { status(null, null, { fresh: true }); return; }
+    var msg = null;
+    try { msg = JSON.parse(line); } catch (e) {}
+    if (!msg || typeof msg.cmd !== 'string' || !msg.cmd) {
+        reply(sock, { ev: 'refused', cmd: null, reason: 'not a JSON command' });
+        return;
+    }
+    if (msg.cmd === 'status') {
+        if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
+        status(null, null, { fresh: true });
+        return;
+    }
     if (msg.cmd === 'logs') { logsReply(sock); return; }
     if (quitting && msg.cmd === 'capture-start') return;
     if (msg.cmd === 'capture-start' || msg.cmd === 'capture-stop' || msg.cmd === 'capture-status') {
         captureCommand(msg.cmd.slice(8), function (state) {
-            reply(sock, { ev: 'capture-reply', capture: state });
-            send({ ev: 'capture', capture: state });
+            reply(sock, { ev: 'capture-reply', capture: captureWindowOf(state) });
+            broadcastCapture(state);
         });
         return;
     }
@@ -2552,6 +3229,10 @@ function handle(line, sock) {
         saveMapSettings(sock, 'hud-keep-shown-reply', { hud_keep_shown: msg.on }, 'the HUD map over pop-ups');
         return;
     }
+    /* CarPlay's cluster map view: not an operation on carplay either. */
+    if (msg.cmd === 'carplay-view') { carplayViewCmd(msg, sock); return; }
+    /* The cluster map layouts: not operations on carplay either. */
+    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock); return; }
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }
@@ -2580,7 +3261,7 @@ function handle(line, sock) {
     } else if (msg.cmd === 'aa-revert') {
         operate('aa', 'reverting', function (cb) { aaRevert(false, false, cb); });
     } else if (msg.cmd === 'aa-density' || msg.cmd === 'aa-card') {
-        var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = Date.now();
+        var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = monoMs();
         if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(v) < 0) {
             refuse(density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
                 : 'card must be ' + aapdConf.CARDS.join(' or '));
@@ -2615,25 +3296,74 @@ function handle(line, sock) {
     }
 }
 
+var lastCaptureKey = null;
+var lastCaptureState = null;
+/* What the app's capture row shows: the window alone, never the follow. */
+function captureWindowOf(state) {
+    return { state: state.state, closes_at: state.closes_at || null, error: state.error || null };
+}
+function broadcastCapture(state) {
+    state = captureWindowOf(state);
+    var key = JSON.stringify(state);
+    var changed = key !== lastCaptureKey;
+    lastCaptureKey = key;
+    lastCaptureState = state;
+    var s = null;
+    clients.forEach(function (c) {
+        if (c._initTimer) return;
+        if (!changed && c._captureKey === key) return;
+        c._captureKey = key;
+        if (!s) s = JSON.stringify({ ev: 'capture', capture: state }) + '\n';
+        try { c.write(s); } catch (e) {}
+    });
+}
+
 function accept(sock) {
     clients.push(sock);
-    sock.setEncoding('utf8');
-    var buf = '';
+    /* lines split on bytes ('\n' is never part of another UTF-8 character);
+     * a line past MAX_LINE refused and the connection closed */
+    var held = [], heldLen = 0, tooLong = false;
+    function lineTooLong() {
+        tooLong = true;
+        held = [];
+        reply(sock, { ev: 'refused', cmd: null, reason: 'a line longer than ' + MAX_LINE + ' bytes' });
+        sock.end();
+    }
     sock.on('data', function (d) {
-        buf += d;
-        if (buf.length > MAX_LINE) { try { sock.destroy(); } catch (e) {} return; }
-        var i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-            var line = buf.slice(0, i);
-            buf = buf.slice(i + 1);
-            if (line.trim()) handle(line.trim(), sock);
+        if (tooLong) return;
+        var from = 0, i;
+        while ((i = d.indexOf(10, from)) >= 0) {
+            var part = d.slice(from, i), line = heldLen ? Buffer.concat(held.concat([part]), heldLen + part.length) : part;
+            held = [];
+            heldLen = 0;
+            from = i + 1;
+            if (line.length > MAX_LINE) return lineTooLong();
+            var text = line.toString('utf8');
+            if (text.trim()) handle(text.trim(), sock);
         }
+        if (from < d.length) {
+            held.push(d.slice(from));
+            heldLen += d.length - from;
+        }
+        if (heldLen > MAX_LINE) lineTooLong();
     });
     sock.on('error', function () {});
-    sock.on('close', function () { clients = clients.filter(function (c) { return c !== sock; }); });
-    /* The backlog, then the current state. */
+    sock.on('close', function () {
+        if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
+        clients = clients.filter(function (c) { return c !== sock; });
+    });
+    /* The backlog, then the current state after a brief delay so short-lived
+     * one-shot clients (e.g. profile updates) do not trigger a status poll. */
     logLines.forEach(function (l) { reply(sock, { ev: 'log', line: l }); });
-    status(null, null, { sock: sock });
+    sock._initTimer = setTimeout(function () {
+        sock._initTimer = null;
+        if (sock.destroyed || clients.indexOf(sock) < 0) return;
+        status(null, null, { sock: sock });
+        if (lastCaptureState && sock._captureKey !== lastCaptureKey) {
+            sock._captureKey = lastCaptureKey;
+            reply(sock, { ev: 'capture', capture: lastCaptureState });
+        }
+    }, 50);
 }
 
 /* Make the socket's directory exist and be a real directory this process's
@@ -2735,6 +3465,9 @@ function oneShot(which) {
                  * install before the next start patches again. */
                 if (which === 'deactivate' && p && p.action === 'revert' && p.by !== 'removal') writePending(t, 'revert', p.run, p.extra);
             });
+            /* The version that follows a deactivate (a rollback, a
+             * downgrade) may keep no line of its own on the Store's row. */
+            if (which === 'deactivate' && !code) writeProblem(null);
             process.stdout.write(JSON.stringify(result) + '\n');
             process.exit(code);
         });
@@ -2797,15 +3530,19 @@ function listenLogs() {
 }
 
 function main() {
+    problems = {};
     if (HOSTS_CAPTURE) captureCheck();
     var dir = path.dirname(SOCK);
     ensureDir(dir);
     moveFeatures();
     moveMapSettings();
     loadProfiles();
+    carplayView = readCarplayView();
+    writeViewFiles();
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);
+    server.maxConnections = MAX_CONNECTIONS;
     /* Links left from before the last head-unit start go before the socket
      * opens. */
     dropUnusedRunning(function () { server.listen(SOCK, function () {
@@ -2817,16 +3554,27 @@ function main() {
         log('patchd listening on ' + SOCK);
         listenLogs();
         followCarplayJournal();
-        followAvbJournal();
-        followDlt();
-        wifi = wifiBand.start(log, function () { status(); }, dir);
-        /* The capture's state each second, to the clients, and while a
-         * capture opens or is open to dltRetryNow; with neither, the state
-         * goes nowhere and is not asked for. Only a capture-start through
-         * this daemon opens one. */
+        projection = new (require('./projection.js').Watch)({ proc: process.env.WOC_PROJECTION_PROC || '/proc',
+            sys: process.env.WOC_PROJECTION_SYS || '/sys' });
+        followSync();
+        setInterval(function () { followSync(); layoutsFollow(); }, FOLLOW_MS);
+        startLayouts();
+        wifi = wifiBand.start(log, function () { if (clients.length) status(); }, dir);
+        setTimeout(function () { readState(function () { readAaState(function () {}, false, true); }, false, true); }, REPORT_AFTER_MS);
+        var problemSeen = problemFiles();
+        setInterval(function () {
+            var k = problemFiles();
+            /* a read in flight may have started before the change: the next check */
+            if (k === problemSeen || statusWaiters || aaInFlight) return;
+            problemSeen = k;
+            readState(function () { readAaState(function () {}, true, true); }, true, true);
+        }, PROBLEM_POLL_MS);
+        /* The capture's state each second while a client is connected or a
+         * capture may be open (for dltRetryNow); broadcast only when the state
+         * changes or to a newly connected client. */
         setInterval(function () {
             if (!clients.length && !captureMayBeOpen) return;
-            captureCommand('status', function (state) { send({ ev: 'capture', capture: state }); });
+            captureCommand('status', function (state) { broadcastCapture(state); });
         }, 1000);
     }); });
     server.on('error', function (e) { process.stderr.write('patchd: ' + e.message + '\n'); process.exit(1); });
