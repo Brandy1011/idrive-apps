@@ -2029,15 +2029,24 @@ static void lay_drop_table(void) {
 }
 
 /* why, in the last off session file, and whether a session file was
- * written: set from any thread lay_off_once runs on, under lay_said_lock */
+ * written: set from any thread lay_off_once runs on, under lay_said_lock.
+ * The file itself is written under lay_file_lock (taken first): an
+ * lay_off_once off carplay's main thread and the main loop's rewrite never
+ * share its temporary file. why is never lay_off_said itself. */
 static char lay_off_said[240];
-static int lay_said_once, lay_said_lock;
+static int lay_said_once, lay_said_lock, lay_file_lock;
+static void lay_session_file_locked(const char *why);
 static void lay_session_file(const char *why) {
+    lock(&lay_file_lock);
+    lay_session_file_locked(why);
+    unlock(&lay_file_lock);
+}
+static void lay_session_file_locked(const char *why) {
     if (!lay_n) {
         char t[320];
         lock(&lay_said_lock);
         lay_said_once = 1;
-        if (why != lay_off_said) snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
+        snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
         int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), lay_off_said);
         unlock(&lay_said_lock);
         if (l > 0) lay_write("carplay.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
