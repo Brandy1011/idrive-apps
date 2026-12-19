@@ -115,7 +115,9 @@
  * the layout's replaces): VPP's task is queued once the decode is done
  * rather than behind it, which costs one more wait per picture and none of
  * the decode's or VPP's own time. A picture of another size goes as
- * without a layout. A layout VPP cannot take is logged once and not set up
+ * without a layout. A layout VPP cannot take (its reset refused, or 3 of
+ * its VPP runs in a row failed; one that fails alone loses only its
+ * picture) is logged once and not set up
  * again until another layout is asked for or the next sequence: its
  * pictures come whole at out_w x out_h, VPP set up so again. A part
  * (set_part) is made only while the output is out_w x out_h: a layout's

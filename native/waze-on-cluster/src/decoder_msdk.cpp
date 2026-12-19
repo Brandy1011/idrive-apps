@@ -73,8 +73,9 @@ std::atomic<bool> g_gpu_copy_failed{false};
  * unit's library copies into them on the CPU. */
 const size_t kCpuCopyShift = 8;
 
-/* VPP runs in a row that fail in a session with GPU copy before its output
- * is moved for the CPU copy; one that fails alone only loses its picture. */
+/* VPP runs in a row that fail with a layout before the layout is refused,
+ * or in a session with GPU copy before its output is moved for the CPU copy;
+ * one that fails alone only loses its picture. */
 const int kVppFailLimit = 3;
 
 const char *status_name(mfxStatus s)
@@ -355,9 +356,10 @@ struct Decoder::State {
         g_gpu_copy_failed = true;
     }
     /* A failed VPP run loses its picture. With a part, the part is refused;
-     * else with a layout, the layout. In a session with GPU copy, the
-     * kVppFailLimit-th in a row moves the output for the CPU copy: that
-     * session goes on with its decoder's references. */
+     * else with a layout, the kVppFailLimit-th run in a row refuses the
+     * layout. In a session with GPU copy and neither, the kVppFailLimit-th
+     * in a row moves the output for the CPU copy: that session goes on with
+     * its decoder's references. */
     bool vpp_failed(const std::string &msg)
     {
         if (part.set()) {
@@ -365,7 +367,10 @@ struct Decoder::State {
             return fail(msg);
         }
         if (layout_vpp.set()) {
-            refuse_layout(layout_vpp, msg);
+            if (++vpp_fails >= kVppFailLimit) {
+                vpp_fails = 0;
+                refuse_layout(layout_vpp, std::to_string(kVppFailLimit) + " VPP runs in a row failed (the last: " + msg + ")");
+            }
             return fail(msg);
         }
         if (session_gpu_copy && !cpu_layout && ++vpp_fails >= kVppFailLimit) {
@@ -1011,6 +1016,7 @@ void Decoder::State::set_vpp_layout(const LayoutCrop &want)
     }
     if (room && reset_vpp(OutputPart(), &why)) {
         layout_vpp = want;
+        vpp_fails = 0;
         if (want.set())
             log_info("decoder: layout: the picture's %ux%u at %u,%u made at %ux%u (VPP reset in place)", want.crop.w,
                      want.crop.h, want.crop.x, want.crop.y, want.out_w, want.out_h);

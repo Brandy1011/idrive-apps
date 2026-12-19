@@ -754,22 +754,56 @@ int main()
         r.feed(nullptr, false, 4);
         expect(count("vpp-reset 0,0,1920,720 1920x720") == 2 && r.pictures.back() == 4, "a layout VPP could not take: tried again when asked again");
     });
-    isolated("a VPP run failing with a layout", [&] {
-        /* That picture lost, the layout refused like a part: whole
-         * pictures, not set up again in the sequence, no CPU copy. */
+    isolated("a VPP run failing alone with a layout", [&] {
+        /* That picture lost, the layout kept. */
         fault("VPP_Run", -17, 1, 1);
         Run r("", 0, true);
         r.dec.set_layout(panel);
         r.ow = 1920;
         r.oh = 720;
         r.feed("1920x720", true, 1);
-        r.ow = 1088;
-        r.oh = 480;
         for (uint8_t c = 2; c <= 4; c++)
             r.feed(nullptr, false, c);
         expect(r.pictures == std::vector<uint8_t>({1, 3, 4}) && count("vpp-reset 0,0,1920,720 1920x720") == 1 &&
+                   count("vpp-reset 0,0,1920,720 1088x480") == 0 && count("vpp-out shifted") == 0,
+               "a VPP run failing alone with a layout: that picture lost, the layout kept");
+    });
+    isolated("VPP runs failing with a layout, a successful one between", [&] {
+        fault("VPP_Run", -17, 1, 2);
+        Run r("", 0, true);
+        r.dec.set_layout(panel);
+        r.ow = 1920;
+        r.oh = 720;
+        r.feed("1920x720", true, 1);
+        r.feed(nullptr, false, 2);
+        r.feed(nullptr, false, 3);
+        r.feed(nullptr, false, 4);
+        fault("VPP_Run", -17, 0, 2);
+        r.feed(nullptr, false, 5);
+        r.feed(nullptr, false, 6);
+        r.feed(nullptr, false, 7);
+        expect(r.pictures == std::vector<uint8_t>({1, 4, 7}) && count("vpp-reset 0,0,1920,720 1088x480") == 0,
+               "VPP runs failing with a layout, a success between: the layout kept");
+    });
+    isolated("three VPP runs in a row failing with a layout", [&] {
+        /* Those pictures lost, the layout refused like a part: whole
+         * pictures, not set up again in the sequence, no CPU copy. */
+        fault("VPP_Run", -17, 1, 3);
+        Run r("", 0, true);
+        r.dec.set_layout(panel);
+        r.ow = 1920;
+        r.oh = 720;
+        r.feed("1920x720", true, 1);
+        for (uint8_t c = 2; c <= 4; c++)
+            r.feed(nullptr, false, c);
+        r.ow = 1088;
+        r.oh = 480;
+        for (uint8_t c = 5; c <= 6; c++)
+            r.feed(nullptr, false, c);
+        expect(r.pictures == std::vector<uint8_t>({1, 5, 6}) && count("vpp-reset 0,0,1920,720 1920x720") == 1 &&
                    count("vpp-reset 0,0,1920,720 1088x480") == 1 && count("vpp-out shifted") == 0,
-               "a VPP run failing with a layout: that picture lost, then whole, the layout not set up again");
+               "three VPP runs in a row failing with a layout: those pictures lost, then whole, the layout not set "
+               "up again");
     });
     {
         /* A B slice switches the running sequence to display order at the next
