@@ -201,12 +201,9 @@
  *                  {"ev":"refused","cmd":...,"reason":...}   to the asker: a command
  *                                   not taken (another operation runs, the
  *                                   spacing between changes, a bad value, an
- *                                   apply on a head unit that refuses it, a
- *                                   line too long, a line that is not
- *                                   JSON); cmd null for a line
- *                                   without one and for a connection past
- *                                   patch.sock's MAX_CONNECTIONS, which is
- *                                   then closed
+ *                                   apply on a head unit that refuses it); cmd
+ *                                   null for a line past MAX_LINE bytes or
+ *                                   one that is not a JSON command
  *                  {"ev":"log","line":...}   the backlog on connect, then each new line
  *
  * Install-time activation (the deploy tool's activate and deactivate hooks,
@@ -683,11 +680,9 @@ function settingsInEffect() {
     return Object.assign({}, (profiles && profilesKept(profiles) && profileEntry(profiles)) || mapSettingsNow());
 }
 var statusWaiters = null;    /* the callers of the carplay_patch status read in flight */
-var MAX_LINE = 64 * 1024;    /* a command line at most, in bytes */
-/* A layout-set line at most, in bytes: the catalogue's 8192 layouts, each
- * at most 104 bytes in the helper's JSON (a 32-character name, 4-digit
- * numbers). */
-var LAYOUT_SET_MAX = 1024 * 1024;
+/* A line at most, in bytes: a layout-set of the catalogue's 8192 layouts,
+ * each at most 104 bytes in the helper's JSON. */
+var MAX_LINE = 1024 * 1024;
 var MAX_CONNECTIONS = 32;    /* patch.sock's at once */
 
 /* A ring of recent carplay log lines (carplay.service's journal and, by marker,
@@ -3136,26 +3131,15 @@ function startLayouts() {
     });
     layouts.start();
 }
-/* The connection a claim is asked over (layout_claims.js: each has its
- * own codes, which go when it closes). */
-var peers = 0;
-function peerOf(sock) {
-    if (!sock.layoutPeer) {
-        sock.layoutPeer = ++peers;
-        sock.on('close', function () { if (claims) claims.forgetPeer(sock.layoutPeer); });
-    }
-    return sock.layoutPeer;
-}
-/* A layouts command from a line of `bytes` bytes. Whatever it throws is
- * answered with why. */
-function layoutCmd(msg, sock, bytes) {
-    try { layoutCmdIn(msg, sock, bytes); } catch (e) {
+/* A layouts command. Whatever it throws is answered with why. */
+function layoutCmd(msg, sock) {
+    try { layoutCmdIn(msg, sock); } catch (e) {
         var why = 'the command could not be taken: ' + (e && e.message ? e.message : String(e));
         log('layouts: ' + msg.cmd + ': ' + why);
         reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: why });
     }
 }
-function layoutCmdIn(msg, sock, bytes) {
+function layoutCmdIn(msg, sock) {
     if (!layouts) { reply(sock, { ev: 'refused', cmd: msg.cmd, reason: 'layouts are kept by the daemon' }); return; }
     if (msg.cmd === 'layouts') { reply(sock, Object.assign({ ev: 'layouts-reply' }, layoutsList())); return; }
     if (msg.cmd === 'layout-set' || msg.cmd === 'layout-clear') {
@@ -3165,7 +3149,7 @@ function layoutCmdIn(msg, sock, bytes) {
             return;
         }
         if (!Array.isArray(what.layouts)) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'layouts must be a list' }); return; }
-        var c = claims.ask(msg.owner, what, peerOf(sock), bytes);
+        var c = claims.ask(msg.owner, what);
         if (c.reason) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: c.reason }); return; }
         reply(sock, { ev: 'layout-claim', cmd: msg.cmd, owner: msg.owner, code: c.code, path: c.path });
         return;
@@ -3181,21 +3165,13 @@ function layoutCmdIn(msg, sock, bytes) {
     reply(sock, { ev: r.what.cmd + '-reply', owner: r.owner, ok: !why, reason: why || null });
 }
 
-/* A line as received (untrimmed), of `bytes` UTF-8 bytes. */
-function handle(line, sock, bytes) {
+function handle(line, sock) {
     var msg = null;
-    try { msg = JSON.parse(line.trim()); } catch (e) {}
-    /* a command is an object with a string cmd */
-    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.cmd !== 'string') {
+    try { msg = JSON.parse(line); } catch (e) {}
+    if (!msg || typeof msg.cmd !== 'string' || !msg.cmd) {
         reply(sock, { ev: 'refused', cmd: null, reason: 'not a JSON command' });
         return;
     }
-    /* a line past MAX_LINE: a layout-set's only */
-    if (bytes > MAX_LINE && msg.cmd !== 'layout-set') {
-        reply(sock, { ev: 'refused', cmd: msg.cmd.slice(0, 40), reason: 'a command longer than ' + MAX_LINE + ' bytes' });
-        return;
-    }
-    if (!msg.cmd) return;
     if (msg.cmd === 'status') {
         if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
         status(null, null, { fresh: true });
@@ -3256,7 +3232,7 @@ function handle(line, sock, bytes) {
     /* CarPlay's cluster map view: not an operation on carplay either. */
     if (msg.cmd === 'carplay-view') { carplayViewCmd(msg, sock); return; }
     /* The cluster map layouts: not operations on carplay either. */
-    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock, bytes); return; }
+    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock); return; }
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }
@@ -3342,34 +3318,11 @@ function broadcastCapture(state) {
     });
 }
 
-/* The answer to a line longer than any command may be (LAYOUT_SET_MAX
- * bytes): it is skipped, the connection kept. Its command, for the answer,
- * is the first "cmd" in its first MAX_LINE bytes (`head`). */
-function lineTooLong(sock, head) {
-    var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(head.slice(0, MAX_LINE).toString('utf8'));
-    if (m && m[1] === 'layout-set') {
-        reply(sock, { ev: 'layout-set-reply', ok: false, reason: 'the registration is longer than ' + LAYOUT_SET_MAX +
-            ' bytes (the catalogue holds at most ' + layoutsMod.MAX_LINES + ' layouts)' });
-    } else {
-        reply(sock, { ev: 'refused', cmd: m ? m[1] : null, reason: 'a command longer than ' + MAX_LINE + ' bytes' });
-    }
-}
-
-/* A connection past MAX_CONNECTIONS: told why, its write side closed; what
- * it sends is read and dropped (so the line reaches it before it learns of
- * the close), and it goes when it closes its side or after REFUSED_MS. */
-var REFUSED_MS = 200;
-function refuseConnection(sock) {
-    var timer = setTimeout(function () { sock.destroy(); }, REFUSED_MS);
-    timer.unref();
-    sock.on('error', function () {});
-    sock.on('data', function () {});
-    sock.on('end', function () { clearTimeout(timer); sock.destroy(); });
-    sock.end(JSON.stringify({ ev: 'refused', cmd: null, reason: 'too many connections to Maps on cluster: try again' }) + '\n');
+function lineTooLong(sock) {
+    reply(sock, { ev: 'refused', cmd: null, reason: 'a line longer than ' + MAX_LINE + ' bytes' });
 }
 
 function accept(sock) {
-    if (clients.length >= MAX_CONNECTIONS) { refuseConnection(sock); return; }   /* each may hold a line of LAYOUT_SET_MAX */
     clients.push(sock);
     /* lines split on bytes ('\n' is never part of another UTF-8 character) */
     var held = [], heldLen = 0, skipping = false;
@@ -3386,16 +3339,16 @@ function accept(sock) {
             held = [];
             heldLen = 0;
             from = i + 1;
-            if (line.length > LAYOUT_SET_MAX) { lineTooLong(sock, line); continue; }
+            if (line.length > MAX_LINE) { lineTooLong(sock); continue; }
             var text = line.toString('utf8');
-            if (text.trim()) handle(text, sock, line.length);
+            if (text.trim()) handle(text.trim(), sock);
         }
         if (from < d.length) {
             held.push(d.slice(from));
             heldLen += d.length - from;
         }
-        if (heldLen > LAYOUT_SET_MAX) {
-            lineTooLong(sock, Buffer.concat(held, heldLen));
+        if (heldLen > MAX_LINE) {
+            lineTooLong(sock);
             held = [];
             heldLen = 0;
             skipping = true;
@@ -3596,6 +3549,7 @@ function main() {
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);
+    server.maxConnections = MAX_CONNECTIONS;
     /* Links left from before the last head-unit start go before the socket
      * opens. */
     dropUnusedRunning(function () { server.listen(SOCK, function () {

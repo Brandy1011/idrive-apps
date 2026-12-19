@@ -8,13 +8,13 @@
  * leftover home; a tool installed, its .partial/.old/current.* markers,
  * uninstalled, a folder without current), the storage gate, the two checks
  * 30 s apart before a drop, keyed by id across a new uid; the compile
- * (validation, dedupe, order, the 2000 limit keeping incumbents, woc/panel's
+ * (validation, dedupe, order, the 2000 limit, woc/panel's
  * geometry free, the preloads' 8192 layouts and 1 MiB, refusals); a check
  * the Store's lock overtook deciding nothing; a file missing mid-update; a
  * runtime registration the catalogue refuses; the catalogue written only
  * when its content changes; the pending line (geometry, a fallback);
  * the claims (the right uid, a wrong one, root for a tool, a stale or used
- * code, a hard link, a folder, codes per connection). */
+ * code, a hard link, a folder, the cap on open codes). */
 'use strict';
 var fs = require('fs');
 var path = require('path');
@@ -114,40 +114,20 @@ ok('a file that is not version 1 refused whole', L.parseFile('a', '{"layouts":[]
 var c = L.compile({
     zeta: { declared: [WIDE], runtime: [] },
     alpha: { declared: [Object.assign({}, WIDE, { name: 'same' }), ROUND], runtime: [Object.assign({}, ROUND, { name: 'wide2' })] }
-}, []);
+});
 ok('compile: identical geometry shares an area; areas by their first id, each area\'s ids sorted',
    c.keys.length === 2 && c.ids.join(',') === 'alpha/round,alpha/wide2,alpha/same,zeta/wide', c.ids.join(','));
-var r2 = L.compile({ a: { declared: [WIDE], runtime: [WIDE] } }, []);
+var r2 = L.compile({ a: { declared: [WIDE], runtime: [WIDE] } });
 ok('compile: a runtime layout of a declared name refused', r2.ids.length === 1 && r2.refusals[0].id === 'a/wide');
 function many(prefix, n, from) {
     var out = [];
     for (var i = 0; i < n; i++) out.push({ name: prefix + i, w: 64 + 2 * (from + i), h: 32, safe: { w: 8, h: 16, x: 0, y: 0 } });
     return out;
 }
-var full = L.compile({ b: { declared: many('l', 5, 0), runtime: [] } }, [], 3);
+var full = L.compile({ b: { declared: many('l', 5, 0), runtime: [] } }, 3);
 ok('compile: past the limit the rest refused, with the reason', full.keys.length === 3 && full.refusals.length === 2 &&
    /at most 5 layouts/.test(full.refusals[0].reason), JSON.stringify(full.refusals));
-var inc = L.compile({ a: { declared: many('x', 2, 100), runtime: [] }, b: { declared: many('l', 3, 0), runtime: [] } },
-    full.keys, 3);
-ok('compile: the incumbents kept, a newcomer sorted before them refused',
-   inc.ids.join(',') === 'b/l0,b/l1,b/l2' && inc.refusals.length === 2 && inc.refusals[0].id === 'a/x0', inc.ids.join(','));
-/* a full catalogue: room for its incumbents' layouts before any newcomer,
- * also a newcomer sharing an incumbent's area or sorted before it */
-function same(prefix, n) {
-    var out = [];
-    for (var i = 0; i < n; i++) out.push({ name: prefix + i, w: 800, h: 600, safe: { w: 600, h: 500, x: 100, y: 50 } });
-    return out;
-}
-var before = L.compile({ b: { declared: same('l', 8192), runtime: [] } }, []);
-var written = L.readCatalogue(L.catalogueText(before.lines).text);
-var after = L.compile({ a: { declared: same('n', 5), runtime: [] }, b: { declared: same('l', 8192), runtime: [] } }, written);
-ok('compile: a full catalogue keeps every incumbent layout, newcomers of its area refused',
-   before.ids.length === 8192 && after.ids.length === 8192 && after.ids.every(function (id) { return /^b\//.test(id); }) &&
-   after.refusals.length === 5 && after.refusals.every(function (r) { return /^a\//.test(r.id); }), after.ids.length + ' ' + JSON.stringify(after.refusals.slice(0, 2)));
-var moved = L.compile({ a: { declared: [Object.assign({}, WIDE, { name: 'l0' })], runtime: [] }, b: { declared: same('l', 8192), runtime: [] } }, written);
-ok('compile: incumbents by their own geometry', moved.ids.indexOf('b/l8191') >= 0 && moved.refusals.length === 1 && moved.refusals[0].id === 'a/l0',
-   JSON.stringify(moved.refusals));
-var real = L.compile({ b: { declared: many('l', 2000, 0).map(function (l, i) { l.w = 64 + 2 * (i % 929); l.h = 32 + 2 * Math.floor(i / 929); return l; }), runtime: [] } }, []);
+var real = L.compile({ b: { declared: many('l', 2000, 0).map(function (l, i) { l.w = 64 + 2 * (i % 929); l.h = 32 + 2 * Math.floor(i / 929); return l; }), runtime: [] } });
 ok('compile: 2000 distinct layouts: 1998 kept beside the two built-ins', real.keys.length === 1998 && real.refusals.length === 2);
 
 /* ---- the lifecycle ---- */
@@ -286,9 +266,7 @@ fs.mkdirSync(catPath);
 fs.writeFileSync(path.join(catPath, 'x'), '');
 var failedWhy = lay.setRuntime('com.ex.rt', 'app', [ROUND]);
 ok('runtime: a catalogue that cannot be written: the error, the previous runtime layouts kept',
-   /could not be written/.test(failedWhy || '') && lay.owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide' &&
-   JSON.parse(fs.readFileSync(path.join(u.wocRoot, 'layout-owners.json'), 'utf8')).owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide',
-   failedWhy);
+   /could not be written/.test(failedWhy || '') && lay.owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide', failedWhy);
 fs.unlinkSync(path.join(catPath, 'x'));
 fs.rmdirSync(catPath);
 fs.writeFileSync(catPath, catText);
@@ -336,7 +314,7 @@ again.stop();
 /* the renderer's video layer sizes; the preloads' limits */
 ok('validate: a width not a multiple of 4 refused', /multiple of 4/.test(L.validate('a', Object.assign({}, WIDE, { w: 1634 }))));
 var PANEL = { name: 'full', w: 1920, h: 720, safe: { w: 1920, h: 720, x: 0, y: 0 } };
-var pa = L.compile({ a: { declared: [PANEL, ROUND, WIDE], runtime: [] } }, [], 1);
+var pa = L.compile({ a: { declared: [PANEL, ROUND, WIDE], runtime: [] } }, 1);
 ok('compile: a layout of woc/panel\'s geometry takes no area of its own', pa.ids.join(',') === 'a/full,a/round' && pa.refusals.length === 1 &&
    pa.refusals[0].id === 'a/wide', pa.ids.join(','));
 function aliases(owner, n, len) {
@@ -344,11 +322,11 @@ function aliases(owner, n, len) {
     for (var i = 0; i < n; i++) out.push({ name: ('n' + i + 'x'.repeat(32)).slice(0, len), w: 800, h: 600, safe: { w: 600, h: 500, x: 100, y: 50 } });
     return out;
 }
-var lines = L.compile({ a: { declared: aliases('a', 8193, 8), runtime: [] } }, []);
+var lines = L.compile({ a: { declared: aliases('a', 8193, 8), runtime: [] } });
 ok('compile: at most 8192 layouts in the file, the rest refused each with its reason', lines.ids.length === 8192 && lines.refusals.length === 1 &&
    /at most 8192 layouts/.test(lines.refusals[0].reason), lines.ids.length + ' ' + lines.refusals.length);
 var longOwner = 'o'.repeat(64);
-var big = L.compile(JSON.parse('{"' + longOwner + '":' + JSON.stringify({ declared: aliases(longOwner, 8192, 32), runtime: [] }) + '}'), []);
+var big = L.compile(JSON.parse('{"' + longOwner + '":' + JSON.stringify({ declared: aliases(longOwner, 8192, 32), runtime: [] }) + '}'));
 var bigText = L.catalogueText(big.lines).text;
 ok('compile: the file never past 1 MiB, the rest refused each with its reason', Buffer.byteLength(bigText) <= 1024 * 1024 &&
    big.refusals.length > 0 && big.ids.length + big.refusals.length === 8192, Buffer.byteLength(bigText) + ' ' + big.refusals.length);
@@ -396,27 +374,19 @@ w.session('gen builtin fallback 0123456789abcdef' +
 ok('pending when they stood in for another catalogue', lw.list(true).pending);
 lw.stop();
 
-/* a full catalogue, the owners file failing: the rollback recompiles the
- * state before (the incumbent kept, the newcomer refused) */
+/* the owners file failing: the error, the owners before kept */
 var f = new Unit();
 f.app('m.app', 20201);
-f.app('z.app', 20202);
-var lf = f.layouts({ maxDistinct: 2 });
+var lf = f.layouts();
 lf.check();
-lf.setRuntime('m.app', 'app', [{ name: 'x', w: 640, h: 360, safe: { w: 600, h: 300, x: 20, y: 30 } }]);
-lf.setRuntime('z.app', 'app', [ROUND]);
-f.app('a.app', 20203, [WIDE]);
-lf.check();
-var fullIds = f.ids().join(','), fullCat = f.catalogue();
-ok('full: the incumbents kept, the newcomer refused', fullIds === 'm.app/x,z.app/round' && lf.refusals.some(function (r) { return r.id === 'a.app/wide'; }), fullIds);
+lf.setRuntime('m.app', 'app', [ROUND]);
 var ownersPath = path.join(f.wocRoot, 'layout-owners.json'), ownersText = fs.readFileSync(ownersPath, 'utf8');
 fs.unlinkSync(ownersPath);
 fs.mkdirSync(ownersPath);
 fs.writeFileSync(path.join(ownersPath, 'x'), '');
-var fwhy = lf.setRuntime('m.app', 'app', []);
-ok('full, the owners file failing: the error, the incumbent kept and the newcomer refused on file and in memory',
-   /owners file could not be written/.test(fwhy || '') && f.ids().join(',') === fullIds && f.catalogue() === fullCat &&
-   lf.written.ids.join(',') === fullIds && lf.owners['m.app'].runtime.length === 1, fwhy + ' ' + f.ids());
+var fwhy = lf.setRuntime('m.app', 'app', [WIDE]);
+ok('the owners file failing: the error, the owners before kept', /owners file could not be written/.test(fwhy || '') &&
+   lf.owners['m.app'].runtime.map(function (l) { return l.name; }).join(',') === 'round', fwhy);
 fs.unlinkSync(path.join(ownersPath, 'x'));
 fs.rmdirSync(ownersPath);
 fs.writeFileSync(ownersPath, ownersText);
@@ -465,28 +435,16 @@ fs.writeFileSync(gone.path, '');
 ok('an owner not installed: refused', /not installed/.test(cl.redeem(gone.code).reason));
 ok('the last outcome kept for Save logs', cl.last && cl.last.ok === false && cl.last.owner === 'gone.app');
 
-/* each connection its own codes: another app's asks push out none of them */
-var mineCode = cl.ask('my.app', {}, 'peer-a');
-for (var k = 0; k < 40; k++) cl.ask('my.app', {}, 'peer-b');
-fs.writeFileSync(mineCode.path, '');
-ok('codes per connection: another connection\'s many asks leave this one\'s open', !cl.redeem(mineCode.code, 'peer-a').reason);
-var olds = [];
-for (k = 0; k < 5; k++) olds.push(cl.ask('my.app', {}, 'peer-c'));
-ok('codes per connection: past its limit, its own oldest goes', /no such code/.test(cl.redeem(olds[0].code).reason));
-var closed = cl.ask('my.app', {}, 'peer-d');
-fs.writeFileSync(closed.path, '');
-cl.forgetPeer('peer-d');
-ok('a connection closed: its codes and their files go', /no such code/.test(cl.redeem(closed.code).reason) && !fs.existsSync(closed.path));
-var dirc = cl.ask('my.app', {}, 'peer-e');
+var dirc = cl.ask('my.app', {});
 fs.mkdirSync(dirc.path);
 fs.writeFileSync(path.join(dirc.path, 'inside'), '');
 fs.symlinkSync(cdir, path.join(dirc.path, 'link'));
 ok('a folder made under a code, holding something: refused, nothing in it touched',
    /plain file of its own/.test(cl.redeem(dirc.code).reason) && fs.existsSync(path.join(dirc.path, 'inside')) && fs.existsSync(cdir));
-var empty = cl.ask('my.app', {}, 'peer-e');
+var empty = cl.ask('my.app', {});
 fs.mkdirSync(empty.path);
 ok('an empty folder made under a code: refused, removed', /plain file of its own/.test(cl.redeem(empty.code).reason) && !fs.existsSync(empty.path));
-var linkc = cl.ask('my.app', {}, 'peer-e'), outside = tmp.dir();
+var linkc = cl.ask('my.app', {}), outside = tmp.dir();
 fs.writeFileSync(path.join(outside, 'keep'), 'x');
 fs.symlinkSync(outside, linkc.path);
 ok('a link made under a code: refused, the link removed, what it points at kept',
@@ -494,7 +452,7 @@ ok('a link made under a code: refused, the link removed, what it points at kept'
 /* the folder swapped for a link to another folder right after it is looked
  * at: what that folder holds is never touched */
 ['redeem', 'forget'].forEach(function (how) {
-    var sw = cl.ask('my.app', {}, 'peer-g'), away = tmp.dir(), lstat = fs.lstatSync, swapped = false;
+    var sw = cl.ask('my.app', {}), away = tmp.dir(), lstat = fs.lstatSync, swapped = false;
     fs.mkdirSync(sw.path);
     fs.writeFileSync(path.join(away, 'keep'), 'x');
     fs.lstatSync = function (p) {
@@ -509,28 +467,21 @@ ok('a link made under a code: refused, the link removed, what it points at kept'
     ok('a folder swapped for a link to another (' + how + '): that folder\'s files kept, the link removed',
        (swapped || how === 'forget') && fs.existsSync(path.join(away, 'keep')) && !fs.existsSync(sw.path));
 });
-/* every connection together: at most MAX_ALL codes and MAX_BYTES waiting */
+/* at most MAX_OPEN codes open */
 t += C.TTL_MS + 1;
 var many = [];
-for (k = 0; k < C.MAX_ALL; k++) many.push(cl.ask('my.app', {}, 'peer-h' + k));
-var refusedAsk = cl.ask('my.app', {}, 'peer-new');
-ok('codes in all: past ' + C.MAX_ALL + ', a new connection\'s ask refused with why, none of the others\' pushed out',
+for (var k = 0; k < C.MAX_OPEN; k++) many.push(cl.ask('my.app', {}));
+var refusedAsk = cl.ask('my.app', {});
+ok('past ' + C.MAX_OPEN + ' codes open: an ask refused with why, none of the others pushed out',
    /too many runtime registrations/.test(refusedAsk.reason) && !refusedAsk.code && many.every(function (m) { return cl.open[m.code]; }));
-var own = cl.ask('my.app', {}, 'peer-h0');
-ok('codes in all: a connection with codes open: its own oldest goes', own.code && !cl.open[many[0].code] && cl.open[many[1].code]);
 t += C.TTL_MS + 1;
-var big = { cmd: 'layout-set', layouts: [] }, MB = 1024 * 1024 - 64, bigs = [];
-for (k = 0; k < 3; k++) bigs.push(cl.ask('my.app', big, 'peer-i' + k, MB));
-var big4 = cl.ask('my.app', big, 'peer-j', MB), big5 = cl.ask('my.app', big, 'peer-k', MB);
-ok('bytes in all: ' + (C.MAX_BYTES >> 20) + ' MiB of changes wait at most, the next refused',
-   bigs.every(function (b) { return b.code; }) && big4.code && /too many runtime registrations/.test(big5.reason));
 /* codes and owners that are an object's own names */
 ok('a code named like an object\'s property: no such code', /no such code/.test(cl.redeem('constructor').reason) &&
    /no such code/.test(cl.redeem('__proto__').reason));
-var dstale = cl.ask('my.app', {}, 'peer-f');
+var dstale = cl.ask('my.app', {});
 fs.mkdirSync(dstale.path);
 t += C.TTL_MS + 1;
-cl.ask('my.app', {}, 'peer-f');
+cl.ask('my.app', {});
 ok('a stale code\'s folder removed', !fs.existsSync(dstale.path));
 
 process.stdout.write(passed + '/' + total + ' passed\n');

@@ -51,10 +51,9 @@
  * and safe area share one area of the phone's stream, woc/panel's
  * included. At most MAX_DISTINCT areas besides the two built-ins (2000 in
  * all, woc/map's geometry counted as another: it depends on the build),
- * and at most MAX_LINES layouts in MAX_BYTES, what both preloads read: the
- * layouts and areas of the catalogue written last (incumbents) are kept,
- * then the others in id order; the rest are refused, each with its reason
- * in list(). The file lists the areas in order of their first owner's layout
+ * and at most MAX_LINES layouts in MAX_BYTES, what both preloads read, taken
+ * in the file's order; the rest are refused, each with its reason in
+ * list(). The file lists the areas in order of their first owner's layout
  * id, each area's layouts by id:
  *   woclayouts 1
  *   gen <16 hex: sha256 of the layout lines>
@@ -135,11 +134,7 @@ function parseFile(owner, text) {
 /* layouts into out.layouts, each one checked; a name given twice is refused. */
 function take(owner, layouts, out) {
     var seen = dict();
-    layouts.forEach(function (l, i) {
-        if (i >= MAX_LINES) {
-            if (i === MAX_LINES) out.refusals.push({ id: owner + '/*', reason: 'more than ' + MAX_LINES + ' layouts' });
-            return;
-        }
+    layouts.forEach(function (l) {
         var why = validate(owner, l);
         var id = owner + '/' + (l && typeof l.name === 'string' ? l.name : '?');
         if (!why && seen[l.name]) why = 'declared twice';
@@ -153,10 +148,8 @@ function geomKey(l) { return [l.w, l.h, l.safe.w, l.safe.h, l.safe.x, l.safe.y].
 
 /* owners { id: { declared: [...], runtime: [...] } } into the catalogue:
  * { lines: ['layout ...'], ids: [...], keys: [geometry keys kept],
- * refusals: [{ id, reason }] }. incumbents: the catalogue written last
- * (readCatalogue(): its geometry keys, and each layout's), or its keys
- * alone. */
-function compile(owners, incumbents, maxDistinct) {
+ * refusals: [{ id, reason }] }. */
+function compile(owners, maxDistinct) {
     var max = maxDistinct === undefined ? MAX_DISTINCT : maxDistinct;
     var all = [], refusals = [];
     Object.keys(owners).sort().forEach(function (o) {
@@ -170,50 +163,32 @@ function compile(owners, incumbents, maxDistinct) {
     var groups = dict();
     all.forEach(function (e) {
         var k = geomKey(e.l);
-        (groups[k] = groups[k] || { key: k, ids: [], l: e.l }).ids.push(e.id);
+        (groups[k] = groups[k] || { key: k, ids: [] }).ids.push(e.id);
     });
     var gl = Object.keys(groups).map(function (k) { var g = groups[k]; g.ids.sort(); return g; });
     gl.sort(function (a, b) { return a.ids[0] < b.ids[0] ? -1 : a.ids[0] > b.ids[0] ? 1 : 0; });
-    var w = Array.isArray(incumbents) ? { keys: incumbents, geom: dict() } : incumbents || { keys: [], geom: dict() };
-    var inc = dict(), incId = dict(w.geom);
-    w.keys.forEach(function (k) { inc[k] = true; });
-    /* the incumbents' layouts first (each at the geometry it has in the
-     * catalogue written last), then the others, the incumbents' areas
-     * first, each in id order: an area while there is room for one
-     * (woc/panel's is there already), each layout while the file has room
-     * for its line. A newcomer is refused, never an incumbent. */
-    var order = gl.filter(function (g) { return inc[g.key]; }).concat(gl.filter(function (g) { return !inc[g.key]; }));
-    var kept = dict(), n = 0, nlines = 0, bytes = ('woclayouts 1\ngen 0123456789abcdef\nend\n').length;
-    function place(g, ids) {
+    /* an area while there is room for one (woc/panel's is there already),
+     * each layout while the file has room for its line */
+    var lines = [], ids = [], keys = [], n = 0, bytes = ('woclayouts 1\ngen 0123456789abcdef\nend\n').length;
+    gl.forEach(function (g) {
         var free = g.key === PANEL_KEY;
-        if (!kept[g.key] && !free && n >= max) {
-            ids.forEach(function (id) {
-                refusals.push({ id: id, reason: 'the phone takes at most ' + (max + 2) + ' layouts: installed after the catalogue was full' });
-            });
+        if (!free && n >= max) {
+            g.ids.forEach(function (id) { refusals.push({ id: id, reason: 'the phone takes at most ' + (max + 2) + ' layouts' }); });
             return;
         }
-        var taken = [];
-        ids.forEach(function (id) {
-            var len = ('layout ' + id + ' ' + g.key + '\n').length;
-            if (nlines >= MAX_LINES || bytes + len > MAX_BYTES) {
-                refusals.push({ id: id, reason: 'the catalogue holds at most ' + MAX_LINES + ' layouts in ' + MAX_BYTES + ' bytes: installed after it was full' });
+        var taken = 0;
+        g.ids.forEach(function (id) {
+            var line = 'layout ' + id + ' ' + g.key;
+            if (lines.length >= MAX_LINES || bytes + line.length + 1 > MAX_BYTES) {
+                refusals.push({ id: id, reason: 'the catalogue holds at most ' + MAX_LINES + ' layouts in ' + MAX_BYTES + ' bytes' });
                 return;
             }
-            nlines++;
-            bytes += len;
-            taken.push(id);
+            bytes += line.length + 1;
+            lines.push(line);
+            ids.push(id);
+            taken++;
         });
-        if (!taken.length) return;
-        if (!kept[g.key]) { kept[g.key] = []; if (!free) n++; }
-        kept[g.key] = kept[g.key].concat(taken);
-    }
-    order.forEach(function (g) { place(g, g.ids.filter(function (id) { return incId[id] === g.key; })); });
-    order.forEach(function (g) { place(g, g.ids.filter(function (id) { return incId[id] !== g.key; })); });
-    var lines = [], ids = [], keys = [];
-    gl.forEach(function (g) {
-        if (!kept[g.key]) return;
-        keys.push(g.key);
-        kept[g.key].sort().forEach(function (id) { ids.push(id); lines.push('layout ' + id + ' ' + g.key); });
+        if (taken) { keys.push(g.key); if (!free) n++; }
     });
     refusals.sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
     return { lines: lines, ids: ids, keys: keys, refusals: refusals };
@@ -227,21 +202,18 @@ function catalogueText(lines) {
     return { gen: gen, text: 'woclayouts 1\ngen ' + gen + '\n' + body + 'end\n' };
 }
 
-/* The catalogue file's geometry keys and gen (for incumbents and pending),
- * and each layout's geometry key (geom). */
+/* The catalogue file's gen and ids (for pending), and each layout's
+ * geometry key (geom). */
 function readCatalogue(text) {
-    var out = { gen: null, keys: [], ids: [], geom: dict() };
+    var out = { gen: null, ids: [], geom: dict() };
     if (!text || text.split('\n')[0] !== 'woclayouts 1') return out;
-    var seen = dict();
     text.split('\n').forEach(function (line) {
         var m = /^gen ([0-9a-f]{16})$/.exec(line);
         if (m) out.gen = m[1];
         var p = line.split(' ');
         if (p[0] === 'layout' && p.length === 8) {
             out.ids.push(p[1]);
-            var k = p.slice(2).join(' ');
-            out.geom[p[1]] = k;
-            if (!seen[k]) { seen[k] = true; out.keys.push(k); }
+            out.geom[p[1]] = p.slice(2).join(' ');
         }
     });
     return out;
@@ -512,7 +484,7 @@ Layouts.prototype.check = function () {
  * why a file could not be written. */
 Layouts.prototype.apply = function () {
     var self = this;
-    var c = compile(this.owners, this.written, this.maxDistinct);
+    var c = compile(this.owners, this.maxDistinct);
     var refusals = [];
     Object.keys(this.fileRefusals).sort().forEach(function (id) { refusals = refusals.concat(self.fileRefusals[id]); });
     refusals = refusals.concat(c.refusals);
@@ -560,22 +532,17 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     var had = this.owners[owner], r = { kind: had ? had.kind : kind, declared: had ? had.declared : [], runtime: out.layouts };
     var owners = dict(this.owners);
     owners[owner] = r;
-    var c = compile(owners, this.written, this.maxDistinct), mine = dict();
+    var c = compile(owners, this.maxDistinct), mine = dict();
     out.layouts.forEach(function (l) { mine[owner + '/' + l.name] = true; });
     var refused = c.refusals.filter(function (x) { return mine[x.id]; });
     if (refused.length) return refused.map(function (x) { return x.id + ': ' + x.reason; }).join('; ');
     if (!r.declared.length && !r.runtime.length) delete owners[owner];
-    var before = this.owners, writtenBefore = this.written;
+    /* not taken when a file cannot be written: the owners before kept
+     * (the catalogue follows them at the next apply) */
+    var before = this.owners;
     this.owners = owners;
     var failed = this.apply();
-    if (failed) {
-        /* not taken: what was kept before, compiled from the catalogue it
-         * was compiled from, on file again where it can be */
-        this.owners = before;
-        this.written = writtenBefore;
-        this.apply();
-        return failed;
-    }
+    if (failed) { this.owners = before; return failed; }
     this.log('layouts: ' + owner + ' registers ' + out.layouts.length + ' layouts');
     return null;
 };

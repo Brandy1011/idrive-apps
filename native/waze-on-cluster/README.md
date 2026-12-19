@@ -427,20 +427,15 @@ previous runtime layouts stay, and `err` says why.
   an installed tool, then removes it; the answer is `layout-set-reply` or
   `layout-clear-reply` with `ok` and `reason`, or `layout-claimed-reply`
   with `ok` false and `reason` when the claim does not hold. A code is good once, for 60
-  s; each connection has at most 4 open (its own oldest goes), and they go
-  when it closes. All connections together have at most 32 codes and 4 MiB
-  of changes open (each counted as its message's bytes): past that the asking connection's own oldest go, and
-  with none of its own the ask is answered (`layout-set-reply` or
-  `layout-clear-reply`, `ok` false, `reason`). A file or link made at
-  `path` goes with the code, and so does an empty folder; nothing in a
-  folder there is touched. One message is at most 65536 bytes (UTF-8), a
-  `layout-set` at most 1048576 (the catalogue's 8192 layouts), whatever the
-  order of its keys, spaces around it counted; a longer one is answered
-  (`layout-set-reply`, or `refused`, with `reason`) and skipped, and the
-  connection stays; so is a line that is not JSON (`refused`, `cmd` null,
-  `not a JSON command`). patch.sock takes 32 connections at once; one more gets
-  `{"ev":"refused","cmd":null,"reason":"too many connections to Maps on cluster: try again"}`
-  and is closed, and the helper's error says so.
+  s; at most 32 are open, and past that the ask is answered
+  (`layout-set-reply` or `layout-clear-reply`, `ok` false, `reason`). A
+  file or link made at `path` goes with the code, and so does an empty
+  folder; nothing in a folder there is touched. A line is at most 1048576
+  bytes (UTF-8; a `layout-set` of the catalogue's 8192 layouts); a longer
+  one is answered (`refused`, `cmd` null, `reason`) and skipped, and the
+  connection stays; so is a line that is not a JSON object with a string
+  `cmd` (`not a JSON command`). patch.sock takes 32 connections at once;
+  past that the helper's error says Maps on cluster is not reachable.
 
 **Which components count, and for how long.** patchd keeps its own copy of
 each owner's layouts (`/var/opt/waze-on-cluster/layout-owners.json`). An
@@ -476,11 +471,10 @@ end
 Layouts with the same size and safe area share one area of the phone's
 stream, `woc/panel`'s included. The phone takes at most 2000 areas, the two
 built-ins included, and the preloads read at most 8192 layouts in 1 MiB:
-the layouts and areas of the catalogue already written are kept, then the
-others in id order (a newcomer is refused, never a layout already there),
-and the rest are refused, each layout with its reason ("the phone
-takes at most 2000 layouts", "the catalogue holds at most 8192 layouts in
-1048576 bytes"). The areas are listed in order of their first layout's id.
+layouts are taken in the file's order and the rest are refused, each
+layout with its reason ("the phone takes at most 2000 layouts", "the
+catalogue holds at most 8192 layouts in 1048576 bytes"). The areas are
+listed in order of their first layout's id.
 With no layout there is no file.
 
 **Applies at next phone connection.** carplay hands the phone the catalogue

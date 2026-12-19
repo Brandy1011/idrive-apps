@@ -43,23 +43,10 @@ function exchange(msg, opts, cb) {
     }
     const timer = setTimeout(() => finish(new Error('no layout commands (no answer from Maps on cluster)')), o.timeoutMs || TIMEOUT_MS);
     sock.setEncoding('utf8');
-    /* Maps on cluster answers each command line; a connection it refuses
-     * (too many at once) gets the refusal, then stays open 200 ms reading
-     * what is sent, so the command written on connect lands and the
-     * refusal is read before the close. Every answer is read up to
-     * 'close'; an error here (its write failing) may end the connection
-     * before the refusal is read: then the refusal is reported if one was
-     * read, else that Maps on cluster is not reachable. */
-    let failed = null;
-    sock.on('error', (e) => { failed = failed || e; });
-    sock.on('close', () => {
-        if (buf) take('\n');   /* a last line without its newline */
-        finish(new Error(failed ? 'Maps on cluster is not reachable: ' + failed.message : 'Maps on cluster closed the connection'));
-    });
+    sock.on('error', (e) => finish(new Error('Maps on cluster is not reachable: ' + e.message)));
+    sock.on('close', () => finish(new Error('Maps on cluster is not reachable: it closed the connection')));
     sock.on('connect', () => sock.write(JSON.stringify(msg) + '\n'));
-    sock.on('data', (d) => take(d));
-    function take(d) {
-        if (done) return;
+    sock.on('data', (d) => {
         buf += d;
         let i;
         while ((i = buf.indexOf('\n')) >= 0) {
@@ -67,6 +54,7 @@ function exchange(msg, opts, cb) {
             buf = buf.slice(i + 1);
             let ev;
             try { ev = JSON.parse(line); } catch (e) { continue; }
+            if (!ev || typeof ev !== 'object') continue;
             if (ev.ev === 'refused' && (ev.cmd === msg.cmd || ev.cmd === null)) return finish(new Error(ev.reason || 'refused'));
             if (ev.ev === msg.cmd + '-reply' || ev.ev === 'layout-claimed-reply')
                 return finish(ev.ok ? null : new Error(ev.reason || 'refused'));
@@ -80,7 +68,7 @@ function exchange(msg, opts, cb) {
                 sock.write(JSON.stringify({ cmd: 'layout-claimed', code: ev.code }) + '\n');
             }
         }
-    }
+    });
 }
 
 /* owner's runtime layouts: each { name, w, h, safe: { w, h, x, y } }. */

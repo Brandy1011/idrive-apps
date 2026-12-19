@@ -8,15 +8,11 @@
  * it; a registration naming another app's id is refused; the status's
  * layouts_pending false with no phone; the logs ring carries the layouts
  * and the last claim's outcome; a registration of 8000 layouts goes through,
- * one longer than a layout-set line may be is answered with why, and a
- * command line too long (its spaces counted) is answered and skipped on a
- * connection that stays, each limit in UTF-8 bytes; a registration whose
- * layouts nest deeply is answered and patchd stays up; a line that is not
- * JSON (of any length up to a layout-set's), and JSON that is not an
- * object with a string cmd, is refused as not a JSON command; the 33rd
- * connection is told why it is closed, and the helper, in another process than
- * patchd, says so each of 100 times, and reports a refusal a server closes
- * on at once. */
+ * a line longer than 1 MiB (in UTF-8 bytes) is answered with why and
+ * skipped on a connection that stays; a registration whose layouts nest
+ * deeply is answered and patchd stays up; a line that is not a JSON object
+ * with a string cmd is refused as not a JSON command; past 32 connections
+ * the helper says Maps on cluster is not reachable. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -132,11 +128,11 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     for (k = 8000; k < 11000; k++) many.push({ name: ('n' + k + 'x'.repeat(32)).slice(0, 32), w: 1088, h: 720, safe: TALL.safe });
     e = await register('com.ex.me', many);
     ok('a registration longer than a layout-set line: refused with why, the last ones kept',
-       e && /registration is longer than 1048576/.test(e.message) && catalogue().split('\nlayout com.ex.me/').length === 8001, e && e.message);
+       e && /a line longer than 1048576 bytes/.test(e.message) && catalogue().split('\nlayout com.ex.me/').length === 8001, e && e.message);
     var raw = await new Promise(function (resolve, reject) {
         var s = net.connect(SOCK), buf = '', got = [];
         s.setEncoding('utf8');
-        s.on('connect', function () { s.write('{"cmd":"status","x":"' + 'y'.repeat(70000) + '"}\n{"cmd":"layouts"}\n'); });
+        s.on('connect', function () { s.write('{"cmd":"status","x":"' + 'y'.repeat(1100000) + '"}\n{"cmd":"layouts"}\n'); });
         s.on('data', function (d) {
             buf += d;
             var i;
@@ -151,24 +147,11 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
         s.on('error', reject);
         setTimeout(function () { reject(new Error('no reply after a line too long')); }, 8000);
     });
-    ok('a command line too long: answered, skipped, the connection kept',
-       raw.length === 2 && raw[0].ev === 'refused' && raw[0].cmd === 'status' && /longer than 65536/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
-    var late = { owner: 'com.ex.me', layouts: many.slice(0, 2000), cmd: 'layout-set' };
-    var lateReply = await ask(late, function (m) { return m.ev === 'layout-claim' || m.ev === 'refused' || m.ev === 'layout-set-reply'; });
-    ok('a layout-set longer than 65536 characters with its "cmd" last: taken as a layout-set',
-       JSON.stringify(late).length > 65536 && lateReply.ev === 'layout-claim', JSON.stringify(lateReply).slice(0, 200));
-    var longStatus = await ask({ x: 'y'.repeat(70000), cmd: 'layouts' }, function (m) { return m.ev === 'refused' || m.ev === 'layouts-reply'; });
-    ok('another command longer than 65536 characters with its "cmd" last: refused', longStatus.ev === 'refused' && longStatus.cmd === 'layouts',
-       JSON.stringify(longStatus).slice(0, 200));
-    var spaced = await ask(' '.repeat(70000) + '{"cmd":"layouts"}', function (m) { return m.ev === 'refused' || m.ev === 'layouts-reply'; });
-    ok('a short command padded with spaces past 65536 characters: refused', spaced.ev === 'refused' && /longer than 65536/.test(spaced.reason),
-       JSON.stringify(spaced).slice(0, 200));
-    var wide = await ask('{"cmd":"status","x":"' + '\u00e9'.repeat(40000) + '"}', function (m) { return m.ev === 'refused' || m.ev === 'status'; });
-    ok('a command of 40000 characters in 80000 bytes: refused, by its bytes', wide.ev === 'refused' && /longer than 65536 bytes/.test(wide.reason),
-       JSON.stringify(wide).slice(0, 200));
+    ok('a line too long: answered, skipped, the connection kept',
+       raw.length === 2 && raw[0].ev === 'refused' && raw[0].cmd === null && /longer than 1048576/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
     var wideSet = await ask({ cmd: 'layout-set', owner: 'com.ex.me', layouts: [TALL], x: '\u00e9'.repeat(600000) },
         function (m) { return m.ev === 'layout-claim' || m.ev === 'refused' || m.ev === 'layout-set-reply'; });
-    ok('a layout-set of 600000 characters in 1.2 MB: refused, by its bytes', wideSet.ev === 'layout-set-reply' && /longer than 1048576 bytes/.test(wideSet.reason),
+    ok('a layout-set of 600000 characters in 1.2 MB: refused, by its bytes', wideSet.ev === 'refused' && /longer than 1048576 bytes/.test(wideSet.reason),
        JSON.stringify(wideSet).slice(0, 200));
     var deep = '{"cmd":"layout-set","owner":"com.ex.me","layouts":[' + '['.repeat(200000) + ']'.repeat(200000) + ']}';
     var deepReply = await ask(deep, function (m) { return /^layout-(claim|set-reply)$/.test(m.ev) || m.ev === 'refused'; });
@@ -177,60 +160,25 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     var broken = await ask('{"cmd":"layout-set","owner":', function (m) { return m.ev === 'refused'; });
     ok('a line that is not JSON: refused with why', broken.ev === 'refused' && broken.cmd === null && /not a JSON command/.test(broken.reason),
        JSON.stringify(broken).slice(0, 200));
-    var brokenLong = await ask('{"cmd":"layout-set","owner":"' + 'x'.repeat(70000), function (m) { return m.ev === 'refused' || m.ev === 'layout-set-reply'; });
-    ok('a line of 70000 bytes that is not JSON: refused as not JSON', brokenLong.ev === 'refused' && brokenLong.cmd === null &&
-       /not a JSON command/.test(brokenLong.reason), JSON.stringify(brokenLong).slice(0, 200));
-    var brokenStatus = await ask('{"cmd":"status","x":"' + 'x'.repeat(70000), function (m) { return m.ev === 'refused' || m.ev === 'status'; });
-    ok('a line of 70000 bytes naming another command that is not JSON: refused as not JSON', brokenStatus.ev === 'refused' &&
-       brokenStatus.cmd === null && /not a JSON command/.test(brokenStatus.reason), JSON.stringify(brokenStatus).slice(0, 200));
     var notCommands = ['[{"cmd":"layouts"}]', '42', '"layouts"', 'null', 'false', 'true', '{"cmd":7}', '{}'], wrongly = [];
     for (k = 0; k < notCommands.length; k++) {
         var nc = await ask(notCommands[k], function (m) { return m.ev === 'refused' || m.ev === 'layouts-reply'; });
         if (!(nc.ev === 'refused' && nc.cmd === null && /not a JSON command/.test(nc.reason))) wrongly.push(notCommands[k] + ' -> ' + JSON.stringify(nc));
     }
     ok('JSON that is not an object with a string cmd: refused as not a JSON command', wrongly.length === 0, wrongly.join('; '));
-    var socks = [], told = [];
-    function hold() {
-        var s = net.connect(SOCK);
-        s.setEncoding('utf8');
-        s.on('data', function (d) { if (/"ev":"refused","cmd":null,"reason":"too many connections to Maps on cluster: try again"/.test(d)) told.push(s); });
-        s.on('error', function () {});
-        socks.push(s);
-        return s;
-    }
+    var socks = [];
+    function hold() { var hs = net.connect(SOCK); hs.on('error', function () {}); socks.push(hs); return hs; }
     for (k = 0; k < 40; k++) hold();
     await sleep(500);
-    var closedCount = socks.filter(function (s) { return s.destroyed; }).length, toldCount = told.length;
+    var closedCount = socks.filter(function (s) { return s.destroyed; }).length;
     /* every place taken (an earlier connection of this test may have
-     * closed since): connections held until one is refused */
-    for (k = 0; k < 40 && told.length === toldCount; k++) { hold(); await sleep(50); }
-    var helperErr = await register('com.ex.me', [TALL]), heard = helperErr && /too many connections to Maps on cluster/.test(helperErr.message) ? 1 : 0, lost = [];
-    for (k = 1; k < 100; k++) {
-        var hk = await register('com.ex.me', [TALL]);
-        if (hk && /too many connections to Maps on cluster/.test(hk.message)) heard++;
-        else lost.push(hk && hk.message);
-    }
+     * closed since): connections held until one is closed */
+    for (k = 0; k < 40; k++) { var last = hold(); await sleep(50); if (last.destroyed) break; }
+    var helperErr = await register('com.ex.me', [TALL]);
     socks.forEach(function (s) { s.destroy(); });
     /* an earlier connection of this test may not have closed yet */
-    ok('patch.sock: at most 32 connections at once, each one past them told why and closed', closedCount >= 8 && closedCount <= 12 &&
-       toldCount === closedCount, closedCount + ' closed, ' + toldCount + ' told');
-    ok('the helper says why the connection was closed, 100 times in 100', heard === 100, heard + ' told; ' + lost.slice(0, 3).join('; '));
-    /* a server that refuses and closes at once, its last line with or
-     * without its newline: the helper reports the refusal */
-    var heardFast = [];
-    for (k = 0; k < 2; k++) {
-        var fastSock = path.join(dir, 'sock', 'fast' + k + '.sock'), end = k ? '' : '\n';
-        var fast = net.createServer(function (c) {
-            c.on('error', function () {});
-            c.end(JSON.stringify({ ev: 'refused', cmd: null, reason: 'too many connections to Maps on cluster: try again' }) + end);
-        });
-        await new Promise(function (r) { fast.listen(fastSock, r); });
-        var fe = await new Promise(function (r) { helper.register('com.ex.me', [TALL], function (x) { r(x); }, { sock: fastSock }); });
-        fast.close();
-        heardFast.push(fe && fe.message);
-    }
-    ok('the helper reports a refusal the server closes on at once, its newline or not',
-       heardFast.every(function (m) { return /too many connections to Maps on cluster/.test(m); }), heardFast.join('; '));
+    ok('patch.sock: at most 32 connections at once', closedCount >= 8 && closedCount <= 12, closedCount + ' closed');
+    ok('past them the helper says Maps on cluster is not reachable', helperErr && /not reachable/.test(helperErr.message), helperErr && helperErr.message);
     await sleep(200);
     e = await clear('com.ex.me');
     ok('cleared: gone from the catalogue', e === null && !/com.ex.me\//.test(catalogue()), e && e.message);
