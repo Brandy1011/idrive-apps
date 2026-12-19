@@ -8,8 +8,8 @@
  * it; a registration naming another app's id is refused; the status's
  * layouts_pending false with no phone; the logs ring carries the layouts
  * and the last claim's outcome; a registration of 8000 layouts goes through,
- * a line longer than 1 MiB (in UTF-8 bytes) is answered with why and
- * skipped on a connection that stays; a registration whose layouts nest
+ * a line longer than 1 MiB (in UTF-8 bytes) is answered with why and its
+ * connection closed; a registration whose layouts nest
  * deeply is answered and patchd stays up; a line that is not a JSON object
  * with a string cmd is refused as not a JSON command; past 32 connections
  * the helper says Maps on cluster is not reachable. */
@@ -141,14 +141,14 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
                 try { m = JSON.parse(buf.slice(0, i)); } catch (x) {}
                 buf = buf.slice(i + 1);
                 if (m && (m.ev === 'refused' || m.ev === 'layouts-reply')) got.push(m);
-                if (m && m.ev === 'layouts-reply') { s.end(); resolve(got); }
             }
         });
-        s.on('error', reject);
-        setTimeout(function () { reject(new Error('no reply after a line too long')); }, 8000);
+        s.on('close', function () { resolve(got); });
+        s.on('error', function () {});
+        setTimeout(function () { reject(new Error('the connection not closed after a line too long')); }, 8000);
     });
-    ok('a line too long: answered, skipped, the connection kept',
-       raw.length === 2 && raw[0].ev === 'refused' && raw[0].cmd === null && /longer than 1048576/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
+    ok('a line too long: answered, the connection closed',
+       raw.length === 1 && raw[0].ev === 'refused' && raw[0].cmd === null && /longer than 1048576/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
     var wideSet = await ask({ cmd: 'layout-set', owner: 'com.ex.me', layouts: [TALL], x: '\u00e9'.repeat(600000) },
         function (m) { return m.ev === 'layout-claim' || m.ev === 'refused' || m.ev === 'layout-set-reply'; });
     ok('a layout-set of 600000 characters in 1.2 MB: refused, by its bytes', wideSet.ev === 'refused' && /longer than 1048576 bytes/.test(wideSet.reason),

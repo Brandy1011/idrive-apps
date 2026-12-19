@@ -3318,28 +3318,26 @@ function broadcastCapture(state) {
     });
 }
 
-function lineTooLong(sock) {
-    reply(sock, { ev: 'refused', cmd: null, reason: 'a line longer than ' + MAX_LINE + ' bytes' });
-}
-
 function accept(sock) {
     clients.push(sock);
-    /* lines split on bytes ('\n' is never part of another UTF-8 character) */
-    var held = [], heldLen = 0, skipping = false;
+    /* lines split on bytes ('\n' is never part of another UTF-8 character);
+     * a line past MAX_LINE refused and the connection closed */
+    var held = [], heldLen = 0, tooLong = false;
+    function lineTooLong() {
+        tooLong = true;
+        held = [];
+        reply(sock, { ev: 'refused', cmd: null, reason: 'a line longer than ' + MAX_LINE + ' bytes' });
+        sock.end();
+    }
     sock.on('data', function (d) {
-        if (skipping) {   /* the rest of a line too long, up to its newline */
-            var j = d.indexOf(10);
-            if (j < 0) return;
-            skipping = false;
-            d = d.slice(j + 1);
-        }
+        if (tooLong) return;
         var from = 0, i;
         while ((i = d.indexOf(10, from)) >= 0) {
             var part = d.slice(from, i), line = heldLen ? Buffer.concat(held.concat([part]), heldLen + part.length) : part;
             held = [];
             heldLen = 0;
             from = i + 1;
-            if (line.length > MAX_LINE) { lineTooLong(sock); continue; }
+            if (line.length > MAX_LINE) return lineTooLong();
             var text = line.toString('utf8');
             if (text.trim()) handle(text.trim(), sock);
         }
@@ -3347,12 +3345,7 @@ function accept(sock) {
             held.push(d.slice(from));
             heldLen += d.length - from;
         }
-        if (heldLen > MAX_LINE) {
-            lineTooLong(sock);
-            held = [];
-            heldLen = 0;
-            skipping = true;
-        }
+        if (heldLen > MAX_LINE) lineTooLong();
     });
     sock.on('error', function () {});
     sock.on('close', function () {

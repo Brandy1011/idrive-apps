@@ -65,6 +65,8 @@ The app is in the head unit's display language.
   also greyed for a moment after a driver change and while this checkbox's
   change is saved, and if the driver profile can't be read, they stay
   greyed and the page says `Driver profile can't be read`.
+- **Map layouts: Applies at next phone connection** (CarPlay only): an app
+  you installed brought a map layout of its own; reconnect your iPhone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
 - **Turn card:** the next manoeuvre (arrow, distance, road), the arrival
@@ -106,8 +108,6 @@ The app is in the head unit's display language.
   If CarPlay keeps disconnecting with it, it turns itself off and says so
   under the row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
-- **Map layouts: Applies at next phone connection** (CarPlay only): an app
-  you installed brought a map layout of its own; reconnect your iPhone to use it.
 - **Zoom** (Android Auto only): a slider; to the left shows more map, to
   the right bigger text.
 - **Hide phone's turn card** (Android Auto only): hides Google Maps' own

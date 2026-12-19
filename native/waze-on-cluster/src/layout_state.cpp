@@ -325,7 +325,10 @@ int LayoutState::area_of(const std::string &id) const
     for (size_t i = 0; i < session_.areas.size(); i++) {
         const LayoutArea &a = session_.areas[i];
         if (a.serves(id))
-            return !c || (a.w == c->w && a.h == c->h) ? (int)i : -1;
+            return !c || (a.w == c->w && a.h == c->h && a.safe.w == c->safe.w && a.safe.h == c->safe.h &&
+                          a.safe.x == c->safe.x && a.safe.y == c->safe.y)
+                       ? (int)i
+                       : -1;
     }
     return -1;
 }

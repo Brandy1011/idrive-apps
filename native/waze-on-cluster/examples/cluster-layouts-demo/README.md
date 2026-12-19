@@ -6,8 +6,10 @@ own (waze-on-cluster README.md, "Map layouts"):
 - `cluster-map-layouts.json` declares `cluster-layouts-demo/wide`
   (1632x720) and `cluster-layouts-demo/center` (960x720);
 - `demo.js` registers `cluster-layouts-demo/split` (1280x720) at runtime
-  through `cluster_map_layouts.js`, draws a background on the panel and
-  hosts the map there, switching between the three and `woc/map` every 10 s
+  through `cluster_map_layouts.js`, draws a background on the panel as an
+  `exclusive` layer (cluster-render draws the hosted map just over an
+  exclusive anchor, so the map shows over the background) and hosts the
+  map there, switching between the three and `woc/map` every 10 s
   by sending its host again with another `layout`.
 
 It is a tool (`component.json`) that requires the Maps on cluster tool and

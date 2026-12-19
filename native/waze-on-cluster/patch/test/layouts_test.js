@@ -333,14 +333,14 @@ ok('compile: the file never past 1 MiB, the rest refused each with its reason', 
 
 var w = new Unit();
 w.app('com.ex.w', 20101, [WIDE]);
-var calls = 0, flip = false;
-var lw = w.layouts({ alive: function (pid) { calls++; return flip ? calls > 1 : !!w.alivePids[pid]; } });
+var flip = false;
+var lw = w.layouts({ alive: function (pid) { return flip || !!w.alivePids[pid]; } });
 lw.check();
 ok('a check: the app\'s layout', w.ids().join(',') === 'com.ex.w/wide');
 w.app('com.ex.w', 20101, [ROUND]);
 write(path.join(w.deploy, 'lock'), '5151 boot-1\n');
-flip = true; calls = 0;
-ok('the Store\'s lock going live during a check: nothing decided', lw.check() === false && w.ids().join(',') === 'com.ex.w/wide', w.ids());
+flip = true;
+ok('the Store\'s lock live: nothing decided', lw.check() === false && w.ids().join(',') === 'com.ex.w/wide', w.ids());
 rmrf(path.join(w.deploy, 'lock'));
 flip = false;
 lw.check();

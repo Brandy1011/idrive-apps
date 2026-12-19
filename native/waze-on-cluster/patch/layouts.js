@@ -34,9 +34,7 @@
  * Nothing is decided (no owner added, refreshed or dropped) while:
  * /var/opt/public is not an ecryptfs mount or the registry folder is
  * missing; the deploy tool's lock is live (its pid alive in this boot);
- * state.json exists and does not parse. These are checked again after the
- * survey, and a check during which one changed decides nothing either. A
- * check skipped for the lock also starts any drop's confirmation over. An
+ * state.json exists and does not parse. A check skipped for the lock also starts any drop's confirmation over. An
  * installed owner whose file is missing while the deploy tool updates it
  * (an app inflight or held, a tool with a cut-short install's markers)
  * keeps the layouts it declared; otherwise a missing file declares none.
@@ -418,10 +416,9 @@ Layouts.prototype.check = function () {
         return false;
     }
     var state = readJson(p.state).value || null, now = this.now();
-    var found = survey(p);
-    /* the survey on a copy, taken only when nothing changed meanwhile */
-    var owners = dict(JSON.parse(JSON.stringify(this.owners))), fileRefusals = dict(this.fileRefusals);
-    var goneAt = dict(this.goneAt);
+    var found = survey(p), owners = this.owners, fileRefusals = this.fileRefusals, goneAt = this.goneAt;
+    if (this.waiting) this.log('layouts: checking the installed apps and tools again');
+    this.waiting = null;
     Object.keys(found).forEach(function (id) {
         var f = found[id], text = readText(path.join(f.dir, FILE_NAME));
         var r = owners[id];
@@ -439,18 +436,6 @@ Layouts.prototype.check = function () {
         r.declared = parsed.layouts;
         if (!r.declared.length && !r.runtime.length) delete owners[id];
     });
-    var again = gate(p, this.alive);
-    if (again || JSON.stringify(readJson(p.state).value || null) !== JSON.stringify(state)) {
-        if (again === 'lock') this.goneAt = dict();
-        this.waiting = again || 'the deploy tool\'s state changed during the check';
-        this.log('layouts: deciding nothing: ' + (again === 'lock' ? 'the Store started installing or removing something' : this.waiting));
-        return false;
-    }
-    if (this.waiting) this.log('layouts: checking the installed apps and tools again');
-    this.waiting = null;
-    this.owners = owners;
-    this.fileRefusals = fileRefusals;
-    this.goneAt = goneAt;
     var retry = false;
     Object.keys(this.owners).forEach(function (id) {
         if (found[id]) return;

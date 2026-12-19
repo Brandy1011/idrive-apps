@@ -6,7 +6,8 @@
  * cluster-map-layouts.json (cluster-layouts-demo/wide, 1632x720, and
  * cluster-layouts-demo/center, 960x720), registers a third at runtime
  * (cluster-layouts-demo/split, 1280x720, through cluster_map_layouts.js),
- * draws a dark background on the panel and hosts the map there, centred,
+ * draws a dark background on the panel (exclusive, so the hosted map is
+ * drawn over it) and hosts the map there, centred,
  * switching between the three and woc/map every --every-ms by sending the
  * host again with another layout. Maps on cluster serves each at its own
  * size from the next phone connection on; until then a layout the phone
@@ -54,7 +55,8 @@ function main() {
     cr.on('ready', () => {
         if (timer) return;   /* a reconnect: the client sends the layer and the host again */
         if (!cr.hostLayout) log('this cluster-render takes no host layout: the map stays woc/map');
-        cr.effect({ target: 'panel', klass: 'ambient', fs: BACKGROUND_FS });
+        /* exclusive: the hosted map is drawn just over it (PROTOCOL.md "Stacking") */
+        cr.effect({ target: 'panel', klass: 'ambient', exclusive: true, fs: BACKGROUND_FS });
         host();
         timer = setInterval(host, every);
     });

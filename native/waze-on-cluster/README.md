@@ -385,8 +385,9 @@ example `cr.host('panel', { target: 'map', x: 144, y: 0, w: 1632, h: 720,
 layout: 'my_app/wide' })`, and sends it again with another `layout` to
 switch. The render serves the host's layout: one the phone's session has
 at its own size, switched in place; one only the catalogue has (installed
-after the phone connected, or registered again at another size) as the largest rect of its shape in the middle
-of `woc/panel`, made at its size, until the next phone connection; none,
+after the phone connected, or registered again at another size or safe
+area) as the largest rect of its shape in the middle of `woc/panel`, made
+at its size, until the next phone connection; none,
 an unknown one, or the map not hosted or hidden: `woc/map`. While another
 layout than `woc/map` is shown, the HUD shows the 1088x480 part of it
 around its safe area's centre (or the largest part of that shape it has),
@@ -432,9 +433,9 @@ previous runtime layouts stay, and `err` says why.
   file or link made at `path` goes with the code, and so does an empty
   folder; nothing in a folder there is touched. A line is at most 1048576
   bytes (UTF-8; a `layout-set` of the catalogue's 8192 layouts); a longer
-  one is answered (`refused`, `cmd` null, `reason`) and skipped, and the
-  connection stays; so is a line that is not a JSON object with a string
-  `cmd` (`not a JSON command`). patch.sock takes 32 connections at once;
+  one is answered (`refused`, `cmd` null, `reason`) and the connection
+  closed. A line that is not a JSON object with a string `cmd` is answered
+  `not a JSON command`, and the connection stays. patch.sock takes 32 connections at once;
   past that the helper's error says Maps on cluster is not reachable.
 
 **Which components count, and for how long.** patchd keeps its own copy of
@@ -452,9 +453,8 @@ is missing while the deploy tool updates it (an app in `inflight` or
 `held`, a tool with what an interrupted install leaves) keeps the layouts
 it declared. patchd decides nothing while `/var/opt/public` is not
 mounted, the registry folder is missing, the deploy tool's lock is live or
-its `state.json` does not parse, nor when one of these changed while it
-checked. It checks at its start, on changes of the
-registry folder, `/var/opt` and `/var/opt/mgu-deploy` (2 s later), 30 s
+its `state.json` does not parse. It checks at its start, on changes of
+the registry folder, `/var/opt` and `/var/opt/mgu-deploy` (2 s later), 30 s
 after a check that could not decide or found a component gone, and every
 12 minutes.
 

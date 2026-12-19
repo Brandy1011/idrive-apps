@@ -241,6 +241,12 @@ int main()
         expect(st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1600 && st.serve().crop.crop.x == 160 &&
                    st.serve().crop.out_w == 1600,
                "another size than the session's: from the panel at the catalogue's size");
+        /* the same size, another safe area: the catalogue's only too */
+        parse_catalogue("woclayouts 1\nlayout robertn_cluster/wide 1632 720 1000 560 300 80\nend\n", &c);
+        st.set_catalogue(c);
+        expect(!st.request(8, &req) && st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1632 &&
+                   st.serve().crop.crop.x == 144,
+               "another safe area than the session's: from the panel");
     }
     {
         /* A phone that connects again starts at the first area: the render
