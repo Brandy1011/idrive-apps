@@ -159,6 +159,7 @@ var ENV = Object.assign({}, process.env, {
     WOC_PATCH_SOCK: path.join(SOCKDIR, 'patch.sock'),
     WOC_MOUNT: MOUNT,
     WOC_PROC_MOUNTS: MOUNTS,
+    WOC_PROJECTION_PROC: PROC, WOC_PROJECTION_SYS: path.join(dir, 'sys'),
     WOC_RECMGR_CONF: RECMGR,
     WOC_RECMGR_AT_BOOT: path.join(dir, 'no-recmgr-at-boot.json'),
     WOC_PROC_STAT: PROC_STAT,

@@ -44,23 +44,39 @@ function install() {
     const cp = require('child_process');
     const execFile = cp.execFile;
     const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(patch, name));
+    const hook = ['activate', 'deactivate'].includes(process.argv[2]);
     let worker;
     cp.execFile = function (file, args, opts, cb) {
         if (file !== process.execPath || !Array.isArray(args) || !files.includes(args[0]) ||
             !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function') {
             return execFile.apply(this, arguments);
         }
+        const timeout = () => { throw Error('Timed out running ' + args[0] + ' ' + args[1]); };
+        const finish = ({ code, stdout, stderr }) => {
+            const error = code ? Object.assign(new Error(stderr), { code }) : null;
+            cb(error, stdout, stderr);
+        };
+        // One-shot hooks have no socket to service. Their parent enforces
+        // the process timeout even if a synchronous command hangs.
+        if (hook) {
+            const deadline = performance.now() + opts.timeout;
+            setImmediate(() => {
+                const result = run(args);
+                if (performance.now() > deadline) timeout();
+                finish(result);
+            });
+            return;
+        }
         if (!worker) {
             worker = new Worker(__filename, { workerData: __filename });
             worker.unref();
         }
         const { port1, port2 } = new MessageChannel();
-        const timer = setTimeout(() => { throw Error('Timed out running ' + args[0] + ' ' + args[1]); }, opts.timeout);
-        port1.once('message', ({ code, stdout, stderr }) => {
+        const timer = setTimeout(timeout, opts.timeout);
+        port1.once('message', result => {
             clearTimeout(timer);
             port1.close();
-            const error = code ? Object.assign(new Error(stderr), { code }) : null;
-            cb(error, stdout, stderr);
+            finish(result);
         });
         worker.postMessage({ args, port: port2 }, [port2]);
     };

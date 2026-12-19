@@ -129,6 +129,16 @@ function foreignAapd(u) {
     fs.mkdirSync(path.join(u.d, 'units', 'aapd.service.d'), { recursive: true });
     fs.writeFileSync(path.join(u.d, 'units', 'aapd.service.d', 'x.conf'), '[Service]\nExecStart=\nExecStart=/opt/other/aapd\n');
 }
+/* Inject faults in real patcher processes. Keep the parent scan cache
+ * but omit the daemon's in-process CLI preload for the duration. */
+function inject(t, file) {
+    var saved = t.env.NODE_OPTIONS;
+    t.env.NODE_OPTIONS = (process.env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(file);
+    return function () {
+        if (saved === undefined) delete t.env.NODE_OPTIONS;
+        else t.env.NODE_OPTIONS = saved;
+    };
+}
 /* aapd_patch.js status held from its start until the test lets it go: a
  * connect-time read still running when a command arrives. started() once
  * one is held; release() lets it, and every later one, run. */
@@ -137,7 +147,7 @@ function slowStatus(u) {
     fs.writeFileSync(js, 'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "status") { var fs = require("fs"); ' +
         'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; var wait = new Int32Array(new SharedArrayBuffer(4)); ' +
         'while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t) Atomics.wait(wait, 0, 0, 10); }\n');
-    u.env.NODE_OPTIONS = '--require=' + js;
+    inject(u, js);
     return { started: function () { return fs.existsSync(started); }, release: function () { fs.writeFileSync(go, ''); } };
 }
 function onlyEdits(a, b) {
@@ -736,6 +746,7 @@ function patchdUnit(opts) {
         PATH: path.join(d, 'bin') + path.delimiter + process.env.PATH,
         WOC_PATCH_SOCK: path.join(t.shm, 'patch.sock'), WOC_CARPLAY: t.carplay, WOC_AAPD: t.bin, WOC_AAPD_CONF: t.conf, WOC_KOMBI: t.kombi,
         WOC_DF: t.df, WOC_MOUNT: mount, WOC_PROC_MOUNTS: t.mounts, WOC_PROC: t.proc, WOC_RECMGR_CONF: t.recmgr,
+        WOC_PROJECTION_PROC: t.proc, WOC_PROJECTION_SYS: path.join(d, 'sys'),
         WOC_RECMGR_AT_BOOT: path.join(d, 'none.json'), WOC_PROC_STAT: path.join(d, 'stat'), WOC_BOOT_ID: path.join(d, 'none'),
         WOC_UNIT_DIRS: path.join(d, 'units'), WOC_CAPTURE_SOCK: path.join(d, 'none.sock'), WOC_DLT_RECEIVE: path.join(d, 'none'),
         WOC_DLT_RETRY_MS: '600000', WOC_REBOOT_CMD: t.reboot, WOC_REMOUNT_LOCK: path.join(t.shm, 'remount.lock'),
@@ -881,12 +892,12 @@ if (selected('hooks')) (function hooks() {
     var pf = patchdUnit();
     var failJs = path.join(pf.d, 'plan-fails.js');
     fs.writeFileSync(failJs, 'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "plan") { process.stderr.write("error: an injected failure\\n"); process.exit(1); }\n');
-    pf.env.NODE_OPTIONS = '--require=' + failJs;
+    var restorePlan = inject(pf, failJs);
     r = hook(pf, 'activate');
     rec = aaRecord(pf);
     ok('a plan that cannot be made: aapd runs as it ships, the record a plan still to make, the reason said, exit 0', r.code === 0 &&
         /could not be planned \(an injected failure\)/.test(r.result.aa.status) && !!rec && rec.needsPlan === true && !armedAa(pf) && untouched(pf), r.out);
-    delete pf.env.NODE_OPTIONS;
+    restorePlan();
     var bs = cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: pf.env, encoding: 'utf8', timeout: HANG_MS });
     ok('... the next head-unit start\'s boot step plans it and arms that start', /planning the patch in memory again/.test(bs.stdout) && /aapd boot check: armed/.test(bs.stdout) &&
         aaRecord(pf).enabled === true && !aaRecord(pf).needsPlan && armedAa(pf) && untouched(pf), bs.stdout + bs.stderr);
@@ -928,7 +939,7 @@ if (selected('hooks')) (function hooks() {
         "    var w = process.stdout.write.bind(process.stdout), cut = false;",
         "    process.stdout.write = function (s) { if (cut) return true; if (/^known:/.test(s)) { cut = true; if (process.env.WOC_CUT_EXIT) process.exitCode = 1; } return w(s); };",
         "}"].join('\n') + '\n');
-    cs.env.NODE_OPTIONS = '--require=' + cutJs;
+    var restoreStatus = inject(cs, cutJs);
     cs.env.WOC_CUT = 'aapd';
     cs.env.WOC_CUT_EXIT = '';
     r = hook(cs, 'deactivate');
@@ -943,6 +954,7 @@ if (selected('hooks')) (function hooks() {
         r = hook(cs, 'deactivate');
         ok('deactivate with carplay\'s status cut short: refused', r.code === 1 && /carplay status cut short/.test(JSON.stringify(r.result)), r.out);
     }
+    restoreStatus();
     cs.env.WOC_CUT = '';
     r = hook(cs, 'deactivate');
     ok('deactivate once both statuses read whole: done, aapd and aapd.conf byte-exact', r.code === 0 && untouched(cs) && (!HAVE_CP || sha(cs.carplay) === sha(CARPLAY)), r.out);
