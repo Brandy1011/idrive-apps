@@ -16,7 +16,8 @@
  *       display up), `end` (the session ends), `req=<text>` the file
  *       $WOC_TEST_RUN/aa.request written whole (renamed into place),
  *       `phone=<t b l r t b l r>` the phone taking those margins and
- *       insets on its own, `mkrun` $WOC_TEST_RUN made.
+ *       insets on its own, `mkrun` $WOC_TEST_RUN made. Steps joined by
+ *       `;` run in that order at one time.
  *
  * It prints the Cinemo stand-in's log (each setter's call), then
  * "notice <text>" for each view notice, "listener end <n> ready <n> ui <n>"
@@ -74,8 +75,19 @@ static int first(struct dl_phdr_info *info, size_t size, void *data) { (void)siz
 struct step { char text[128]; };
 static const char *run_dir;
 
+static int run_one(const struct step *s);
 static int run_step(void *data) {
-    const struct step *s = data;
+    const struct step *all = data;
+    struct step one;
+    for (const char *p = all->text, *e; *p; p = *e ? e + 1 : e) {
+        e = strchr(p, ';');
+        if (!e) e = p + strlen(p);
+        snprintf(one.text, sizeof one.text, "%.*s", (int)(e - p), p);
+        run_one(&one);
+    }
+    return 0;
+}
+static int run_one(const struct step *s) {
     if (strcmp(s->text, "ready") == 0) test_aal_ready();
     else if (strcmp(s->text, "end") == 0) test_aal_end();
     else if (strcmp(s->text, "mkrun") == 0) mkdir(run_dir, 0755);

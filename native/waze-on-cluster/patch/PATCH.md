@@ -2278,8 +2278,8 @@ the line names.
   <seq> <index>` written to `layouts/aa.request` calls `GetDisplay(1)`,
   then `SetMargins`, `SetContentInsets` and `SetStableContentInsets` with
   the parts that differ from the phone's (none, or the area the phone's
-  last answer took, whose values it may round: nothing is sent; an answer
-  of other margins or insets the phone gives on its own ends that), then
+  last answer took, whose values it may round, while the phone's margins
+  and content insets are still that area's: nothing is sent), then
   `Release`, and writes `active <seq> <index> <result>` to
   `layouts/aa.active` (`-1` no such area, `0xd` no session, `-2`
   refused). One change is in flight at a time; a request meanwhile waits
@@ -2295,8 +2295,9 @@ the line names.
 - `aa.session` names aapd's process (`pid <pid>`, its second line), and
   says `off <why>` from aapd's start until a session's areas are written,
   and whenever the hook is off: the stream is the plan's, and the render
-  serves it as `woc/map`. aapd writes it again when the `layouts` folder
-  appears after it could not be written, and the render takes it only
+  serves it as `woc/map`. aapd watches the `layouts` folder from its start,
+  whether the hook is on or off, and writes the file again when the folder
+  appears after it could not be written; the render takes it only
   while that process runs as `aapd`. Without the file (a stock aapd, whose
   `HIGH_1080P` stream is 1920x1080 too, or a plan without the line) the
   render takes no layout.

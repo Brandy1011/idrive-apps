@@ -613,7 +613,7 @@ area 1 1920 720 0 0 1920 720 0 0 woc/panel
 end" ] && [ "$(sed -n 2p "$AW/run/aa.session" | grep -c '^pid [1-9][0-9]*$')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 3 0 0" ] \
     && ok "aa layouts: the session file has aapd's pid, the stream and the built-ins; the result of each select" \
     || bad "aa layouts session: $(cat "$AW/run/aa.session" "$AW/run/aa.active")"
-grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: on: watching' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
+grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: watching' "$W/err" && grep -q 'aa layouts: on$' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
     || bad "aa layouts stderr: $(cat "$W/err")"
 areset
 out=$(arun "$W/pa" 1700 "100:ready" "300:req=select 2 1" "700:end" "900:ready" "1000:req=select 2 1" "1100:req=select 3 1")
@@ -693,6 +693,14 @@ areset
 out=$(arun "$W/pa" 1500 "100:ready" "300:req=select 2 1" "600:phone=0 516 0 640 84 48 336 352" "900:req=select 3 1")
 [ "$(echo "$out" | grep -c 'SetMargins() 0 360 0 0 -> 0')" = 2 ] && echo "$out" | grep -q '^notice view 1280 564 0 0$' && [ "$(cat "$AW/run/aa.active")" = "active 3 1 0" ] \
     && ok "aa layouts: the phone leaving the area it took on its own: noticed, and the area sent again when asked" || bad "aa layouts unsolicited: '$out' $(cat "$W/err")"
+# the request and the phone's answer ready at once, read in either order
+for order in first last; do
+    areset
+    out=$(if [ $order = last ]; then export WOC_TEST_LOOP_LAST_FIRST=1; fi; arun "$W/pa" 1500 "100:ready" "300:req=select 2 1" "600:phone=0 516 0 640 84 48 336 352;req=select 3 1")
+    [ "$(echo "$out" | grep -c 'SetMargins() 0 360 0 0 -> 0')" = 2 ] && [ "$(cat "$AW/run/aa.active")" = "active 3 1 0" ] \
+        && ok "aa layouts: the phone leaving the area it took, a select of that area at once ($order registered first): the area sent again" \
+        || bad "aa layouts unsolicited race ($order): '$out' $(cat "$AW/run/aa.active" "$W/err")"
+done
 for c in empty big; do
     areset
     if [ $c = empty ]; then : > "$AW/catalogue"; else head -c 1100000 /dev/zero | tr '\0' 'x' > "$AW/catalogue"; fi
@@ -710,6 +718,12 @@ out=$(arun "$W/pa" 2700 "300:mkrun")
 stream 1920 1080
 off no session yet
 end" ] && ok "aa layouts: the run folder made after aapd's start, no session: its off state written once it is there" || bad "aa layouts late folder off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+rm -rf "$AW"; mkdir -p "$AW"
+out=$(export QT_NO_GLIB=1; arun "$W/pa" 2700 "300:mkrun")
+[ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
+stream 1920 1080
+off QT_NO_GLIB is set: aapd's Qt runs no glib main loop
+end" ] && ok "aa layouts: off at aapd's start, the run folder made later: its off state written once it is there" || bad "aa layouts late folder init off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
 areset
 aplan "$W/pab" 10
 out=$(arun "$W/pab" 600 "100:ready" "300:req=select 2 1")
@@ -718,6 +732,10 @@ inside 0
 releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan names" "$W/err" \
     && grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" \
     && ok "aa layouts: listeners that are not the plan's: off, the session file says so, aapd's own still called" || bad "aa layouts listeners: '$out' $(cat "$W/err" "$AW/run/aa.session")"
+rm -rf "$AW"; mkdir -p "$AW"
+out=$(arun "$W/pab" 2700 "300:mkrun")
+grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" 2>/dev/null \
+    && ok "aa layouts: listeners that are not the plan's, the run folder made later: the off state written once it is there" || bad "aa layouts listeners late folder: $(cat "$W/err" "$AW/run/aa.session" 2>&1)"
 areset
 aplan "$W/pal" "" 0000000000000000000000000000000000000000
 out=$(arun "$W/pal" 600 "100:ready" "300:req=select 2 1")

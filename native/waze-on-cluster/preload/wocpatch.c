@@ -3280,8 +3280,10 @@ static int aal_ui_call(void *self, uint32_t display, int hm, const struct aal_ci
         uint32_t w = 0, h = 0, x = 0, y = 0;
         if (notice >= 0) { w = aal_tab[notice].w; h = aal_tab[notice].h; x = aal_tab[notice].x; y = aal_tab[notice].y; }
         unlock(&aal_lock);
-        if (notice >= 0) aal_notice(w, h, x, y);
+        /* the answer queued before the render hears of it: a request the
+         * notice brings is read after it where the loop keeps the order */
         aal_event('U');
+        if (notice >= 0) aal_notice(w, h, x, y);
     }
     return ((aal_ui_fn)orig_of(*(void ***)self)[aal.n[AF_UICONFIG]])(self, display, hm, m, hc, c, hs, s, ht, theme);
 }
@@ -3302,6 +3304,16 @@ static int aal_timeout(void *data);
 static int aal_on_main(void);
 static void aal_apply(void);
 static int aal_disp_ok(void **vt, void *obj);
+
+/* Whether the phone's margins and content insets are area idx's now (the
+ * settled area holds only while they are: the phone may change them on
+ * its own, and its answer may still wait in the pipe). */
+static int aal_phone_at(int idx) {
+    struct aal_ins pm, pc, ps;
+    if (idx < 0 || idx >= aal_n) return 0;
+    aal_phone(&pm, &pc, &ps, NULL);
+    return ins_eq(&pm, &aal_tab[idx].m) && ins_eq(&pc, &aal_tab[idx].c);
+}
 
 /* Sends area idx's parts that differ from the phone's (all of them with
  * all): the setters' result (0 sent; -1 no area), the answers to wait for
@@ -3394,7 +3406,7 @@ static void aal_apply(void) {
     }
     /* the area the phone took last: settled as it answered (a value it
      * rounds is not sent again) */
-    int sent = 0, r = (int)aal_want == aal_settled ? 0 : aal_send(aal_want, 0, &sent);
+    int sent = 0, r = (int)aal_want == aal_settled && aal_phone_at(aal_settled) ? 0 : aal_send(aal_want, 0, &sent);
     if (r == 0 && sent) {
         aal_flight = sent;
         aal_target = aal_want;
@@ -3546,20 +3558,31 @@ static int aal_io(void *chan, int cond, void *data) {
     return !(cond & (KF_IO_ERR | KF_IO_HUP));
 }
 
-/* The watches, once an object is hooked. */
+/* The run folder watched from aapd's start, whether the hook is on or off:
+ * the requests, and aa.session written again when the folder appears
+ * (aal_retry). 0, or -1 when glib took no watch. */
+static int aal_folder_ok = -1;
+static int aal_folder_watch(void) {
+    if (!kf_g_chan || !kf_g_watch || !kf_g_timeout) return -1;
+    aal_ino = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    void *ino = aal_ino >= 0 ? kf_g_chan(aal_ino) : NULL;
+    if (!ino || !kf_g_watch(ino, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_io, NULL)) return -1;
+    if (aal_add() >= 0) { aal_say("watching %s", aal.run); return 0; }
+    aal_say("%s is not there (%s), looked for every %d s", aal.run, strerror(errno), AAL_RETRY_MS / 1000);
+    aal_retrying = 1;
+    if (!kf_g_timeout(AAL_RETRY_MS, aal_retry, NULL)) aal_retrying = 0;
+    return 0;
+}
+
+/* The listeners' events watched, once an object is hooked. */
 static void aal_watch_start(void) {
     if (__atomic_exchange_n(&aal_watching, 1, __ATOMIC_ACQ_REL)) return;
     void *ev = kf_g_chan(aal_ev[0]);
-    aal_ino = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-    void *ino = aal_ino >= 0 ? kf_g_chan(aal_ino) : NULL;
-    if (!ev || !ino || !kf_g_watch(ev, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_ev_io, NULL) || !kf_g_watch(ino, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_io, NULL)) {
+    if (aal_folder_ok != 0 || !ev || !kf_g_watch(ev, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_ev_io, NULL)) {
         aal_session_off("glib took no watch");
         return;
     }
-    if (aal_add() >= 0) { aal_say("on: watching %s", aal.run); aal_session_again(); return; }
-    aal_say("on: %s is not there (%s), looked for every %d s", aal.run, strerror(errno), AAL_RETRY_MS / 1000);
-    aal_retrying = 1;
-    if (!kf_g_timeout(AAL_RETRY_MS, aal_retry, NULL)) aal_retrying = 0;
+    aal_say("on");
 }
 
 /* ---- the objects --------------------------------------------------------------- */
@@ -3725,10 +3748,15 @@ static void aal_init(const struct aal_plan *v, uintptr_t base) {
     unlink(path);
     /* the stream is this plan's from aapd's start: the render serves it as
      * woc/map until a session's areas are written */
-    if (off) { aal_session_off(off); return; }
+    if (off) {
+        aal_session_off(off);
+        if (kf_g_chan) aal_folder_ok = aal_folder_watch();
+        return;
+    }
     aal_say("stream %ux%u, the cluster display %u; waiting for aapd's Android Auto object", aal.n[AG_SW], aal.n[AG_SH], aal.n[AF_DISPLAY]);
     __atomic_store_n(&aal_on, 1, __ATOMIC_RELEASE);
     aal_session_said_off("no session yet");
+    aal_folder_ok = aal_folder_watch();
 }
 
 /* ---- The cluster's map colours and view ---------------------------------- *
