@@ -16,8 +16,11 @@
  *       display up), `end` (the session ends), `req=<text>` the file
  *       $WOC_TEST_RUN/aa.request written whole (renamed into place),
  *       `phone=<t b l r t b l r>` the phone taking those margins and
- *       insets on its own, `mkrun` $WOC_TEST_RUN made (and its parents). Steps joined by
- *       `;` run in that order at one time. With WOC_TEST_NO_LOOP set, no
+ *       insets on its own, `mkrun` $WOC_TEST_RUN made (and its parents),
+ *       `chmodrun` $WOC_TEST_RUN made writable (0775), `sib` 20 files
+ *       made beside $WOC_TEST_RUN, `cpu` the CPU time of its threads but
+ *       the main one taken (printed last as "cpu <clock ticks>"). Steps
+ *       joined by `;` run in that order at one time. With WOC_TEST_NO_LOOP set, no
  *       main loop runs: the steps run at their times from main, which
  *       sleeps in between (aapd with no glib main loop iterated).
  *
@@ -28,6 +31,7 @@
  * and insets the session starts at are WOC_TEST_REG ("t b l r t b l r"). */
 #define _GNU_SOURCE
 #include <link.h>
+#include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +80,28 @@ static int first(struct dl_phdr_info *info, size_t size, void *data) { (void)siz
 
 struct step { char text[128]; };
 static const char *run_dir;
+static long cpu_ticks = -1;
+
+/* utime + stime of every thread but the main one, in clock ticks */
+static long threads_cpu(void) {
+    long all = 0;
+    DIR *d = opendir("/proc/self/task");
+    for (struct dirent *e; d && (e = readdir(d));) {
+        if (e->d_name[0] == '.' || atol(e->d_name) == (long)getpid()) continue;
+        char path[300], b[1024];
+        snprintf(path, sizeof path, "/proc/self/task/%s/stat", e->d_name);
+        FILE *f = fopen(path, "r");
+        size_t n = f ? fread(b, 1, sizeof b - 1, f) : 0;
+        if (f) fclose(f);
+        b[n] = 0;
+        char *c = strrchr(b, ')');
+        long ut, st;
+        /* after the name: state, then fields 4..13, then utime and stime */
+        if (c && sscanf(c + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld", &ut, &st) == 2) all += ut + st;
+    }
+    if (d) closedir(d);
+    return all;
+}
 
 static int run_one(const struct step *s);
 static int run_step(void *data) {
@@ -97,6 +123,17 @@ static int run_one(const struct step *s) {
         snprintf(p, sizeof p, "%s", run_dir);
         for (char *c = p + 1; *c; c++) if (*c == '/') { *c = 0; mkdir(p, 0755); *c = '/'; }
         mkdir(p, 0755);
+    }
+    else if (strcmp(s->text, "chmodrun") == 0) chmod(run_dir, 0775);
+    else if (strcmp(s->text, "cpu") == 0) cpu_ticks = threads_cpu();
+    else if (strcmp(s->text, "sib") == 0) {
+        static int made;
+        for (int i = 0; i < 20; i++) {
+            char p[600];
+            snprintf(p, sizeof p, "%s.sib%d", run_dir, made++);
+            FILE *f = fopen(p, "w");
+            if (f) fclose(f);
+        }
     }
     else if (strncmp(s->text, "phone=", 6) == 0) {
         uint32_t v[8];
@@ -168,5 +205,6 @@ int main(int argc, char **argv) {
         printf("notice %s\n", b);
     }
     printf("listener end %d ready %d ui %d\ninside %d\nreleases %d\n", ends, readies, uis, in, rel);
+    if (cpu_ticks >= 0) printf("cpu %ld\n", cpu_ticks);
     return 0;
 }

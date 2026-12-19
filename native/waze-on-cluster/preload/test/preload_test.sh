@@ -742,6 +742,19 @@ grep -q '^off no session yet$' "$AW/a/b/run/aa.session" 2>/dev/null \
     && ok "aa layouts: the run folder and its parents made after aapd's start: its off state written once it is there" \
     || bad "aa layouts late folder parents: $(cat "$AW/a/b/run/aa.session" "$W/err" 2>&1)"
 rm -rf "$AW"; mkdir -p "$AW"
+out=$(export WOC_TEST_NO_LOOP=1; arun "$W/pa" 1400 "100:sib" "300:sib" "500:sib" "1000:cpu" "1100:mkrun")
+cpu=$(echo "$out" | sed -n 's/^cpu //p')
+[ -n "$cpu" ] && [ "$cpu" -le 5 ] && grep -q '^off no session yet$' "$AW/run/aa.session" 2>/dev/null \
+    && ok "aa layouts: the run folder awaited while files are made beside it: the waiter blocks ($cpu ticks), the file written once it is there" \
+    || bad "aa layouts waiter cpu: cpu '$cpu' $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+for loop in 1 ""; do
+    rm -rf "$AW"; mkdir -p "$AW/run"; chmod 0555 "$AW/run"
+    out=$(if [ "$loop" ]; then export WOC_TEST_NO_LOOP=1; fi; arun "$W/pa" 1000 "300:sib" "500:chmodrun")
+    grep -q '^off no session yet$' "$AW/run/aa.session" 2>/dev/null \
+        && ok "aa layouts: the run folder there but not writable${loop:+ (no glib main loop iterated)}: the file written once it is writable" \
+        || bad "aa layouts unwritable folder ${loop:+no loop}: $(ls -ld "$AW/run"; cat "$AW/run/aa.session" "$W/err" 2>&1)"
+done
+rm -rf "$AW"; mkdir -p "$AW"
 out=$(export QT_NO_GLIB=1 WOC_TEST_NO_LOOP=1; arun "$W/pa" 1000 "300:mkrun")
 [ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
 stream 1920 1080

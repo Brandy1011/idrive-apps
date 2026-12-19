@@ -2970,8 +2970,9 @@ static void kf_init(void) {
  *     aa.session says so ("off <why>"). Nothing is retried in a loop;
  *   - aa.session says off from the constructor on until a session's areas
  *     (aal_init), and again whenever the hook turns off; a write that finds
- *     the run folder missing is made again when it appears, by a thread of
- *     ours that needs no glib (aal_wait_folder).
+ *     the run folder missing or not writable is made again once it is
+ *     there and writable, by a thread of ours that needs no glib
+ *     (aal_wait_folder).
  *
  * Areas: woc/map's (index 0) is the line's UI, safe area and crop (the
  * render's rect); woc/panel's (1) the stream's top 1920x720, all of it
@@ -3044,7 +3045,7 @@ static unsigned aal_flight_gen;
 static unsigned aal_target;              /* the area the change in flight takes */
 static int aal_back;                     /* the change in flight takes the session back to woc/map */
 static int aal_settled;                  /* the area the phone's answer last took, -1 while a change is in flight */
-static int said_aal_write;
+static int said_aal_write;               /* atomic: any thread writes */
 
 static void __attribute__((format(printf, 1, 2))) aal_say(const char *fmt, ...) {
     va_list ap;
@@ -3089,21 +3090,23 @@ static int aal_write(const char *name, const char *text, size_t len) {
         if (!ok) unlink(tmp);
     }
     int err = ok ? 0 : errno ? errno : EIO;
-    if (!ok && !said_aal_write) { said_aal_write = 1; aal_say("%s cannot be written (%s)", path, strerror(err)); }
-    if (ok) said_aal_write = 0;
+    if (!ok && !__atomic_exchange_n(&said_aal_write, 1, __ATOMIC_ACQ_REL)) aal_say("%s cannot be written (%s)", path, strerror(err));
+    if (ok) __atomic_store_n(&said_aal_write, 0, __ATOMIC_RELEASE);
     errno = saved;
     return err;
 }
 
 /* aa.session written whole, its text kept (aal_said) to write again when
- * the run folder appears after it could not be written. Kept and written
- * under aal_said_lock, from any thread: the last text kept is the last
- * written, and two writers never share the temporary file. A write that
- * fails because the folder is not there (ENOENT) starts the folder's
- * waiter (aal_wait_folder), which needs no main loop. */
+ * the run folder is there and writable after it could not be written.
+ * Kept and written under aal_said_lock, from any thread: the last text
+ * kept is the last written, and two writers never share the temporary
+ * file. A write that fails because the folder is not there (ENOENT) or not
+ * writable yet (EACCES, EPERM) starts the folder's waiter
+ * (aal_wait_folder), which needs no main loop. */
 static char *aal_said;
 static int aal_said_lock;
-static void aal_wait_folder(void);
+static void aal_wait_folder(int why);
+static int aal_waits_for(int err) { return err == ENOENT || err == EACCES || err == EPERM; }
 static void aal_session_write(const char *text, size_t len) {
     char *copy = malloc(len + 1);
     if (copy) { memcpy(copy, text, len); copy[len] = 0; }
@@ -3113,14 +3116,18 @@ static void aal_session_write(const char *text, size_t len) {
     int err = aal_write("aa.session", text, len);
     unlock(&aal_said_lock);
     free(was);
-    if (err == ENOENT) aal_wait_folder();
+    if (aal_waits_for(err)) aal_wait_folder(err);
 }
-/* aa.session as written last, again. */
-static void aal_session_again(void) {
+/* aa.session as written last, again: 0, or the error that stopped it. */
+static int aal_session_rewrite(void) {
     lock(&aal_said_lock);
     int err = aal_said ? aal_write("aa.session", aal_said, strlen(aal_said)) : 0;
     unlock(&aal_said_lock);
-    if (err == ENOENT) aal_wait_folder();
+    return err;
+}
+static void aal_session_again(void) {
+    int err = aal_session_rewrite();
+    if (aal_waits_for(err)) aal_wait_folder(err);
 }
 
 /* The nearest of the run folder and its parents that is there, in p. */
@@ -3133,34 +3140,52 @@ static void aal_nearest(char *p, size_t cap) {
     }
 }
 /* The folder's waiter: a thread of ours, all signals blocked, that waits
- * (inotify on the nearest of the folder and its parents that is there)
- * until the run folder is there, writes aa.session again, and ends. It
- * calls nothing of aapd's and no glib. */
+ * until the run folder is there and aapd's user can write it, writes
+ * aa.session again, and ends. One inotify watch, kept while it is on the
+ * same folder: the nearest of the run folder and its parents that is
+ * there (an entry made in it), or the run folder itself while it is not
+ * writable (its attributes changed); moved only when that folder changes.
+ * Events of a watch given up are passed over; the thread blocks in read
+ * otherwise. It calls nothing of aapd's and no glib. */
 static int aal_waiting;
 static void *aal_wait_main(void *arg) {
-    char p[PATH_MAX_ + 32], q[PATH_MAX_ + 32], buf[1024] __attribute__((aligned(8)));
-    int fd = inotify_init1(IN_CLOEXEC), err = fd < 0 ? errno : 0;
+    char p[PATH_MAX_ + 32] = "", q[PATH_MAX_ + 32], buf[1024] __attribute__((aligned(8)));
+    int fd = inotify_init1(IN_CLOEXEC), err = fd < 0 ? errno : 0, wd = -1;
     (void)arg;
     while (fd >= 0) {
-        aal_nearest(p, sizeof p);
-        if (strcmp(p, aal.run) == 0) break;
-        int wd = inotify_add_watch(fd, p, IN_CREATE | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR);
-        if (wd < 0) { err = errno; close(fd); fd = -1; break; }
         aal_nearest(q, sizeof q);
-        /* one deeper may have come before the watch */
-        while (strcmp(p, q) == 0 && read(fd, buf, sizeof buf) < 0 && errno == EINTR) ;
-        inotify_rm_watch(fd, wd);
+        int at_run = strcmp(q, aal.run) == 0;
+        if (at_run && access(aal.run, W_OK | X_OK) == 0) break;
+        if (wd < 0 || strcmp(p, q) != 0) {
+            if (wd >= 0) inotify_rm_watch(fd, wd);
+            snprintf(p, sizeof p, "%s", q);
+            wd = inotify_add_watch(fd, p, IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | (at_run ? IN_ATTRIB : IN_CREATE | IN_MOVED_TO));
+            /* a folder gone before its watch: the nearest looked for again */
+            if (wd < 0 && errno != ENOENT) { err = errno; close(fd); fd = -1; }
+            /* a change before the watch: looked at again */
+            continue;
+        }
+        ssize_t n = read(fd, buf, sizeof buf);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { err = n < 0 ? errno : EIO; close(fd); fd = -1; break; }
+        for (ssize_t i = 0; i + (ssize_t)sizeof(struct inotify_event) <= n;) {
+            const struct inotify_event *e = (const struct inotify_event *)(buf + i);
+            if (e->wd == wd && (e->mask & IN_IGNORED)) wd = -1;   /* its folder gone */
+            i += (ssize_t)(sizeof *e + e->len);
+        }
     }
     __atomic_store_n(&aal_waiting, 0, __ATOMIC_RELEASE);
     if (fd < 0) { aal_say("%s cannot be waited for (%s)", aal.run, strerror(err)); return NULL; }
     close(fd);
-    aal_say("%s is there", aal.run);
-    aal_session_again();
+    aal_say("%s is there and writable", aal.run);
+    /* waited for again only if it is gone again: a folder this check
+     * found writable that refuses the write is said, not waited on */
+    if ((err = aal_session_rewrite()) == ENOENT) aal_wait_folder(err);
     return NULL;
 }
-/* The waiter started, unless one waits already (a folder there by then
- * ends it at once, with the file written). */
-static void aal_wait_folder(void) {
+/* The waiter started, unless one waits already (a folder there and
+ * writable by then ends it at once, with the file written). */
+static void aal_wait_folder(int why) {
     if (__atomic_exchange_n(&aal_waiting, 1, __ATOMIC_ACQ_REL)) return;
     sigset_t all, old;
     pthread_attr_t at;
@@ -3179,7 +3204,7 @@ static void aal_wait_folder(void) {
         __atomic_store_n(&aal_waiting, 0, __ATOMIC_RELEASE);
         aal_say("no thread to wait for %s (%s)", aal.run, strerror(r));
     } else {
-        aal_say("%s is not there: waited for without glib", aal.run);
+        aal_say("%s: %s: waited for without glib", aal.run, strerror(why));
     }
 }
 
@@ -3827,7 +3852,8 @@ int woc_create_aa(void **out) {
  * aa.session written, off until a session's areas. Off, said, when
  * anything is missing. No glib function is called here: glib's watches
  * are made once the listeners are hooked (aal_watch_start); until then a
- * run folder that is not there is waited for by aal_wait_folder. */
+ * run folder that is not there or not writable is waited for by
+ * aal_wait_folder. */
 static void aal_init(const struct aal_plan *v, uintptr_t base) {
     const char *off = NULL;
     memcpy(&aal, v, sizeof aal);

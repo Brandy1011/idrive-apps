@@ -2301,11 +2301,31 @@ the line names.
   and whenever the hook is off: the stream is the plan's, and the render
   serves it as `woc/map`. The off file is written by the library's
   constructor at aapd's start (`off no session yet`, or why the hook is
-  off), and again each time the hook turns off (the object or listeners
-  not the plan's, glib taking no watch, glib's main context on another
-  thread, two refused sessions). A write that finds the `layouts` folder
-  missing starts a thread of the library's own (all signals blocked) that
-  waits for the folder with inotify on its nearest existing parent, writes
+  off), and again each time the hook turns off. The hook is off for the
+  rest of aapd's run, each said with its reason, when:
+  - at aapd's start: the program exports no `CinemoCreateAndroidAuto`;
+    it has no glib main loop functions; `QT_NO_GLIB` is set; there is no
+    pipe to read through or no libstdc++ typeinfo classes; no pipe for
+    the listeners' events; no socket for the view notices;
+  - `CinemoCreateAndroidAuto`'s object is not `ICinemoAndroidAuto` of the
+    plan's library build, or its vtable is shorter than the plan's slots;
+    no copy of its vtable can be made;
+  - aapd's listeners are not the vtables the plan names (or no copy of
+    them can be made);
+  - glib takes no watch; glib's main context runs on another thread than
+    aapd's main one;
+  - the cluster display `GetDisplay` returns is not the plan's
+    (`CinemoAndroidAutoDisplay` with `ICinemoAndroidAutoDisplay` at 0, of
+    the plan's library build, its vtable as long as the plan's slots);
+  - there is no memory for a session's areas;
+  - the phone refused a layout in two sessions.
+
+  A write that finds the `layouts` folder missing, or there but not
+  writable yet, starts a thread of the library's own (all signals
+  blocked). It keeps one inotify watch: on the nearest existing parent of
+  the folder (an entry made), or on the folder while it is not writable
+  (its attributes changed), moved only when that folder changes; it
+  blocks between events. Once the folder is there and writable it writes
   the last text again and ends: it needs no glib main loop, so the file is
   written also with `QT_NO_GLIB` or none iterated, and whether the hook is
   on or off. Once the listeners are hooked, glib's main loop also watches
