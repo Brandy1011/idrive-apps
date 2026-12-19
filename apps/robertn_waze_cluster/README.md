@@ -232,6 +232,11 @@ the same `{n}`, and every HMI language its text file.
 
 ### Screenshots
 
+[Watch the iDrive 8 display selection and HUD controls](docs/id8-controls.mp4)
+
+The emulator recording is sped up. The Logs screenshot shows the service
+disconnected to keep the private download address out of the image.
+
 | | |
 |---|---|
 | The top of the page: General | ![](docs/main-general.png) |
