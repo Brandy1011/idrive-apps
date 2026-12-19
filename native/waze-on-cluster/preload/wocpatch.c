@@ -2028,17 +2028,24 @@ static void lay_drop_table(void) {
     lay_set_uuid("");
 }
 
-static char lay_off_said[240];            /* why, in the last off session file */
-static int lay_said_once;                 /* a session file written */
+/* why, in the last off session file, and whether a session file was
+ * written: set from any thread lay_off_once runs on, under lay_said_lock */
+static char lay_off_said[240];
+static int lay_said_once, lay_said_lock;
 static void lay_session_file(const char *why) {
-    lay_said_once = 1;
     if (!lay_n) {
         char t[320];
-        snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
-        int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), why);
+        lock(&lay_said_lock);
+        lay_said_once = 1;
+        if (why != lay_off_said) snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
+        int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), lay_off_said);
+        unlock(&lay_said_lock);
         if (l > 0) lay_write("carplay.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
         return;
     }
+    lock(&lay_said_lock);
+    lay_said_once = 1;
+    unlock(&lay_said_lock);
     size_t cap = 96, len = 0;
     for (int i = 0; i < lay_n; i++) cap += 96 + strlen(lay_tab[i].ids);
     char *t = malloc(cap);
@@ -2057,6 +2064,16 @@ static void lay_session_file(const char *why) {
     free(t);
 }
 
+/* The session file as written last, again (the run folder there again). */
+static void lay_session_again(void) {
+    char why[sizeof lay_off_said];
+    lock(&lay_said_lock);
+    int once = lay_said_once;
+    memcpy(why, lay_off_said, sizeof why);
+    unlock(&lay_said_lock);
+    if (once) lay_session_file(why);
+}
+
 static void lay_free(struct lay_area *t, int n) {
     for (int i = 0; t && i < n; i++) free(t[i].ids);
     free(t);
@@ -2073,7 +2090,8 @@ static void lay_off_once(const char *fmt, ...) {
     for (char *c = why; *c; c++) if (*c == '\n') *c = ' ';
     __atomic_store_n(&lay_on, 0, __ATOMIC_RELEASE);
     if (__atomic_exchange_n(&said_lay_off, 1, __ATOMIC_ACQ_REL)) return;
-    lay_say("off: %s%s", why, lay_n ? " (the areas declared stay until carplay hands Cinemo its info again)" : "");
+    lay_say("off: %s%s", why,
+            lay_n && !__atomic_load_n(&lay_sir_offmain, __ATOMIC_ACQUIRE) ? " (the areas declared stay until carplay hands Cinemo its info again)" : "");
     if (!lay_n) lay_session_file(why);
 }
 
@@ -2488,11 +2506,15 @@ static int lay_declare(void *self, void *info, int ours) {
 
 /* SetInitialInfoResponse, as carplay calls it (on its main thread, where
  * the main loop's work runs too). */
+#define LAY_OFFMAIN "carplay hands Cinemo its info off its main thread"
+static void lay_event(char c);
 static int lay_sir_call(void *self, void *info) {
     if (syscall(SYS_gettid) != (long)getpid()) {
         __atomic_store_n(&lay_sir_offmain, 1, __ATOMIC_RELEASE);
-        lay_off_once("carplay hands Cinemo its info off its main thread");
-        return ((lay_sir_fn)orig_of(*(void ***)self)[lay_slot_sir])(self, info);
+        lay_off_once("%s", LAY_OFFMAIN);
+        int r = ((lay_sir_fn)orig_of(*(void ***)self)[lay_slot_sir])(self, info);
+        lay_event('o');                 /* carplay's own table: the main loop drops ours */
+        return r;
     }
     lay_self = self;
     lay_info = info;
@@ -2589,6 +2611,8 @@ static void lay_select(unsigned long seq, unsigned index) {
     void *obj = __atomic_load_n(&lay_obj, __ATOMIC_ACQUIRE), **vt = NULL;
     void **orig = obj && safe_copy(&vt, obj, sizeof vt) == 0 ? orig_of(vt) : NULL;
     lay_pending = 0;
+    /* carplay's own table took over: no area of ours to switch to */
+    if (__atomic_load_n(&lay_sir_offmain, __ATOMIC_ACQUIRE)) { lay_active(seq, index, -1); return; }
     if (!orig || !lay_n || !uuid[0] || index >= (unsigned)lay_n) {
         lay_active(seq, index, -1);
         lay_say("select %lu %u: no such area (%d declared)", seq, index, lay_n);
@@ -2642,6 +2666,9 @@ static void lay_events(const char *b, ssize_t n) {
         long now = kf_now();
         switch (b[i]) {
         case 'c': settle = 1; break;
+        case 'o':                       /* carplay's info handed off its main thread */
+            if (lay_n) { lay_drop_table(); lay_session_file(LAY_OFFMAIN); }
+            break;
         case 'i': lay_session = 1; lay_t0 = now; lay_saw = 0; lay_busy_tries = 0; break;
         case 's':
             if (!lay_session) { lay_session = 1; lay_t0 = now; lay_saw = 0; }
@@ -2705,7 +2732,7 @@ static int lay_add(void) {
     if (lay_wd_run < 0) {
         if ((lay_wd_run = inotify_add_watch(lay_ino, lp.run, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR)) < 0) missing++;
         /* the folder there (again): what was written before it, again */
-        else if (lay_said_once) lay_session_file(lay_off_said);
+        else lay_session_again();
     }
     if (lay_wd_view < 0) {
         snprintf(dir, sizeof dir, "%s", lp.view);

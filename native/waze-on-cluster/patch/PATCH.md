@@ -1562,7 +1562,9 @@ every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
 thread, as do the hook's own calls from glib's main context, one at a
 time. The hook hands Cinemo the areas again with the wrapper it kept;
 should carplay ever call off its main thread, the hook stops declaring
-areas and never hands Cinemo carplay's info itself again in that run.
+areas and never hands Cinemo carplay's info itself again in that run:
+carplay's own table stands, so the hook calls no `UpdateViewArea` from
+then and `carplay.session` says `off`.
 
 `woc/panel`'s safe area is the whole panel on every build. With the map
 alone (Edit 6) the safe area only places the car arrow, which a whole-frame
