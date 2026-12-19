@@ -178,6 +178,7 @@ class FakeComponent extends EventEmitter {
         return this.setValue(0, 'Value', value, 'SInt');
     }
     setProperty(name, value) {
+        if (name === 'Visible') return FakeComponent.prototype.setVisible.call(this, value === 1);
         assert.strictEqual(name, 'Enabled');
         this.enabled = value === 1;
         this.enabledSeen.add(this.enabled);
@@ -1178,6 +1179,9 @@ async function mainId8() {
             byName.wocHud.cells['0:Text'] === 'HUD map: Showing');
         assert(!render.received.some((m) => m.cmd === 'cluster' && m.on === '0'), 'no cluster off sent');
         console.log('ok   iDrive 8: Show on offers Cluster, and Cluster and HUD; the HUD picked beside the cluster\'s own map, its closed label refreshed');
+        for (const name of ['wocTurnCard', 'wocTurnCardShow', 'wocCpColours', 'wocAaZoom', 'wocAaCard']) {
+            assert.strictEqual(byName[name].visible, false, name);
+        }
         await until('Size slider enabled at Standard', () => size.enabled === true && size.cells['0:TextDescription'] === 'Size: Standard' &&
             size.cells['0:Value'] === HUD_SIZE_STEPS);
         size.turn(-1);

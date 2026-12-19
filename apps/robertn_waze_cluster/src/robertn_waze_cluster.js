@@ -617,7 +617,8 @@ class WazeClusterApp extends OnlineApp {
         const key = `visible:${name}`;
         if (this._written[key] !== visible) {
             this._written[key] = visible;
-            Promise.resolve(this._components[name].setVisible(visible))
+            const comp = this._components[name];
+            Promise.resolve(comp.setVisible ? comp.setVisible(visible) : comp.setProperty('Visible', visible ? 1 : 0, 'UInt'))
                 .catch((err) => logger.warn(`${name} visibility failed: ${err && err.message}`));
         }
     }
