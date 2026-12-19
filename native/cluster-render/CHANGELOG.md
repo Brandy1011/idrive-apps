@@ -2,13 +2,14 @@
 
 ## Unreleased
 
+An app that hosts the map can name the map layout it wants there, and the map's
+producer is told which one.
+
 ## 0.9.14
 
 If the cluster stops responding while the map is moving, later drives use
 a lower upload limit even when the map was only on the HUD or had just
 stopped updating.
-An app that hosts the map can name the map layout it wants there, and the map's
-producer is told which one.
 
 ## 0.9.13
 
