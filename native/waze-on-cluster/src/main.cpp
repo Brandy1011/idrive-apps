@@ -315,10 +315,21 @@ public:
                 const char *why = ss.exists ? parse_session(text, &s) : nullptr;
                 if (why)
                     log_warn("layouts: %s: %s; no layouts", kSessionFile, why);
+                /* the carplay that wrote it, while it runs */
+                if (!why && ss.exists && !runs_as(s.pid, "carplay")) {
+                    log_warn("layouts: %s: its writer (process %ld) is not a running carplay; no layouts", kSessionFile,
+                             s.pid);
+                    s = LayoutSession();
+                }
+                writer_ = s.pid;
                 /* never later than now: the wall clock may have gone back
                  * since it was written (the time set after boot) */
                 state_.set_session(s, ss.exists ? std::min(monotonic_ms_of(ss.mtime_ns), now) : -1);
                 log_info("%s", state_.describe().c_str());
+            } else if (writer_ && !runs_as(writer_, "carplay")) {
+                log_info("layouts: carplay (process %ld) that wrote %s has ended; no layouts", writer_, kSessionFile);
+                writer_ = 0;
+                state_.set_session(LayoutSession(), -1);
             }
             const FileStamp cs = stamp_file(kCatalogueFile, &text);
             if (cs != catalogue_) {
@@ -359,6 +370,7 @@ private:
     int fd_ = -1;
     int64_t read_ms_ = -kReadMs;
     FileStamp session_, catalogue_;
+    long writer_ = 0;   /* the process of the session taken */
     uint64_t served_ = 0;
 };
 

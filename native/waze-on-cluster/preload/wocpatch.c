@@ -2028,21 +2028,26 @@ static void lay_drop_table(void) {
     lay_set_uuid("");
 }
 
+static char lay_off_said[240];            /* why, in the last off session file */
+static int lay_said_once;                 /* a session file written */
 static void lay_session_file(const char *why) {
+    lay_said_once = 1;
     if (!lay_n) {
-        char t[300];
-        int l = snprintf(t, sizeof t, "woclayoutsession 1\noff %s\nend\n", why);
+        char t[320];
+        snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
+        int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), why);
         if (l > 0) lay_write("carplay.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
         return;
     }
-    size_t cap = 64, len = 0;
+    size_t cap = 96, len = 0;
     for (int i = 0; i < lay_n; i++) cap += 96 + strlen(lay_tab[i].ids);
     char *t = malloc(cap);
     if (!t) return;
     snprintf(lay_fell_said, sizeof lay_fell_said, "%s", lay_kind == 1 ? lay_fell : "");
-    if (lay_kind == 2) len = appendf(t, cap, len, "woclayoutsession 1\ngen %s\n", lay_gen);
-    else if (lay_fell[0]) len = appendf(t, cap, len, "woclayoutsession 1\ngen builtin fallback %s\n", lay_fell);
-    else len = appendf(t, cap, len, "woclayoutsession 1\ngen builtin\n");
+    len = appendf(t, cap, len, "woclayoutsession 1\npid %ld\n", (long)getpid());
+    if (lay_kind == 2) len = appendf(t, cap, len, "gen %s\n", lay_gen);
+    else if (lay_fell[0]) len = appendf(t, cap, len, "gen builtin fallback %s\n", lay_fell);
+    else len = appendf(t, cap, len, "gen builtin\n");
     for (int i = 0; i < lay_n; i++) {
         const struct lay_area *a = &lay_tab[i];
         len = appendf(t, cap, len, "area %d %u %u 0 0 %u %u %u %u %s\n", i, a->w, a->h, a->sw, a->sh, a->sx, a->sy, a->ids);
@@ -2697,7 +2702,11 @@ static void lay_events(const char *b, ssize_t n) {
 static int lay_add(void) {
     char dir[PATH_MAX_];
     int missing = 0;
-    if (lay_wd_run < 0 && (lay_wd_run = inotify_add_watch(lay_ino, lp.run, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR)) < 0) missing++;
+    if (lay_wd_run < 0) {
+        if ((lay_wd_run = inotify_add_watch(lay_ino, lp.run, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR)) < 0) missing++;
+        /* the folder there (again): what was written before it, again */
+        else if (lay_said_once) lay_session_file(lay_off_said);
+    }
     if (lay_wd_view < 0) {
         snprintf(dir, sizeof dir, "%s", lp.view);
         char *sl = strrchr(dir, '/');

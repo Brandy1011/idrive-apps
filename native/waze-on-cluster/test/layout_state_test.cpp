@@ -34,6 +34,7 @@ static void expect(bool ok, const char *what)
 
 static const char kBuiltins[] =
     "woclayoutsession 1\n"
+    "pid 1\n"
     "gen builtin\n"
     "area 0 1088 480 0 0 1000 400 44 40 woc/map\n"
     "area 1 1920 720 0 0 1920 720 0 0 woc/panel\n"
@@ -41,6 +42,7 @@ static const char kBuiltins[] =
 
 static const char kWithApp[] =
     "woclayoutsession 1\n"
+    "pid 1\n"
     "gen 0123456789abcdef\n"
     "area 0 1088 480 0 0 1000 400 44 40 woc/map\n"
     "area 1 1920 720 0 0 1920 720 0 0 woc/panel,robertn_cluster/full\n"
@@ -70,28 +72,41 @@ int main()
         expect(s.declared && s.gen == "0123456789abcdef" && s.areas.size() == 3, "session: its areas");
         expect(s.areas[1].ids.size() == 2 && s.areas[1].serves("robertn_cluster/full") && s.areas[2].w == 1632,
                "session: an area's layouts and size");
-        expect(parse_session("woclayoutsession 1\noff the gate is closed\nend\n", &s) == nullptr && !s.declared &&
+        expect(parse_session("woclayoutsession 1\npid 1\noff the gate is closed\nend\n", &s) == nullptr && !s.declared &&
                    s.off == "the gate is closed",
                "session: off, with why");
         const char *garbled[] = {
             "",
             "woclayoutsession 2\noff x\nend\n",
-            "woclayoutsession 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\n",   /* no end */
-            "woclayoutsession 1\narea 0 1088 480 0 0 woc/map\nend\n",            /* short */
-            "woclayoutsession 1\narea 0 1087 480 0 0 1000 400 44 40 woc/map\nend\n",   /* odd */
-            "woclayoutsession 1\narea 0 1920 720 2 0 1000 400 44 40 woc/map\nend\n",   /* outside */
-            "woclayoutsession 1\narea 0 1088 480 0 0 1000 400 44 40 Woc/Map\nend\n",   /* bad id */
-            "woclayoutsession 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\narea 0 1920 720 0 0 1920 720 0 0 "
+            "woclayoutsession 1\npid 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\n",   /* no end */
+            "woclayoutsession 1\npid 1\narea 0 1088 480 0 0 woc/map\nend\n",            /* short */
+            "woclayoutsession 1\npid 1\narea 0 1087 480 0 0 1000 400 44 40 woc/map\nend\n",   /* odd */
+            "woclayoutsession 1\npid 1\narea 0 1920 720 2 0 1000 400 44 40 woc/map\nend\n",   /* outside */
+            "woclayoutsession 1\npid 1\narea 0 1088 480 0 0 1000 400 44 40 Woc/Map\nend\n",   /* bad id */
+            "woclayoutsession 1\npid 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\narea 0 1920 720 0 0 1920 720 0 0 "
             "woc/panel\nend\n",   /* one index twice */
-            "woclayoutsession 1\nend\n",   /* nothing */
-            "woclayoutsession 1\nsurprise\nend\n",
-            "woclayoutsession 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\narea 1 1634 720 0 0 1000 560 316 80 "
+            "woclayoutsession 1\npid 1\nend\n",   /* nothing */
+            "woclayoutsession 1\npid 1\nsurprise\nend\n",
+            "woclayoutsession 1\noff x\nend\n",            /* no pid */
+            "woclayoutsession 1\npid 0\noff x\nend\n",     /* not a process */
+            "woclayoutsession 1\npid 1\npid 2\noff x\nend\n",
+            "woclayoutsession 1\npid 1 2\noff x\nend\n",
+            "woclayoutsession 1\npid 1\narea 0 1088 480 0 0 1000 400 44 40 woc/map\narea 1 1634 720 0 0 1000 560 316 80 "
             "x/wide\nend\n",   /* a layout's width not a multiple of 4 */
         };
         for (const char *g : garbled) {
             s = session(kBuiltins);
             expect(parse_session(g, &s) != nullptr && !s.declared && s.areas.empty(), "session: a garbled one refused");
         }
+    }
+    {
+        /* a session file is its writer's only while it runs */
+        std::ifstream in("/proc/self/comm");
+        std::string comm;
+        std::getline(in, comm);
+        expect(runs_as(getpid(), comm) && !runs_as(getpid(), comm + "x") && !runs_as(0, comm) && !runs_as(-1, comm),
+               "runs_as: this process by its name only");
+        expect(!runs_as(999999999, comm), "runs_as: no such process");
     }
     {
         std::vector<CatalogueLayout> c;
@@ -133,7 +148,7 @@ int main()
         expect(!st.serve().crop.set() && st.serve().id.empty() && !st.request(10, &req), "no session: nothing");
         expect(st.notice(notice(1920, 720, 5)) != nullptr, "no session: a notice ignored");
         LayoutSession off;
-        parse_session("woclayoutsession 1\noff refused\nend\n", &off);
+        parse_session("woclayoutsession 1\npid 1\noff refused\nend\n", &off);
         st.set_session(off, 0);
         expect(!st.serve().crop.set() && !st.request(10, &req), "a session off: nothing");
         expect(st.describe() == "layouts: session off (refused)", "a session off: described");
@@ -255,6 +270,7 @@ int main()
         /* Areas of one rect: the one asked for, else the one serving what
          * is wanted, else woc/map. */
         static const char kShared[] = "woclayoutsession 1\n"
+                                      "pid 1\n"
                                       "gen 0123456789abcdef\n"
                                       "area 0 1088 480 0 0 1000 400 44 40 woc/map\n"
                                       "area 1 1920 720 0 0 1920 720 0 0 woc/panel\n"

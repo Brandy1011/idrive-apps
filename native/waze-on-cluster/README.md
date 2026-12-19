@@ -358,9 +358,10 @@ time. The render then serves the active area as the map (`src/layout_state.h`):
 
 - `/run/waze-on-cluster/layouts/carplay.session` (carplay writes it each
   time it hands Cinemo the areas) lists the session's areas: index, rect of
-  the stream, safe area and the layouts each serves. `woc/map` (1088x480 at
-  0,0) is index 0 and the area the phone starts at; `woc/panel` is the whole
-  1920x720.
+  the stream, safe area and the layouts each serves, and carplay's process
+  id: the render takes it only while that process runs as carplay. `woc/map`
+  (1088x480 at 0,0) is index 0 and the area the phone starts at;
+  `woc/panel` is the whole 1920x720.
 - carplay sends `view <w> <h> <x> <y> <monotonic ms>` to the datagram socket
   `/run/waze-on-cluster/view.sock` (the render binds it under another name
   and renames it into place once carplay's group may write to it) the moment the phone switches areas.

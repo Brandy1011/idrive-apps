@@ -81,7 +81,11 @@ const char *parse_session(const std::string &text, LayoutSession *out)
         std::istringstream in(lines[i]);
         std::string word;
         in >> word;
-        if (word == "off") {
+        if (word == "pid") {
+            std::string extra;
+            if (s.pid || !(in >> s.pid) || s.pid <= 0 || (in >> extra))
+                return "a pid line that is not one process id";
+        } else if (word == "off") {
             std::getline(in, s.off);
             s.off.erase(0, s.off.find_first_not_of(' '));
             if (s.off.empty())
@@ -121,6 +125,8 @@ const char *parse_session(const std::string &text, LayoutSession *out)
         return "off with areas";
     if (s.off.empty() && s.areas.empty())
         return "no areas and not off";
+    if (!s.pid)
+        return "no pid line";
     s.declared = s.off.empty();
     *out = s;
     return nullptr;
@@ -391,6 +397,15 @@ std::string LayoutState::describe() const
         out += "; no notice";
     }
     return out;
+}
+
+bool runs_as(long pid, const std::string &name, const std::string &proc)
+{
+    if (pid <= 0)
+        return false;
+    std::ifstream in(proc + "/" + std::to_string(pid) + "/comm");
+    std::string comm;
+    return std::getline(in, comm) && comm == name;
 }
 
 FileStamp stamp_file(const std::string &path, std::string *text)

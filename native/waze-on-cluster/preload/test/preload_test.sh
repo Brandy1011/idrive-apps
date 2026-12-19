@@ -423,7 +423,7 @@ lplan() {   # lplan <file> [<library build-id>]: a plan for layouts.c with the l
 }
 lrun() {    # lrun <plan> <layouts.c's args after its folder>
     p=$1; shift
-    rm -rf "$LW"; mkdir -p "$LW/run" "$LW/cat" "$W/kf"
+    rm -rf "$LW"; mkdir -p "$LW/cat" "$W/kf"; [ -n "${LNORUN:-}" ] || mkdir "$LW/run"
     : > "$W/result"
     WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$W/kf LD_PRELOAD=$LIB "$LAY" "$LW" "$@" 2> "$W/err"
 }
@@ -447,6 +447,10 @@ case "$out" in *"sir 2 areas 4 px 1920x720"*"$MAPA $PANA [1632x720+0+0 safe 1000
     || bad "layouts catalogue session: '$out'";;
     *) bad "layouts catalogue: '$out' $(cat "$W/err")";; esac
 
+out=$(LNORUN=1 lrun "$W/pl" 2700 "300:mkrun"; cat "$LW/run/carplay.session" 2>&1)
+case "$out" in *"sir 1 areas 2"*"woclayoutsession 1"*"area 1 1920 720 0 0 1920 720 0 0 woc/panel"*) echo "$out" | grep -q '^pid [1-9][0-9]*$' \
+    && ok "layouts: the run folder made after carplay's start: the session file written once it is there, with carplay's pid" || bad "layouts late folder pid: '$out'";;
+    *) bad "layouts late folder: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 300 "0:nobind")
 case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480 mm 138x61 init 0 adj 0 $MAPA uva 0"*) grep -q '^off .*takes no view notice' "$LW/run/carplay.session" \
     && ok "layouts: the gate closed (an older render): carplay's info untouched, the session file says off" || bad "layouts gate session: $(cat "$LW/run/carplay.session")";;

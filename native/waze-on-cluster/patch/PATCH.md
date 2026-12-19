@@ -1584,14 +1584,16 @@ layout; layouts of one geometry share an area, `woc/map`'s and
 `woc/panel`'s included; at most 2000 areas (iOS connects with 2000 at the
 first try), the rest left out and said.
 
-**The session file**: `woclayoutsession 1`, `gen <the catalogue's, or
+**The session file**: `woclayoutsession 1`, `pid <carplay's>`, `gen <the catalogue's, or
 builtin>` (`gen builtin fallback <gen>` when the built-ins stand in for a
 catalogue the phone or Cinemo refused or one that does not check, `-` for
 one without a gen), lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe x>
 <safe y> <id>[,<id>...]`, `end`; or `off <why>` in place of the areas.
 carplay writes it (and `carplay.active`) by rename in the render's
 `layouts` folder, which must be writable by carplay's user (`cia_13002`,
-group `video` with the render's `hmi_5000`).
+group `video` with the render's `hmi_5000`), and writes it again when the
+folder appears after carplay's start. The render takes it only while the
+process it names runs as `carplay`.
 
 **The size of `/info`.** Cinemo's reply to `GET /info` has no size limit:
 `AirPlayCopyServerInfo` (`0x7f670`) builds the dictionary, `0x7e5f0`
