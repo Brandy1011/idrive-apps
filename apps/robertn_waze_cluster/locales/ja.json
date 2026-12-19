@@ -151,7 +151,7 @@
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "地図のログと最近のiDriveのメッセージを、問題の報告に添付できる1つのファイルに保存します。",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "ログの取得には車内のWi-Fiホットスポットをオンにし、スマートフォンを接続します。",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "車内のWi-Fiに接続し、コードを読み取るか、表示されたアドレスからログをダウンロードします。",
-    "You can still choose Save logs to report a problem without a capture.": "記録できなくても「ログを保存」で問題の報告に使うログを保存できます。",
+    "You can still choose Save logs to report a problem without a capture.": "キャプチャできなくても「ログを保存」を選ぶと、問題の報告にログを添付できます。",
     "To adjust the windscreen map, first select a HUD option under Show on.": "フロントガラスの地図を調整するには、まず「表示先」でHUDを含む項目を選びます。",
     "To use this setting, first select a cluster option under Show on.": "この設定を使うには、まず「表示先」でメーターを含む項目を選びます。",
     "Choose a position under Turn card before showing an example.": "例を表示する前に「案内カード」で位置を選びます。",

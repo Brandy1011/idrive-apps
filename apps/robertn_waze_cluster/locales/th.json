@@ -151,7 +151,7 @@
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "บันทึกล็อกแผนที่และข้อความล่าสุดของ iDrive เป็นไฟล์เดียวเพื่อแนบรายงาน",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "เปิดฮอตสปอต Wi-Fi ของรถ แล้วเชื่อมต่อโทรศัพท์เพื่อดาวน์โหลดล็อก",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "เชื่อมต่อ Wi-Fi ของรถ สแกนโค้ดหรือเปิดที่อยู่เพื่อดาวน์โหลดล็อก",
-    "You can still choose Save logs to report a problem without a capture.": "เลือกบันทึกล็อกเพื่อรายงานปัญหาได้แม้ไม่ได้บันทึกข้อมูล",
+    "You can still choose Save logs to report a problem without a capture.": "เลือกบันทึกล็อกเพื่อรายงานปัญหาได้แม้ไม่ได้เริ่มเก็บข้อมูล",
     "To adjust the windscreen map, first select a HUD option under Show on.": "หากต้องการปรับแผนที่บนกระจกหน้า ให้เลือกตัวเลือกที่มี HUD ในเมนูแสดงบน",
     "To use this setting, first select a cluster option under Show on.": "ก่อนใช้การตั้งค่านี้ ให้เลือกหน้าปัดในเมนูแสดงบน",
     "Choose a position under Turn card before showing an example.": "เลือกตำแหน่งในเมนูการ์ดเลี้ยว ก่อนดูตัวอย่าง",
