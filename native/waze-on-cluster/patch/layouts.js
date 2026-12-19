@@ -52,9 +52,9 @@
  * included. At most MAX_DISTINCT areas besides the two built-ins (2000 in
  * all, woc/map's geometry counted as another: it depends on the build),
  * and at most MAX_LINES layouts in MAX_BYTES, what both preloads read: the
- * areas of the catalogue written last (incumbents) are kept, then the
- * others in id order; the rest are refused, each with its reason in
- * list(). The file lists the areas in order of their first owner's layout
+ * layouts and areas of the catalogue written last (incumbents) are kept,
+ * then the others in id order; the rest are refused, each with its reason
+ * in list(). The file lists the areas in order of their first owner's layout
  * id, each area's layouts by id:
  *   woclayouts 1
  *   gen <16 hex: sha256 of the layout lines>
@@ -82,6 +82,14 @@ var DEBOUNCE_MS = 2000;
 var CONFIRM_MS = 30000;
 var RETRY_MS = 30000;
 var POLL_MS = 12 * 60 * 1000;
+
+/* Every object keyed by an id, a name or a geometry is one without a
+ * prototype (dict): "constructor" is an owner's or a layout's own name. */
+function dict(o) {
+    var d = Object.create(null);
+    if (o) Object.keys(o).forEach(function (k) { d[k] = o[k]; });
+    return d;
+}
 
 function readText(f) { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return null; } }
 function readJson(f) {
@@ -126,7 +134,7 @@ function parseFile(owner, text) {
 
 /* layouts into out.layouts, each one checked; a name given twice is refused. */
 function take(owner, layouts, out) {
-    var seen = {};
+    var seen = dict();
     layouts.forEach(function (l, i) {
         if (i >= MAX_LINES) {
             if (i === MAX_LINES) out.refusals.push({ id: owner + '/*', reason: 'more than ' + MAX_LINES + ' layouts' });
@@ -145,43 +153,47 @@ function geomKey(l) { return [l.w, l.h, l.safe.w, l.safe.h, l.safe.x, l.safe.y].
 
 /* owners { id: { declared: [...], runtime: [...] } } into the catalogue:
  * { lines: ['layout ...'], ids: [...], keys: [geometry keys kept],
- * refusals: [{ id, reason }] }. incumbents: geometry keys of the catalogue
- * written last. */
+ * refusals: [{ id, reason }] }. incumbents: the catalogue written last
+ * (readCatalogue(): its geometry keys, and each layout's), or its keys
+ * alone. */
 function compile(owners, incumbents, maxDistinct) {
     var max = maxDistinct === undefined ? MAX_DISTINCT : maxDistinct;
     var all = [], refusals = [];
     Object.keys(owners).sort().forEach(function (o) {
-        var rec = owners[o], names = {};
+        var rec = owners[o], names = dict();
         (rec.declared || []).forEach(function (l) { names[l.name] = true; all.push({ id: o + '/' + l.name, l: l }); });
         (rec.runtime || []).forEach(function (l) {
             if (names[l.name]) { refusals.push({ id: o + '/' + l.name, reason: 'also in its ' + FILE_NAME }); return; }
             all.push({ id: o + '/' + l.name, l: l });
         });
     });
-    var groups = {};
+    var groups = dict();
     all.forEach(function (e) {
         var k = geomKey(e.l);
         (groups[k] = groups[k] || { key: k, ids: [], l: e.l }).ids.push(e.id);
     });
     var gl = Object.keys(groups).map(function (k) { var g = groups[k]; g.ids.sort(); return g; });
     gl.sort(function (a, b) { return a.ids[0] < b.ids[0] ? -1 : a.ids[0] > b.ids[0] ? 1 : 0; });
-    var inc = {};
-    (incumbents || []).forEach(function (k) { inc[k] = true; });
-    /* incumbents first, then the others, each in id order: an area while
-     * there is room for one (woc/panel's is there already), each layout
-     * while the file has room for its line */
+    var w = Array.isArray(incumbents) ? { keys: incumbents, geom: dict() } : incumbents || { keys: [], geom: dict() };
+    var inc = dict(), incId = dict(w.geom);
+    w.keys.forEach(function (k) { inc[k] = true; });
+    /* the incumbents' layouts first (each at the geometry it has in the
+     * catalogue written last), then the others, the incumbents' areas
+     * first, each in id order: an area while there is room for one
+     * (woc/panel's is there already), each layout while the file has room
+     * for its line. A newcomer is refused, never an incumbent. */
     var order = gl.filter(function (g) { return inc[g.key]; }).concat(gl.filter(function (g) { return !inc[g.key]; }));
-    var kept = {}, n = 0, nlines = 0, bytes = ('woclayouts 1\ngen 0123456789abcdef\nend\n').length;
-    order.forEach(function (g) {
+    var kept = dict(), n = 0, nlines = 0, bytes = ('woclayouts 1\ngen 0123456789abcdef\nend\n').length;
+    function place(g, ids) {
         var free = g.key === PANEL_KEY;
-        if (!free && n >= max) {
-            g.ids.forEach(function (id) {
+        if (!kept[g.key] && !free && n >= max) {
+            ids.forEach(function (id) {
                 refusals.push({ id: id, reason: 'the phone takes at most ' + (max + 2) + ' layouts: installed after the catalogue was full' });
             });
             return;
         }
         var taken = [];
-        g.ids.forEach(function (id) {
+        ids.forEach(function (id) {
             var len = ('layout ' + id + ' ' + g.key + '\n').length;
             if (nlines >= MAX_LINES || bytes + len > MAX_BYTES) {
                 refusals.push({ id: id, reason: 'the catalogue holds at most ' + MAX_LINES + ' layouts in ' + MAX_BYTES + ' bytes: installed after it was full' });
@@ -192,14 +204,16 @@ function compile(owners, incumbents, maxDistinct) {
             taken.push(id);
         });
         if (!taken.length) return;
-        kept[g.key] = taken;
-        if (!free) n++;
-    });
+        if (!kept[g.key]) { kept[g.key] = []; if (!free) n++; }
+        kept[g.key] = kept[g.key].concat(taken);
+    }
+    order.forEach(function (g) { place(g, g.ids.filter(function (id) { return incId[id] === g.key; })); });
+    order.forEach(function (g) { place(g, g.ids.filter(function (id) { return incId[id] !== g.key; })); });
     var lines = [], ids = [], keys = [];
     gl.forEach(function (g) {
         if (!kept[g.key]) return;
         keys.push(g.key);
-        kept[g.key].forEach(function (id) { ids.push(id); lines.push('layout ' + id + ' ' + g.key); });
+        kept[g.key].sort().forEach(function (id) { ids.push(id); lines.push('layout ' + id + ' ' + g.key); });
     });
     refusals.sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
     return { lines: lines, ids: ids, keys: keys, refusals: refusals };
@@ -216,9 +230,9 @@ function catalogueText(lines) {
 /* The catalogue file's geometry keys and gen (for incumbents and pending),
  * and each layout's geometry key (geom). */
 function readCatalogue(text) {
-    var out = { gen: null, keys: [], ids: [], geom: {} };
+    var out = { gen: null, keys: [], ids: [], geom: dict() };
     if (!text || text.split('\n')[0] !== 'woclayouts 1') return out;
-    var seen = {};
+    var seen = dict();
     text.split('\n').forEach(function (line) {
         var m = /^gen ([0-9a-f]{16})$/.exec(line);
         if (m) out.gen = m[1];
@@ -238,7 +252,7 @@ function readCatalogue(text) {
  * fallback, the catalogue gen the built-ins stand in for ("gen builtin
  * fallback <gen>"); geom, each id's geometry key as compile() makes it. */
 function readSession(text) {
-    var s = { exists: text !== null, declared: false, gen: null, fallback: null, off: null, ids: [], geom: {} };
+    var s = { exists: text !== null, declared: false, gen: null, fallback: null, off: null, ids: [], geom: dict() };
     if (!text || text.split('\n')[0] !== 'woclayoutsession 1') return s;
     text.split('\n').forEach(function (line) {
         var p = line.split(' ');
@@ -352,7 +366,7 @@ function toolMarkers(p, id) {
 
 /* The ids of the installed apps and tools (each with what it declares). */
 function survey(p) {
-    var found = {};
+    var found = dict();
     (list(p.registry) || []).forEach(function (n) {
         var m = /^(.+)\.json$/.exec(n);
         if (!m || !OWNER_RE.test(m[1])) return;
@@ -376,9 +390,9 @@ function Layouts(o) {
     this.onChange = o.onChange || function () {};
     this.maxDistinct = o.maxDistinct === undefined ? MAX_DISTINCT : o.maxDistinct;
     this.confirmMs = o.confirmMs === undefined ? CONFIRM_MS : o.confirmMs;
-    this.owners = {};         /* id: { kind, declared, runtime } (STORE) */
-    this.fileRefusals = {};   /* id: refusals of its file, from the last check */
-    this.goneAt = {};         /* id: when a check first found it gone */
+    this.owners = dict();         /* id: { kind, declared, runtime } (STORE) */
+    this.fileRefusals = dict();   /* id: refusals of its file, from the last check */
+    this.goneAt = dict();         /* id: when a check first found it gone */
     this.refusals = [];
     this.waiting = null;      /* why the last check decided nothing */
     this.written = readCatalogue(readText(this.p.catalogue));
@@ -400,7 +414,7 @@ function Layouts(o) {
 }
 
 Layouts.prototype.storeJson = function () {
-    var o = {}, self = this;
+    var o = dict(), self = this;
     Object.keys(this.owners).sort().forEach(function (id) { o[id] = self.owners[id]; });
     return JSON.stringify({ version: 1, owners: o }) + '\n';
 };
@@ -409,7 +423,7 @@ Layouts.prototype.storeJson = function () {
 Layouts.prototype.check = function () {
     var p = this.p, self = this, why = gate(p, this.alive);
     if (why) {
-        if (why === 'lock') this.goneAt = {};
+        if (why === 'lock') this.goneAt = dict();
         if (why !== this.waiting) this.log('layouts: deciding nothing: ' + (why === 'lock' ? 'the Store is installing or removing something' : why));
         this.waiting = why;
         return false;
@@ -417,8 +431,8 @@ Layouts.prototype.check = function () {
     var state = readJson(p.state).value || null, now = this.now();
     var found = survey(p);
     /* the survey on a copy, taken only when nothing changed meanwhile */
-    var owners = JSON.parse(JSON.stringify(this.owners)), fileRefusals = Object.assign({}, this.fileRefusals);
-    var goneAt = Object.assign({}, this.goneAt);
+    var owners = dict(JSON.parse(JSON.stringify(this.owners))), fileRefusals = dict(this.fileRefusals);
+    var goneAt = dict(this.goneAt);
     Object.keys(found).forEach(function (id) {
         var f = found[id], text = readText(path.join(f.dir, FILE_NAME));
         var r = owners[id];
@@ -438,7 +452,7 @@ Layouts.prototype.check = function () {
     });
     var again = gate(p, this.alive);
     if (again || JSON.stringify(readJson(p.state).value || null) !== JSON.stringify(state)) {
-        if (again === 'lock') this.goneAt = {};
+        if (again === 'lock') this.goneAt = dict();
         this.waiting = again || 'the deploy tool\'s state changed during the check';
         this.log('layouts: deciding nothing: ' + (again === 'lock' ? 'the Store started installing or removing something' : this.waiting));
         return false;
@@ -477,10 +491,11 @@ Layouts.prototype.check = function () {
     return true;
 };
 
-/* Compiles, writes what changed (the owners file, the catalogue). */
+/* Compiles, writes what changed (the owners file, the catalogue): null, or
+ * why a file could not be written. */
 Layouts.prototype.apply = function () {
     var self = this;
-    var c = compile(this.owners, this.written.keys, this.maxDistinct);
+    var c = compile(this.owners, this.written, this.maxDistinct);
     var refusals = [];
     Object.keys(this.fileRefusals).sort().forEach(function (id) { refusals = refusals.concat(self.fileRefusals[id]); });
     refusals = refusals.concat(c.refusals);
@@ -489,12 +504,15 @@ Layouts.prototype.apply = function () {
         refusals.forEach(function (r) { self.log('layouts: ' + r.id + ' refused: ' + r.reason); });
         this.refusals = refusals;
     }
-    var st = this.storeJson();
+    var st = this.storeJson(), failed = null;
     if (st !== this.storeText) {
         try {
             writeAtomic(this.p.store, st, 0o600);
             this.storeText = st;
-        } catch (e) { this.log('layouts: the owners file could not be written: ' + e.message); }
+        } catch (e) {
+            failed = 'the owners file could not be written: ' + e.message;
+            this.log('layouts: ' + failed);
+        }
     }
     var cat = catalogueText(c.lines);
     var now = cat ? cat.text : null, before = readText(this.p.catalogue);
@@ -503,10 +521,14 @@ Layouts.prototype.apply = function () {
             if (now) writeAtomic(this.p.catalogue, now, 0o644);
             else fs.unlinkSync(this.p.catalogue);
             this.log('layouts: catalogue ' + (cat ? cat.gen + ', ' + c.ids.length + ' layouts in ' + c.keys.length + ' areas' : 'empty: the built-in layouts only'));
-        } catch (e) { this.log('layouts: the catalogue could not be written: ' + e.message); }
+        } catch (e) {
+            failed = failed || 'the catalogue could not be written: ' + e.message;
+            this.log('layouts: the catalogue could not be written: ' + e.message);
+        }
     }
     this.written = readCatalogue(readText(this.p.catalogue));
     this.onChange();
+    return failed;
 };
 
 /* An app's (or a tool's) runtime layouts, replacing its last ones: null, or
@@ -519,16 +541,23 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     take(owner, layouts, out);
     if (out.refusals.length) return out.refusals.map(function (r) { return r.id + ': ' + r.reason; }).join('; ');
     var had = this.owners[owner], r = { kind: had ? had.kind : kind, declared: had ? had.declared : [], runtime: out.layouts };
-    var owners = Object.assign({}, this.owners);
+    var owners = dict(this.owners);
     owners[owner] = r;
-    var c = compile(owners, this.written.keys, this.maxDistinct), mine = {};
+    var c = compile(owners, this.written, this.maxDistinct), mine = dict();
     out.layouts.forEach(function (l) { mine[owner + '/' + l.name] = true; });
     var refused = c.refusals.filter(function (x) { return mine[x.id]; });
     if (refused.length) return refused.map(function (x) { return x.id + ': ' + x.reason; }).join('; ');
     if (!r.declared.length && !r.runtime.length) delete owners[owner];
+    var before = this.owners;
     this.owners = owners;
+    var failed = this.apply();
+    if (failed) {
+        /* not taken: what was kept before, on file again where it can be */
+        this.owners = before;
+        this.apply();
+        return failed;
+    }
     this.log('layouts: ' + owner + ' registers ' + out.layouts.length + ' layouts');
-    this.apply();
     return null;
 };
 

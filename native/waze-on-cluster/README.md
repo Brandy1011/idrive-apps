@@ -472,8 +472,9 @@ end
 Layouts with the same size and safe area share one area of the phone's
 stream, `woc/panel`'s included. The phone takes at most 2000 areas, the two
 built-ins included, and the preloads read at most 8192 layouts in 1 MiB:
-the areas of the catalogue already written are kept, then the others in id
-order, and the rest are refused, each layout with its reason ("the phone
+the layouts and areas of the catalogue already written are kept, then the
+others in id order (a newcomer is refused, never a layout already there),
+and the rest are refused, each layout with its reason ("the phone
 takes at most 2000 layouts", "the catalogue holds at most 8192 layouts in
 1048576 bytes"). The areas are listed in order of their first layout's id.
 With no layout there is no file.

@@ -127,6 +127,22 @@ var inc = L.compile({ a: { declared: many('x', 2, 100), runtime: [] }, b: { decl
     full.keys, 3);
 ok('compile: the incumbents kept, a newcomer sorted before them refused',
    inc.ids.join(',') === 'b/l0,b/l1,b/l2' && inc.refusals.length === 2 && inc.refusals[0].id === 'a/x0', inc.ids.join(','));
+/* a full catalogue: room for its incumbents' layouts before any newcomer,
+ * also a newcomer sharing an incumbent's area or sorted before it */
+function same(prefix, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push({ name: prefix + i, w: 800, h: 600, safe: { w: 600, h: 500, x: 100, y: 50 } });
+    return out;
+}
+var before = L.compile({ b: { declared: same('l', 8192), runtime: [] } }, []);
+var written = L.readCatalogue(L.catalogueText(before.lines).text);
+var after = L.compile({ a: { declared: same('n', 5), runtime: [] }, b: { declared: same('l', 8192), runtime: [] } }, written);
+ok('compile: a full catalogue keeps every incumbent layout, newcomers of its area refused',
+   before.ids.length === 8192 && after.ids.length === 8192 && after.ids.every(function (id) { return /^b\//.test(id); }) &&
+   after.refusals.length === 5 && after.refusals.every(function (r) { return /^a\//.test(r.id); }), after.ids.length + ' ' + JSON.stringify(after.refusals.slice(0, 2)));
+var moved = L.compile({ a: { declared: [Object.assign({}, WIDE, { name: 'l0' })], runtime: [] }, b: { declared: same('l', 8192), runtime: [] } }, written);
+ok('compile: incumbents by their own geometry', moved.ids.indexOf('b/l8191') >= 0 && moved.refusals.length === 1 && moved.refusals[0].id === 'a/l0',
+   JSON.stringify(moved.refusals));
 var real = L.compile({ b: { declared: many('l', 2000, 0).map(function (l, i) { l.w = 64 + 2 * (i % 929); l.h = 32 + 2 * Math.floor(i / 929); return l; }), runtime: [] } }, []);
 ok('compile: 2000 distinct layouts: 1998 kept beside the two built-ins', real.keys.length === 1998 && real.refusals.length === 2);
 
@@ -257,6 +273,34 @@ ok('runtime: taken for an installed app', lay.setRuntime('com.ex.rt', 'app', [WI
 ok('runtime: a bad layout refused whole', /w must be/.test(lay.setRuntime('com.ex.rt', 'app', [{ name: 'x', w: 3, h: 3, safe: {} }])) &&
    u.ids().indexOf('com.ex.rt/wide') >= 0);
 ok('runtime: cleared', lay.setRuntime('com.ex.rt', 'app', []) === null && u.ids().indexOf('com.ex.rt/wide') < 0);
+
+/* a write that fails: the error, nothing taken */
+lay.setRuntime('com.ex.rt', 'app', [WIDE]);
+var catPath = path.join(u.wocRoot, 'layouts'), catText = u.catalogue();
+fs.unlinkSync(catPath);
+fs.mkdirSync(catPath);
+fs.writeFileSync(path.join(catPath, 'x'), '');
+var failedWhy = lay.setRuntime('com.ex.rt', 'app', [ROUND]);
+ok('runtime: a catalogue that cannot be written: the error, the previous runtime layouts kept',
+   /could not be written/.test(failedWhy || '') && lay.owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide' &&
+   JSON.parse(fs.readFileSync(path.join(u.wocRoot, 'layout-owners.json'), 'utf8')).owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide',
+   failedWhy);
+fs.unlinkSync(path.join(catPath, 'x'));
+fs.rmdirSync(catPath);
+fs.writeFileSync(catPath, catText);
+/* owners and names an object has as its own properties */
+['constructor', 'tostring'].forEach(function (id) {
+    u.app(id, 20030 + id.length);
+    lay.check();
+    var why = lay.setRuntime(id, 'app', [Object.assign({}, WIDE, { name: 'constructor' })]);
+    ok('runtime: an owner ' + id + ' with a layout named constructor taken', why === null && u.ids().indexOf(id + '/constructor') >= 0, why);
+    ok('runtime: ' + id + ' cleared', lay.setRuntime(id, 'app', []) === null && u.ids().indexOf(id + '/constructor') < 0);
+});
+ok('a layout named __proto__ or toString refused by its name',
+   /name must match/.test(L.validate('a', Object.assign({}, WIDE, { name: '__proto__' }))) &&
+   /name must match/.test(L.validate('a', Object.assign({}, WIDE, { name: 'toString' }))));
+var protoFile = L.parseFile('a', '{"version":1,"layouts":[' + JSON.stringify(Object.assign({}, WIDE, { name: 'constructor' })) + ']}');
+ok('a file declaring constructor: taken', protoFile.layouts.length === 1 && !protoFile.refusals.length, JSON.stringify(protoFile.refusals));
 
 /* pending */
 lay.setRuntime('com.ex.rt', 'app', [WIDE]);
