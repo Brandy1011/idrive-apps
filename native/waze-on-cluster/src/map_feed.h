@@ -75,7 +75,16 @@
  * written ahead of it, unless the target waits on the layer meanwhile
  * (cluster-render PROTOCOL.md "fresh_ms"); with a renderer that does not
  * take fresh_ms, a layer is never unseen. A layer the stream hides is not
- * unseen: its frames go nowhere, as above. */
+ * unseen: its frames go nowhere, as above.
+ *
+ * A layout (set_frame_size; layout_state.h): frames of another size than the
+ * texture's are a layout's picture. The layer is made again at their size,
+ * from their first frame (nothing of the size before goes to it): hosted,
+ * the whole picture in the host's rect; else fitted in the feed's own target
+ * as the map area is. No part, no scaling on the head unit and no turn card
+ * for it on the cluster; the HUD's layer, which scales, scales the layout's
+ * part for the HUD (HudPart, layout_state.h hud_part) to the size it is
+ * shown at, so it looks as it does with woc/map. */
 #ifndef WOC_MAP_FEED_H
 #define WOC_MAP_FEED_H
 
@@ -90,6 +99,7 @@
 #include "freeze_watch.h"
 #include "map_rect.h"
 #include "map_geometry.h"
+#include "source_crop.h"
 
 namespace woc {
 
@@ -157,6 +167,7 @@ struct FeedStatus {
     bool disabled = false;         /* cluster-render reports the target disabled */
     bool cluster = true;           /* the cluster setting (MapFeeds) */
     bool hud = false;              /* the HUD setting (MapFeeds) */
+    bool bmw_route = false;        /* BMW's own route keeps the map away (MapFeeds::set_bmw_route) */
     std::string hud_state = "off";   /* off, disabled, or the HUD feed's state */
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
@@ -238,6 +249,14 @@ public:
      * (-1: none). */
     int64_t wake_in_ms(int64_t now_ms) const;
 
+    /* The size of the frames from now on (FeedConfig::video's: the
+     * texture's; another: a layout's) and, on the HUD, the part of them it
+     * shows (unset: all), the layer made again for them when they change.
+     * The header's "A layout". */
+    void set_frame_size(uint32_t w, uint32_t h, const HudPart &hud = HudPart());
+    /* The layout the map's host wants there (cluster-render's host event
+     * layout), while hosted and shown; else empty. */
+    std::string host_layout() const { return hosted() && host_.shown ? host_.layout : std::string(); }
     /* The newest decoded frame (the whole atlas), taken without a copy;
      * replaces one not yet sent. *atlas comes back as a buffer to fill next
      * (its size and contents undefined). A layer that scales keeps it and
@@ -339,6 +358,13 @@ private:
     void sync_card();
 
     FeedConfig cfg_;
+    uint32_t tex_w_, tex_h_;   /* the texture's size: frames of another are a layout's */
+    bool layout() const { return cfg_.video.w != tex_w_ || cfg_.video.h != tex_h_; }
+    /* On the HUD, not hosted: the part of the frames it shows
+     * (set_frame_size's hud; unset: all of them). */
+    HudPart hud_part_;
+    MapRect shown_part() const;
+    bool hud_scales(uint32_t sw, uint32_t sh) const;
     cr::Client client_;
     cr::Host host_;   /* the feed's target's host, from the renderer's events */
     bool host_unusable_ = false;

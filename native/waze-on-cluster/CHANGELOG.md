@@ -7,6 +7,70 @@ phone keeps its own cards in and scaled to fill the cluster, so the
 manoeuvre, junction and lane cards show alone and as large as they get,
 without the map around them. `src_crop` takes several crops, one per
 picture size, so Android Auto's stays.
+## 0.18.0
+
+Apps that host the map can declare map layouts of their own; the map is
+drawn for that shape from the next phone connection on, and the HUD keeps
+its look.
+
+The map on the cluster can follow the phone from one map layout to another
+within its stream, without restarting the picture.
+
+CarPlay can give the phone several cluster map layouts and switch between
+them without reconnecting.
+
+On Android Auto, the cluster map's layouts switch live too: the phone's
+cluster stream is 1920x1080 from the next head-unit start, with the map
+drawn exactly as before, and each layout a set of margins and insets in it
+that the phone takes without reconnecting. Builds where Cinemo's Android
+Auto library or aapd's listener is not found keep the 1280x720 stream. Save
+logs holds aapd's layout session and its last switch.
+
+## 0.17.2
+
+The Store shows on Maps on cluster's row when the CarPlay or Android Auto
+patch you have on is not working because of the tool itself, with the
+reason, and the line goes once the patch works again.
+
+## 0.17.1
+
+The CarPlay patch applies, and Maps on cluster can be removed: 0.17.0 left
+out a file the CarPlay patch needs.
+
+## 0.17.0
+
+The app's **Cluster map colours** (Auto, Light or Dark; Dark, the cluster as
+BMW ships it, by default) reach CarPlay's cluster map and apply at once.
+
+The app's **Same Apple Maps view on both screens** reaches CarPlay at the iPhone's
+next connection, and is turned off again when CarPlay keeps disconnecting
+with it.
+
+## 0.16.10
+
+When the CarPlay map on the cluster loses its picture (`Stream lost`), the
+head unit asks the phone for a new one, so the map comes back by itself,
+usually within seconds, without reconnecting the phone.
+
+## 0.16.9
+
+Save logs' wifi-power.txt also holds connman's errors when the car's P2P
+(wireless CarPlay and Android Auto) fails to start, and the Wi-Fi chip's
+failures: a hung or crashed chip, firmware that did not load, commands that
+timed out.
+
+## 0.16.8
+
+Save logs adds wifi-power.txt: connman's lines about powering the car's
+Wi-Fi and P2P on and off, and the Internet uplink's about taking and giving
+back the car's Wi-Fi, over the current boot. They show when the car switched
+its own Wi-Fi off just after starting it, which stops wireless CarPlay.
+
+## 0.16.7
+
+While BMW's navigation guides a route of its own, the map is off on the
+cluster and the HUD, so they show BMW's map and route; it comes back once
+the route ends. A CarPlay or Android Auto route never hides it.
 
 ## 0.16.6
 

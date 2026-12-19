@@ -450,6 +450,31 @@ static void show_off()
     pump(2000, &f3);
     ok("Off then both: both back with the next frame", map_up() && status_of(0x323, kHud) == 1 && shown("map", f3) &&
                                                          feeds.status("decode").hud_state == "showing");
+
+    /* BMW's own route: both off as with Off, the settings kept; after, both back */
+    feeds.set_bmw_route(true);
+    pump(5000, &f1);
+    st = feeds.status("decode");
+    ok("BMW's route: no feed or layer, the slots and the hold released, the stock map and box back, the settings kept",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && !feeds.wants_frames() && stock_back() && st.state == "off" &&
+           st.hud_state == "off" && st.cluster && st.hud && st.bmw_route);
+    feeds.set_cluster(true);
+    feeds.set_hud(true);
+    pump(2000, &f2);
+    ok("BMW's route: the app's settings sent again keep the map away",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && stock_back());
+    feeds.set_bmw_route(false);
+    pump(2000, &f3);
+    st = feeds.status("decode");
+    ok("BMW's route ended: both back with the next frame", map_up() && status_of(0x323, kHud) == 1 && shown("map", f3) &&
+                                                             st.hud_state == "showing" && !st.bmw_route);
+    feeds.set_hud(false);
+    feeds.set_bmw_route(true);
+    feeds.set_cluster(false);
+    feeds.set_bmw_route(false);
+    pump(5000, &f1);
+    ok("Off chosen during BMW's route: off after it too, the stock map and box shown",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && stock_back());
 }
 
 /* Only what the renderer needs goes over its socket. */
@@ -710,6 +735,79 @@ static void layers_hosting()
     r.pump(2500, &f);
     ok("layer host: the theme gone: the map on its own target again",
        r.st().state == "showing" && r.st().target == "map" && !r.st().hosted && r.drawing("map", f, &with) && with);
+}
+
+/* A layout's frames (MapFeed::set_frame_size): a layer of their size,
+ * fitted in the map's own target; hosted, the whole picture in the host's
+ * rect, no part, no worker; the texture's size again: the map as before,
+ * the host's part of it. */
+static const crs::VideoParams *map_video(Rig &r);
+
+static void layout_frames()
+{
+    const std::vector<uint8_t> f = atlas(8);
+    std::vector<uint8_t> panel((size_t)1920 * 1080);
+    for (size_t i = 0; i < panel.size(); i++)
+        panel[i] = (uint8_t)(i < (size_t)1920 * 720 ? (i / 7) & 0xff : 128);
+    Rig r;
+    r.pump(2000, &f);
+    ok("layout: the map shown on its own target", r.st().state == "showing" && r.st().target == "map");
+    r.feed->set_frame_size(1920, 720);
+    r.pump(2000, &panel);
+    bool with = false;
+    const crs::VideoParams *v = map_video(r);
+    const crs::Layer *l = r.map_layer();
+    ok("layout: its frames in a layer of their size, fitted in the map's target, drawn",
+       r.st().state == "showing" && v && v->w == 1920 && v->h == 720 && l && l->params.rect.w == 1088 &&
+           l->params.rect.h == 408 && r.drawing("map", panel, &with) && with);
+
+    std::unique_ptr<cr::Client> theme(new cr::Client("theme", r.path));
+    r.other = theme.get();
+    r.pump(100, &panel);
+    const cr::EffectOptions fx{"#version 100\nvoid main(){gl_FragColor=vec4(0.0);}", "", 0};
+    cr::LayerOptions bg;
+    bg.target = "panel";
+    theme->effect(bg, fx);
+    r.pump(1500, &panel);
+    cr::Host h;
+    h.into = "panel";
+    h.target = "map";
+    h.x = 0; h.y = 0; h.w = 1920; h.h = 720;
+    h.src_x = 264; h.src_y = 40; h.src_w = 560; h.src_h = 400;
+    h.layout = "theme/wide";
+    theme->host(h);
+    r.pump(2500, &panel);
+    ok("layout, hosted: the host's layout is the one wanted", r.feed->host_layout() == "theme/wide");
+    l = nullptr;
+    v = nullptr;
+    for (const crs::Layer *x : r.svc->compositor().layers())
+        if (std::string(x->kind()) == "video") {
+            l = x;
+            v = &static_cast<const crs::VideoLayer *>(x)->video();
+        }
+    ok("layout, hosted: the whole picture in the host's rect, no part, nothing scaled on the head unit",
+       r.st().hosted && r.st().target == "panel" && v && v->w == 1920 && v->h == 720 && l && l->params.rect.x == 0 &&
+           l->params.rect.w == 1920 && l->params.rect.h == 720 && r.drawing("panel", panel, &with) && with &&
+           !r.feed->part().set() && r.feed->scaled_frames() == 0);
+    r.feed->set_frame_size(1088, 480);
+    r.pump(2500, &f);
+    ok("the texture's size again, hosted: the host's part of the map",
+       r.st().hosted && r.drawing("panel", crop_of(f, 264, 40, 560, 400), &with) && with);
+    h.shown = false;
+    h.hide = true;
+    theme->host(h);
+    r.pump(1500, &f);
+    ok("layout, hosted and hidden: no layout wanted", r.feed->host_layout().empty());
+    h.shown = true;
+    h.hide = false;
+    theme->host(h);
+    r.pump(1500, &f);
+    r.other = nullptr;
+    theme.reset();
+    r.pump(2500, &f);
+    ok("the host gone: no layout wanted", r.feed->host_layout().empty());
+    ok("the texture's size again: the map on its own target as before",
+       r.st().state == "showing" && r.st().target == "map" && r.drawing("map", f, &with) && with);
 }
 
 /* The cluster's map hosted (MapFeeds, as the service runs it): its worker
@@ -1424,6 +1522,50 @@ static void renderer_hud_resized()
        extent(r.layer_op(), &right, &bottom) && right == 352 && bottom == 179);
 }
 
+/* A layout's frames on the HUD (MapFeed::set_frame_size with its HudPart):
+ * the layer made exactly as for woc/map's 1088x480, the frames' part for the
+ * HUD scaled to it; without a part (woc/map) the op as before, byte for byte. */
+static void hud_layout_part()
+{
+    OldRenderer r;
+    r.targets = "map:1088x480,panel:1920x720,hud:800x480";
+    FeedConfig fc;
+    fc.socket = r.path;
+    fc.target = "hud";
+    MapFeed feed(fc);
+    feed.set_stream(true, false, Picture::Shown);
+    int64_t now = 100000;
+    auto run = [&] {
+        for (int i = 0; i < 400; i++) {
+            now += 5;
+            r.poll();
+            feed.poll(now);
+            r.poll();
+        }
+    };
+    /* the op without its ref, which each new layer has its own of */
+    auto op = [&r] {
+        std::string o = r.layer_op();
+        const size_t at = o.find("\"ref\":");
+        return at == std::string::npos ? o : o.substr(0, at) + o.substr(o.find(',', at) + 1);
+    };
+    run();
+    const std::string map_op = op();
+    feed.set_frame_size(1632, 720, HudPart{272, 120, 1088, 480});
+    run();
+    const std::string wide_op = op();
+    ok("HUD, a layout: the layer as woc/map's (452x200 at 173,140)", !map_op.empty() && wide_op == map_op);
+    feed.set_frame_size(1632, 720, HudPart{0, 0, 640, 282});
+    run();
+    cr::Json j;
+    ok("HUD, a layout's part smaller than the HUD's box: the box held to it",
+       cr::parse_json(r.layer_op(), &j) && std::strtoul(j["w"].c_str(), nullptr, 10) <= 640 &&
+           std::strtoul(j["h"].c_str(), nullptr, 10) <= 282);
+    feed.set_frame_size(1088, 480);
+    run();
+    ok("HUD, woc/map again: the layer op byte for byte as before", op() == map_op);
+}
+
 /* An exclusive alert of another app over a target: every layer under it
  * suspended, still written by the renderer. */
 static uint32_t alert_over(cr::Client *c, const char *target)
@@ -1747,6 +1889,7 @@ static void turn_card()
 
 int main()
 {
+    layout_frames();
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, nullptr, _IONBF, 0);
     hosting();
@@ -1758,6 +1901,7 @@ int main()
     renderer_changed();
     renderer_fresh_changed();
     renderer_hud_resized();
+    hud_layout_part();
     unseen_map();
     turn_card();
     Rig r;

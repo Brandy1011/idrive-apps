@@ -65,6 +65,8 @@ The app is in the head unit's display language.
   also greyed for a moment after a driver change and while this checkbox's
   change is saved, and if the driver profile can't be read, they stay
   greyed and the page says `Driver profile can't be read`.
+- **Map layouts: Applies at next phone connection:** an app you installed
+  brought a map layout of its own; reconnect your phone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
 - **Turn card:** the next manoeuvre (arrow, distance, road), the arrival
@@ -97,9 +99,17 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
+- **Cluster map colours** (CarPlay only): **Dark** (the default) keeps the
+  cluster map dark, as BMW has it; **Light** keeps it light; **Auto**
+  follows the car's day and night.
+- **Same Apple Maps view on both screens** (CarPlay only): the cluster
+  shows Apple Maps as the head unit's screen does. It takes effect when the
+  iPhone next connects; until then the row says **(from next connection)**.
+  If CarPlay keeps disconnecting with it, it turns itself off and says so
+  under the row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
-- **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
-  bigger text.
+- **Zoom** (Android Auto only): a slider; to the left shows more map, to
+  the right bigger text.
 - **Hide phone's turn card** (Android Auto only): hides Google Maps' own
   turn card at the top of the map.
 
@@ -205,7 +215,9 @@ the same `{n}`, and every HMI language its text file.
 | Keep HUD map over BMW's pop-ups: unticked (the default) and ticked | ![](docs/main-hud-keep-off.png) ![](docs/main-hud-keep-on.png) |
 | HUD disabled after errors | ![](docs/main-hud-disabled.png) |
 | CarPlay | ![](docs/main-carplay.png) |
+| Turn card, and open | ![](docs/main-turn-card.png) ![](docs/main-turn-card-open.png) |
 | Android Auto | ![](docs/main-aa-on.png) |
+| Android Auto's Zoom | ![](docs/main-aa-zoom.png) |
 | Android Auto alone patched, the cluster map showing | ![](docs/main-aa-only.png) ![](docs/main-aa-only-map.png) |
 | Android Auto not supported | ![](docs/main-aa-unsupported.png) |
 | A change waiting for a restart | ![](docs/main-restart-pending-aa.png) ![](docs/main-restart-pending.png) |
