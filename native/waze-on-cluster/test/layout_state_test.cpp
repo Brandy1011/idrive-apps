@@ -11,6 +11,7 @@
  * for; a changed file seen by its stamp. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <fstream>
@@ -211,6 +212,15 @@ int main()
         expect(st.request(5, &req) && req == "select 5 0\n", "a layout nobody has: woc/map");
         st.set_desired("");
         expect(!st.request(6, &req), "none wanted: woc/map");
+        /* re-registered at another size: the catalogue's only, from the panel */
+        parse_catalogue("woclayouts 1\nlayout robertn_cluster/wide 1600 720 1000 560 300 80\nend\n", &c);
+        st.set_catalogue(c);
+        st.set_desired("robertn_cluster/wide");
+        expect(st.request(7, &req) && req == "select 7 1\n", "another size than the session's: the panel asked");
+        st.notice(notice(1920, 720, 30));
+        expect(st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1600 && st.serve().crop.crop.x == 160 &&
+                   st.serve().crop.out_w == 1600,
+               "another size than the session's: from the panel at the catalogue's size");
     }
     {
         /* A phone that connects again starts at the first area: the render
@@ -283,6 +293,21 @@ int main()
         expect(stamp_file(path) == b, "an unchanged file: the same stamp");
         unlink(path);
         expect(!stamp_file(path).exists && stamp_file(path) != b, "a removed file: gone");
+    }
+    {
+        /* the view socket: in place only once its mode is set */
+        char dir[] = "/tmp/layout_sock_XXXXXX";
+        expect(mkdtemp(dir) != nullptr, "socket: a folder");
+        const std::string path = std::string(dir) + "/view.sock";
+        std::string err;
+        const int fd = bind_view_socket(path, "", &err);
+        struct stat sb;
+        expect(fd >= 0 && stat(path.c_str(), &sb) == 0 && S_ISSOCK(sb.st_mode) && (sb.st_mode & 0777) == 0620 &&
+                   access((path + ".new").c_str(), F_OK) != 0,
+               "socket: bound, its mode set, renamed into place");
+        close(fd);
+        unlink(path.c_str());
+        rmdir(dir);
     }
     if (failures) {
         fprintf(stderr, "layout_state_test: %d failures\n", failures);

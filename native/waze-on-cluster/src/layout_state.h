@@ -14,7 +14,9 @@
  *     declared, a missing or garbled file) there is no layout: nothing is
  *     served or asked for, and the stream is decoded as it always was;
  *   - the catalogue (set_catalogue; kCatalogueFile, parse_catalogue): every
- *     installed layout's size, for a wanted one the session lacks;
+ *     installed layout's size, for a wanted one the session lacks or has
+ *     at another size (re-registered: the catalogue's only until a session
+ *     declares it at its size);
  *   - the active area: the session's first (index 0, woc/map) from its
  *     start, then each view notice's (notice; kViewSocket, parse_notice): the
  *     area whose rect the notice has (of areas sharing a rect: the one asked
@@ -145,11 +147,11 @@ public:
 
 private:
     void update(int64_t notice_ms);
-    /* The session's area serving id, or -1. */
+    /* The session's area serving id at the catalogue's size for it, or -1
+     * (an area of another size: the catalogue's only, until a session
+     * declares it at its size). */
     int area_of(const std::string &id) const;
     const CatalogueLayout *in_catalogue(const std::string &id) const;
-    /* In the catalogue, not in the session. */
-    bool catalogue_only(const std::string &id) const;
 
     uint32_t map_w_, map_h_;
     LayoutSession session_;

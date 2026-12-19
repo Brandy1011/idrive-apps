@@ -227,15 +227,16 @@ const char *LayoutState::notice(const ViewNotice &n)
     /* areas of one rect (another safe area): the one asked for, else the
      * one serving what is wanted, else the first */
     int found = -1, best = 99;
+    const int own = area_of(desired_);
     for (size_t i = 0; i < session_.areas.size(); i++) {
         const LayoutArea &a = session_.areas[i];
         if (a.w != n.w || a.h != n.h || a.x != n.x || a.y != n.y)
             continue;
-        const int rank = (int)a.index == requested_                           ? 0
-                         : a.serves(desired_)                                  ? 1
-                         : a.serves(kPanelLayout) && catalogue_only(desired_) ? 2
-                         : a.serves(kMapLayout)                                ? 3
-                                                                               : 4;
+        const int rank = (int)a.index == requested_                                    ? 0
+                         : (int)i == own                                               ? 1
+                         : a.serves(kPanelLayout) && own < 0 && in_catalogue(desired_) ? 2
+                         : a.serves(kMapLayout)                                        ? 3
+                                                                                       : 4;
         if (rank < best) {
             best = rank;
             found = (int)i;
@@ -282,13 +283,14 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
     return true;
 }
 
-bool LayoutState::catalogue_only(const std::string &id) const { return area_of(id) < 0 && in_catalogue(id); }
-
 int LayoutState::area_of(const std::string &id) const
 {
-    for (size_t i = 0; i < session_.areas.size(); i++)
-        if (session_.areas[i].serves(id))
-            return (int)i;
+    const CatalogueLayout *c = in_catalogue(id);
+    for (size_t i = 0; i < session_.areas.size(); i++) {
+        const LayoutArea &a = session_.areas[i];
+        if (a.serves(id))
+            return !c || (a.w == c->w && a.h == c->h) ? (int)i : -1;
+    }
     return -1;
 }
 
@@ -316,8 +318,9 @@ void LayoutState::update(int64_t notice_ms)
         s.crop.crop.y = a.y;
         s.crop.crop.w = a.w;
         s.crop.crop.h = a.h;
-        const CatalogueLayout *only = a.serves(desired_) || area_of(desired_) >= 0 ? nullptr : in_catalogue(desired_);
-        if (a.serves(desired_)) {
+        const int own = area_of(desired_);
+        const CatalogueLayout *only = own >= 0 ? nullptr : in_catalogue(desired_);
+        if (own == active_) {
             s.id = desired_;
         } else if (only && a.serves(kPanelLayout)) {
             /* the largest rect of its shape in the middle of the panel */
@@ -438,28 +441,28 @@ int bind_view_socket(const std::string &path, const std::string &group, std::str
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof addr);
     addr.sun_family = AF_UNIX;
-    if (path.size() >= sizeof addr.sun_path) {
-        *err = path + ": too long for a socket";
+    /* bound under another name in the same folder and renamed into place
+     * once carplay's user may send to it (its group may write, nobody else):
+     * path never names a socket carplay cannot write to */
+    const std::string tmp = path + ".new";
+    if (tmp.size() >= sizeof addr.sun_path) {
+        *err = tmp + ": too long for a socket";
         return -1;
     }
-    memcpy(addr.sun_path, path.c_str(), path.size());
+    memcpy(addr.sun_path, tmp.c_str(), tmp.size());
     const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         *err = std::string("socket: ") + strerror(errno);
         return -1;
     }
-    unlink(path.c_str());
-    if (bind(fd, (const struct sockaddr *)&addr, sizeof addr) != 0) {
-        *err = path + ": " + strerror(errno);
-        close(fd);
-        return -1;
-    }
-    /* carplay's user sends to it: its group may write, nobody else */
+    unlink(tmp.c_str());
     const gid_t gid = group_id(group);
-    if ((gid != (gid_t)-1 && chown(path.c_str(), (uid_t)-1, gid) != 0) || chmod(path.c_str(), 0620) != 0) {
+    if (bind(fd, (const struct sockaddr *)&addr, sizeof addr) != 0 ||
+        (gid != (gid_t)-1 && chown(tmp.c_str(), (uid_t)-1, gid) != 0) || chmod(tmp.c_str(), 0620) != 0 ||
+        rename(tmp.c_str(), path.c_str()) != 0) {
         *err = path + ": " + strerror(errno);
         close(fd);
-        unlink(path.c_str());
+        unlink(tmp.c_str());
         return -1;
     }
     return fd;

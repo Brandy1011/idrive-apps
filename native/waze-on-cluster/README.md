@@ -362,8 +362,8 @@ time. The render then serves the active area as the map (`src/layout_state.h`):
   0,0) is index 0 and the area the phone starts at; `woc/panel` is the whole
   1920x720.
 - carplay sends `view <w> <h> <x> <y> <monotonic ms>` to the datagram socket
-  `/run/waze-on-cluster/view.sock` (the render binds it, writable by
-  carplay's group) the moment the phone switches areas.
+  `/run/waze-on-cluster/view.sock` (the render binds it under another name
+  and renames it into place once carplay's group may write to it) the moment the phone switches areas.
 - The render asks for the area of the layout it wants by writing
   `select <seq> <index>` to `/run/waze-on-cluster/layouts/request`: once at
   each session's start, on each change, and once more when a notice shows
@@ -379,8 +379,9 @@ time. The render then serves the active area as the map (`src/layout_state.h`):
 - `woc/map` goes out exactly as without layouts: 1088x480, the map's layer
   and upload. Any other layout goes out at its own size, in a layer of that
   size: in the rect of the app hosting the map, or fitted in the map slot.
-  A layout the session lacks but the catalogue
-  (`/var/opt/waze-on-cluster/layouts`) has is the largest rect of its shape
+  A layout the session lacks, or has at another size than the catalogue
+  (`/var/opt/waze-on-cluster/layouts`, re-registered at a new size), is,
+  until a session declares it at that size, the largest rect of its shape
   in the middle of `woc/panel`, made at its size.
 
 The wanted layout is `woc/map`. For a test, the control socket's
