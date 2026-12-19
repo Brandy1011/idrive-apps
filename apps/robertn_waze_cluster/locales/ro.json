@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Harta apare doar pe parbriz. Mai jos puteți regla dimensiunea și poziția.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Harta apare pe ambele ecrane. Setările HUD afectează doar harta de pe parbriz.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Ambele ecrane afișează conținutul BMW. Puteți reveni la harta telefonului fără alt patch.",
-    "Save the display choice, HUD size and position separately for this driver.": "Salvați separat pentru acest șofer ecranul ales, dimensiunea și poziția hărții pe HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Salvați separat pentru acest șofer ecranul ales și setările hărții de pe HUD.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Ascundeți indicațiile BMW când apare harta telefonului. Cardul de viraj rămâne disponibil.",
     "See the next turn, distance and arrival time on the map during navigation.": "Pe traseu, harta de pe bord arată următorul viraj, distanța și ora sosirii.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Ascundeți cardul aplicației. Indicațiile afișate de telefon pot rămâne vizibile.",
@@ -151,11 +151,13 @@
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "Salvați într-un fișier jurnalele hărții și mesajele recente iDrive pentru a raporta o problemă.",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "Porniți hotspotul Wi-Fi al mașinii și conectați telefonul pentru a descărca jurnalele.",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "Conectați-vă la Wi-Fi-ul mașinii. Scanați codul sau deschideți adresa pentru a descărca jurnalele.",
-    "You can still choose Save logs to report a problem without a capture.": "Chiar și fără captură, poți alege „Salvare jurnale” pentru a raporta problema.",
+    "You can still choose Save logs to report a problem without a capture.": "Chiar și fără captură, puteți alege „Salvare jurnale” pentru a raporta problema.",
     "To adjust the windscreen map, first select a HUD option under Show on.": "Pentru a regla harta de pe parbriz, selectați o opțiune cu HUD la „Afișare pe”.",
     "To use this setting, first select a cluster option under Show on.": "Pentru a folosi această setare, selectați o opțiune cu bordul la „Afișare pe”.",
     "Choose a position under Turn card before showing an example.": "Alegeți o poziție la „Card de viraj” înainte de a afișa exemplul.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Aceste setări necesită un patch CarPlay compatibil. Verificați starea CarPlay de mai sus.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Actualizează „Randare bord” în magazin. Poți folosi în continuare harta de pe bord."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Actualizați „Randare bord” în Store. Puteți folosi în continuare harta de pe bord.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Alegeți „Aplicare patch” în secțiunea Android Auto pentru a regla zoomul și cardul de viraj.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Aceste setări necesită un patch Android Auto compatibil. Verificați starea de mai sus."
   }
 }

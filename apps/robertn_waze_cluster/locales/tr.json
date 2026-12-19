@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Haritayı yalnızca ön camda gösterin. Boyutunu ve konumunu aşağıdan ayarlayabilirsiniz.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Harita iki ekranda da görünür. HUD ayarları yalnızca ön camdaki haritayı etkiler.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Her iki ekranda BMW içeriğini gösterin. Telefonun haritası yeni bir yama olmadan geri getirilebilir.",
-    "Save the display choice, HUD size and position separately for this driver.": "Ekran seçimini ve HUD haritasının boyutuyla konumunu bu sürücü için ayrı kaydedin.",
+    "Save the display choice and HUD map settings separately for this driver.": "Ekran seçimini ve HUD haritası ayarlarını bu sürücü için ayrı kaydedin.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Telefonun haritası açıkken BMW yönlendirmelerini gizleyin. Uygulamanın dönüş kartı kullanılabilir.",
     "See the next turn, distance and arrival time on the map during navigation.": "Navigasyon sırasında göstergede sıradaki dönüşü, mesafeyi ve varış saatini görün.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Uygulamanın dönüş kartını gizleyin. Telefonun kendi yönlendirmeleri yine görünebilir.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Bu ayar için önce Gösterim yeri bölümünde göstergeyi seçin.",
     "Choose a position under Turn card before showing an example.": "Örneği görmeden önce Dönüş kartı bölümünde bir konum seçin.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Bu ayarlar uyumlu bir CarPlay yaması gerektirir. Yukarıdaki CarPlay durumunu kontrol edin.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Mağazada Gösterge oluşturucu bileşenini güncelleyin. Gösterge haritası hâlâ kullanılabilir."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Store’da Gösterge oluşturucu bileşenini güncelleyin. Gösterge haritası hâlâ kullanılabilir.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Yakınlaştırma ve dönüş kartını ayarlamak için önce Android Auto altında Yamala seçeneğini belirleyin.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Bu ayarlar uyumlu bir Android Auto yaması gerektirir. Yukarıdaki durumu kontrol edin."
   }
 }

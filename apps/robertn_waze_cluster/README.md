@@ -63,7 +63,8 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   (experimental)**, **Cluster and HUD (experimental)** or **Off**. The
   change is immediate. **Off** shows BMW's own content on both.
 - **Own settings for this driver:** ticked, the current driver profile
-  keeps its own Show on, HUD size and HUD position.
+  keeps its own display choice, HUD size, position and preference for
+  showing the map over BMW's pop-ups.
   Show on and the HUD settings are greyed for a moment while the page loads
   the current driver's settings. Once any driver has own settings, they are
   also greyed for a moment after a driver change and while this checkbox's

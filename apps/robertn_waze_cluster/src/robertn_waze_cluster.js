@@ -646,8 +646,8 @@ class WazeClusterApp extends OnlineApp {
         if ((name === CP_COLOURS_NAME || name === CP_SAME_VIEW_NAME) && !c.canSetCarplayView()) {
             return HINTS.carplay;
         }
-        if ((name === AA_ZOOM_NAME || name === AA_CARD_NAME) && c.canEnableAa()) {
-            return MAIN.wocAaEnable.text;
+        if ((name === AA_ZOOM_NAME || name === AA_CARD_NAME) && !c.busy() && !c.aaSettingsAvailable()) {
+            return c.canEnableAa() ? HINTS.aaPatch : HINTS.aaStatus;
         }
         return null;
     }

@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "O mapa aparece apenas no para-brisas. Ajuste o tamanho e a posição mais abaixo.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "O mapa aparece nos dois ecrãs. Os ajustes do HUD só afetam o mapa no para-brisas.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Volte a ver os conteúdos BMW nos dois ecrãs. Pode reativar o mapa sem outra correção.",
-    "Save the display choice, HUD size and position separately for this driver.": "Guarde para este condutor o ecrã escolhido, o tamanho e a posição do mapa no HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Guarde para este condutor o ecrã escolhido e as definições do mapa no HUD.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Oculte as indicações BMW ao ver o mapa do telemóvel. O cartão da aplicação continua disponível.",
     "See the next turn, distance and arrival time on the map during navigation.": "Durante a navegação, o quadrante mostra a próxima manobra, a distância e a hora de chegada.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Oculte o cartão da aplicação. As indicações do telemóvel podem continuar visíveis.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Para usar esta definição, selecione uma opção com o quadrante em «Mostrar em».",
     "Choose a position under Turn card before showing an example.": "Escolha uma posição em «Cartão de manobra» antes de mostrar o exemplo.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Estas definições exigem uma correção CarPlay compatível. Verifique o estado do CarPlay acima.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Atualize o Renderizador do quadrante na loja. O mapa do quadrante continua disponível."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Atualize o Renderizador do quadrante na Store. O mapa do quadrante continua disponível.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Escolha Aplicar correção em Android Auto para ajustar o zoom e o cartão de manobra.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Estas definições exigem uma correção Android Auto compatível. Verifique o estado acima."
   }
 }

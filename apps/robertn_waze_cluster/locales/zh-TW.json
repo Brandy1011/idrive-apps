@@ -124,7 +124,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "只在擋風玻璃上顯示地圖。可在下方調整大小與位置。",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "兩個螢幕都會顯示地圖。抬頭顯示設定只會影響擋風玻璃上的地圖。",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "兩個螢幕都恢復顯示 BMW 內容。再次顯示手機地圖時無須重新套用修補。",
-    "Save the display choice, HUD size and position separately for this driver.": "為這位駕駛人單獨儲存螢幕選擇，以及抬頭顯示地圖的大小與位置。",
+    "Save the display choice and HUD map settings separately for this driver.": "為這位駕駛人單獨儲存螢幕選擇和抬頭顯示地圖的設定。",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "顯示手機地圖時隱藏 BMW 轉彎提示。仍可使用本應用程式的轉彎卡片。",
     "See the next turn, distance and arrival time on the map during navigation.": "導航時，儀表板地圖會顯示下一個轉彎、距離與抵達時間。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "隱藏本應用程式的轉彎卡片。手機提供的指引仍可能顯示。",
@@ -158,6 +158,8 @@
     "To use this setting, first select a cluster option under Show on.": "若要使用此設定，請先在「顯示位置」中選擇含儀表板的選項。",
     "Choose a position under Turn card before showing an example.": "請先在「轉彎卡片」中選擇位置，再查看範例。",
     "Check the CarPlay status above. These map settings need a supported patch.": "這些設定需要相容的 CarPlay 修補程式。請查看上方的 CarPlay 狀態。",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "請在商店中更新「儀表板繪製器」。儀表板地圖仍可使用。"
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "請在 Store 中更新「儀表板繪製器」。儀表板地圖仍可使用。",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "在 Android Auto 下選取「套用修補」，即可調整縮放和轉彎卡片。",
+    "These settings need a compatible Android Auto patch. Check the status above.": "這些設定需要相容的 Android Auto 修補程式。請查看上方的狀態。"
   }
 }

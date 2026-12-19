@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "แสดงแผนที่บนกระจกหน้าเท่านั้น ปรับขนาดและตำแหน่งได้ด้านล่าง",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "แสดงแผนที่ทั้งสองจอ การตั้งค่า HUD มีผลเฉพาะแผนที่บนกระจกหน้า",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "แสดงข้อมูล BMW ทั้งสองจอ เปิดแผนที่อีกครั้งได้ โดยไม่ต้องใช้แพตช์ใหม่",
-    "Save the display choice, HUD size and position separately for this driver.": "บันทึกจอที่เลือก ขนาดและตำแหน่งแผนที่ HUD แยกสำหรับผู้ขับคนนี้",
+    "Save the display choice and HUD map settings separately for this driver.": "บันทึกหน้าจอที่เลือกและการตั้งค่าแผนที่ HUD แยกสำหรับผู้ขับคนนี้",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "ซ่อนคำแนะนำ BMW เมื่อแสดงแผนที่โทรศัพท์ ยังใช้การ์ดเลี้ยวของแอปได้",
     "See the next turn, distance and arrival time on the map during navigation.": "ขณะนำทาง หน้าปัดจะแสดงจุดเลี้ยวถัดไป ระยะทางและเวลาถึง",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "ซ่อนการ์ดเลี้ยวของแอป คำแนะนำจากโทรศัพท์อาจยังแสดงอยู่",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "ก่อนใช้การตั้งค่านี้ ให้เลือกหน้าปัดในเมนูแสดงบน",
     "Choose a position under Turn card before showing an example.": "เลือกตำแหน่งในเมนูการ์ดเลี้ยว ก่อนดูตัวอย่าง",
     "Check the CarPlay status above. These map settings need a supported patch.": "ต้องใช้แพตช์ CarPlay ที่รองรับ ตรวจสอบสถานะ CarPlay ด้านบน",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "อัปเดตตัวเรนเดอร์หน้าปัดใน Store แผนที่หน้าปัดยังใช้ได้"
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "อัปเดตตัวเรนเดอร์หน้าปัดใน Store แผนที่หน้าปัดยังใช้ได้",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "เลือกใช้แพตช์ใน Android Auto เพื่อตั้งค่าซูมและการ์ดเลี้ยว",
+    "These settings need a compatible Android Auto patch. Check the status above.": "ต้องใช้แพตช์ Android Auto ที่รองรับ ตรวจสอบสถานะด้านบน"
   }
 }

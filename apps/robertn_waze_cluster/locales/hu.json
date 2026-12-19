@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "A térkép csak a szélvédőn látható. Méretét és helyét lejjebb módosíthatja.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "A térkép mindkét kijelzőn látható. A HUD beállításai csak a szélvédőre vonatkoznak.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Mindkét kijelzőn a BMW tartalma jelenik meg. A telefon térképe új javítás nélkül visszakapcsolható.",
-    "Save the display choice, HUD size and position separately for this driver.": "A kijelzőt, a HUD térképének méretét és helyét külön mentheti ehhez a vezetőhöz.",
+    "Save the display choice and HUD map settings separately for this driver.": "A kijelzőt és a HUD térképének beállításait külön mentheti ehhez a vezetőhöz.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "A telefon térképén elrejtheti a BMW utasításait. Az alkalmazás kanyarodási kártyája megmarad.",
     "See the next turn, distance and arrival time on the map during navigation.": "Navigáláskor a műszerfalon látható a következő kanyar, a távolság és az érkezési idő.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Elrejti az alkalmazás kártyáját. A telefon saját útmutatásai továbbra is megjelenhetnek.",
@@ -142,7 +142,7 @@
     "Keep a dark background on the cluster map, even in daylight.": "A műszerfalon a térkép háttere nappal is sötét marad.",
     "Match Apple Maps to the centre screen when your iPhone next connects.": "Az Apple Térképek nézete megegyezik a központi kijelzőével. Csatlakoztassa újra az iPhone-t.",
     "Enable the Android Auto map. Set zoom and turn card preferences before restarting iDrive.": "Kapcsolja be az Android Auto térképét. Újraindítás előtt állítsa be a nagyítást és a kártyát.",
-    "The Android Auto map stays off after updates until you choose Patch again.": "A Android Auto térképe frissítés után is kikapcsolva marad a Javítás alkalmazása kiválasztásáig.",
+    "The Android Auto map stays off after updates until you choose Patch again.": "Az Android Auto térképe frissítés után is kikapcsolva marad a Javítás alkalmazása kiválasztásáig.",
     "Move left for more map or right for larger text. Restart iDrive to apply the change.": "Balra több térkép, jobbra nagyobb szöveg látható. A módosításhoz indítsa újra az iDrive-ot.",
     "Hide the Google Maps card to avoid duplicate directions. Restart iDrive to apply the change.": "A dupla utasítások elkerüléséhez rejtse el a Google Térkép kártyáját. Újraindítás után lép életbe.",
     "Apply all pending changes. Your phone will disconnect while iDrive restarts.": "Alkalmazza a függő módosításokat. Az iDrive újraindítása alatt a telefon kapcsolata megszakad.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Ehhez a beállításhoz a Megjelenítés menüben válassza a műszerfalat.",
     "Choose a position under Turn card before showing an example.": "A példa előtt válassza ki a kártya helyét a Kanyarodási kártya menüben.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Ezekhez a beállításokhoz megfelelő CarPlay-javítás kell. Ellenőrizze fent a CarPlay állapotát.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Frissítse a Műszerfal-megjelenítőt az áruházban. A térkép továbbra is elérhető a műszerfalon."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Frissítse a Műszerfal-megjelenítőt a Store-ban. A térkép továbbra is elérhető a műszerfalon.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "A nagyítás és a kártya beállításához válassza az Android Auto alatt a Javítás alkalmazása lehetőséget.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "A beállításokhoz kompatibilis Android Auto-javítás kell. Ellenőrizze fent az állapotot."
   }
 }

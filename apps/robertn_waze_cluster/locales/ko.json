@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "앞유리에만 지도를 표시합니다. 아래에서 크기와 위치를 조절할 수 있습니다.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "두 화면에 지도를 표시합니다. HUD 설정은 앞유리 지도에만 적용됩니다.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "두 화면에 BMW 정보를 표시합니다. 패치 없이 휴대폰 지도로 돌아갈 수 있습니다.",
-    "Save the display choice, HUD size and position separately for this driver.": "이 운전자의 화면 선택과 HUD 지도 크기 및 위치를 별도로 저장합니다.",
+    "Save the display choice and HUD map settings separately for this driver.": "이 운전자를 위해 화면 선택과 HUD 지도 설정을 따로 저장합니다.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "휴대폰 지도를 볼 때 BMW 안내를 숨깁니다. 앱의 회전 카드는 계속 사용할 수 있습니다.",
     "See the next turn, distance and arrival time on the map during navigation.": "경로 안내 중 계기판 지도에 다음 회전, 거리, 도착 시간이 표시됩니다.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "앱의 회전 카드를 숨깁니다. 휴대폰에서 보내는 안내는 계속 표시될 수 있습니다.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "이 설정을 사용하려면 표시 위치에서 계기판이 포함된 옵션을 먼저 선택하세요.",
     "Choose a position under Turn card before showing an example.": "예시를 보려면 먼저 회전 카드에서 위치를 선택하세요.",
     "Check the CarPlay status above. These map settings need a supported patch.": "호환되는 CarPlay 패치가 필요합니다. 위에서 CarPlay 상태를 확인하세요.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "스토어에서 계기판 렌더러를 업데이트하세요. 계기판 지도는 계속 사용할 수 있습니다."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Store에서 계기판 렌더러를 업데이트하세요. 계기판 지도는 계속 사용할 수 있습니다.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Android Auto에서 ‘패치 적용’을 선택하면 줌과 회전 카드를 설정할 수 있습니다.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "호환되는 Android Auto 패치가 필요합니다. 위에서 상태를 확인하세요."
   }
 }

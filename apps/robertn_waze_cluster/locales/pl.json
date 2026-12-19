@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Mapa pojawi się tylko na przedniej szybie. Niżej możesz ustawić jej rozmiar i położenie.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Mapa pojawi się na obu ekranach. Ustawienia HUD dotyczą tylko mapy na szybie.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Pokaż treści BMW na obu ekranach. Powrót do mapy telefonu nie wymaga nowej poprawki.",
-    "Save the display choice, HUD size and position separately for this driver.": "Zapisz wybór ekranu, rozmiar i położenie mapy na HUD osobno dla tego kierowcy.",
+    "Save the display choice and HUD map settings separately for this driver.": "Zapisz wybór ekranu i ustawienia mapy HUD osobno dla tego kierowcy.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Ukryj wskazówki BMW, gdy widać mapę telefonu. Karta manewru aplikacji pozostanie dostępna.",
     "See the next turn, distance and arrival time on the map during navigation.": "Podczas nawigacji na zegarach widać następny manewr, odległość i czas przyjazdu.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Ukryj kartę manewru aplikacji. Wskazówki z telefonu mogą nadal być widoczne.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Aby użyć tej opcji, wybierz najpierw zegary w „Pokaż na”.",
     "Choose a position under Turn card before showing an example.": "Przed wyświetleniem przykładu wybierz położenie w opcji „Karta manewru”.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Te ustawienia wymagają zgodnej poprawki CarPlay. Sprawdź stan CarPlay powyżej.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Zaktualizuj Renderer zestawu wskaźników w sklepie. Mapa na zegarach jest nadal dostępna."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Zaktualizuj Renderer zestawu wskaźników w aplikacji Store. Mapa na zegarach jest nadal dostępna.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "W sekcji Android Auto wybierz Zastosuj poprawkę, aby ustawić powiększenie i kartę manewru.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Te ustawienia wymagają zgodnej poprawki Android Auto. Sprawdź stan powyżej."
   }
 }

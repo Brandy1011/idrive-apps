@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Die Karte erscheint nur auf der Frontscheibe. Größe und Position lassen sich unten einstellen.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Die Karte erscheint auf beiden Anzeigen. Die HUD-Einstellungen gelten nur für die Frontscheibe.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Beide Anzeigen zeigen BMW-Inhalte. Die Handykarte lässt sich ohne neuen Patch wieder einschalten.",
-    "Save the display choice, HUD size and position separately for this driver.": "Anzeige, Größe und Position der HUD-Karte für dieses Fahrerprofil getrennt speichern.",
+    "Save the display choice and HUD map settings separately for this driver.": "Die Anzeige und die Einstellungen der HUD-Karte für dieses Fahrerprofil getrennt speichern.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "BMW-Abbiegehinweise bei sichtbarer Handykarte ausblenden. Die Abbiegekarte der App bleibt verfügbar.",
     "See the next turn, distance and arrival time on the map during navigation.": "Bei aktiver Zielführung zeigt das Kombi die nächste Abbiegung, Entfernung und Ankunftszeit.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Die Abbiegekarte der App ausblenden. Hinweise vom Handy können weiterhin erscheinen.",
@@ -146,8 +146,8 @@
     "Move left for more map or right for larger text. Restart iDrive to apply the change.": "Links mehr Karte, rechts größere Schrift. Die Änderung gilt nach dem Neustart von iDrive.",
     "Hide the Google Maps card to avoid duplicate directions. Restart iDrive to apply the change.": "Die Karte mit den Hinweisen von Google Maps nach dem Neustart ausblenden, um Dopplungen zu vermeiden.",
     "Apply all pending changes. Your phone will disconnect while iDrive restarts.": "Alle ausstehenden Änderungen anwenden. Beim iDrive-Neustart wird die Handyverbindung getrennt.",
-    "Start capture, then reconnect your phone. Select Save logs when the problem occurs.": "Aufnahme starten, Handy neu verbinden und das Problem nachstellen. Dann „Protokolle speichern“ wählen.",
-    "You can stop early or wait 5 minutes. Select Save logs to include the capture.": "Jetzt stoppen oder das Ende nach 5 Minuten abwarten. Die Aufnahme mit den Protokollen speichern.",
+    "Start capture, then reconnect your phone. Select Save logs when the problem occurs.": "Aufzeichnung starten, Handy neu verbinden und das Problem nachstellen. Dann „Protokolle speichern“.",
+    "You can stop early or wait 5 minutes. Select Save logs to include the capture.": "Jetzt stoppen oder 5 Minuten warten. Die Aufzeichnung mit den Protokollen speichern.",
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "Kartenprotokolle und aktuelle iDrive-Meldungen in einer Datei für den Fehlerbericht speichern.",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "WLAN-Hotspot im Fahrzeug einschalten und das Handy verbinden, um die Protokolle herunterzuladen.",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "Handy mit dem Fahrzeug-WLAN verbinden. Zum Herunterladen den Code scannen oder die Adresse öffnen.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Für diese Einstellung unter „Anzeigen auf“ eine Option mit Kombi wählen.",
     "Choose a position under Turn card before showing an example.": "Vor der Vorschau unter „Abbiegekarte“ eine Position wählen.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Diese Einstellungen erfordern einen kompatiblen CarPlay-Patch. Den CarPlay-Status oben prüfen.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aktualisieren Sie den Kombi-Renderer im Store. Die Karte im Kombi bleibt verfügbar."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aktualisieren Sie den Kombi-Renderer im Store. Die Karte im Kombi bleibt verfügbar.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Unter Android Auto zuerst „Patchen“ wählen. Dann lassen sich Zoom und Abbiegekarte einstellen.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Diese Einstellungen erfordern einen kompatiblen Android Auto-Patch. Den Status oben prüfen."
   }
 }

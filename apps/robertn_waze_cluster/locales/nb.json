@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Vis kartet bare på frontruten. Størrelse og plassering kan justeres lenger ned.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Kartet vises på begge skjermene. HUD-innstillingene gjelder bare kartet på frontruten.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Vis BMW-innhold på begge skjermene. Du kan slå på telefonkartet igjen uten en ny patch.",
-    "Save the display choice, HUD size and position separately for this driver.": "Lagre skjermvalget og HUD-kartets størrelse og plassering separat for denne føreren.",
+    "Save the display choice and HUD map settings separately for this driver.": "Lagre skjermvalget og innstillingene for HUD-kartet separat for denne føreren.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Skjul BMWs svinganvisninger når telefonkartet vises. Du kan fortsatt bruke appens svingkort.",
     "See the next turn, distance and arrival time on the map during navigation.": "Under navigasjon vises neste sving, avstand og ankomsttid på kartet i instrumentpanelet.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skjul appens svingkort. Anvisninger fra telefonen kan fortsatt vises.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Velg først et alternativ med instrumentpanel under «Vis i» for å bruke innstillingen.",
     "Choose a position under Turn card before showing an example.": "Velg en plassering under «Svingkort» før du viser et eksempel.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Disse innstillingene krever en kompatibel CarPlay-patch. Sjekk CarPlay-statusen ovenfor.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Oppdater Instrumentpanel-renderer i Store. Kartet i instrumentpanelet er fortsatt tilgjengelig."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Oppdater Instrumentpanel-renderer i Store. Kartet i instrumentpanelet er fortsatt tilgjengelig.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Velg først Bruk patch under Android Auto. Deretter kan du justere zoom og svingkort.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Disse innstillingene krever en kompatibel Android Auto-patch. Sjekk statusen ovenfor."
   }
 }

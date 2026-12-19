@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Chỉ hiện bản đồ trên kính lái. Có thể chỉnh kích thước và vị trí ở bên dưới.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Hiện bản đồ trên cả hai màn hình. Cài đặt HUD chỉ ảnh hưởng đến bản đồ trên kính lái.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Hiện nội dung BMW trên cả hai màn hình. Bạn có thể bật lại bản đồ mà không cần bản vá mới.",
-    "Save the display choice, HUD size and position separately for this driver.": "Lưu riêng lựa chọn màn hình, kích thước và vị trí bản đồ HUD cho người lái này.",
+    "Save the display choice and HUD map settings separately for this driver.": "Lưu riêng lựa chọn màn hình và cài đặt bản đồ HUD cho người lái này.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Ẩn chỉ dẫn BMW khi có bản đồ điện thoại. Bạn vẫn dùng được thẻ rẽ của ứng dụng.",
     "See the next turn, distance and arrival time on the map during navigation.": "Khi dẫn đường, bảng đồng hồ hiển thị chỗ rẽ tiếp theo, khoảng cách và giờ đến.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Ẩn thẻ rẽ của ứng dụng. Chỉ dẫn từ điện thoại vẫn có thể xuất hiện.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Để dùng cài đặt này, hãy chọn bảng đồng hồ trong phần Hiển thị trên.",
     "Choose a position under Turn card before showing an example.": "Chọn vị trí trong phần Thẻ rẽ trước khi xem ví dụ.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Các cài đặt này cần bản vá CarPlay tương thích. Kiểm tra trạng thái CarPlay ở trên.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Cập nhật Trình hiển thị bảng đồng hồ trong Store. Bản đồ trên bảng đồng hồ vẫn dùng được."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Cập nhật Trình hiển thị bảng đồng hồ trong Store. Bản đồ trên bảng đồng hồ vẫn dùng được.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Chọn Áp dụng bản vá trong Android Auto để điều chỉnh mức thu phóng và thẻ rẽ.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Các cài đặt này cần bản vá Android Auto tương thích. Kiểm tra trạng thái ở trên."
   }
 }

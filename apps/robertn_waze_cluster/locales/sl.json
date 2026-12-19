@@ -81,7 +81,7 @@
     "Show on": "Prikaži na",
     "Cluster": "Armatura",
     "HUD (experimental)": "HUD (eksperimentalno)",
-    "Cluster and HUD (experimental)": "Oba zaslona (poskusno)",
+    "Cluster and HUD (experimental)": "Oba (eksperimentalno)",
     "Head-up display": "Zaslon HUD",
     "HUD map: {0}": "Zemljevid na HUD: {0}",
     "Showing": "Prikazano",
@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Zemljevid se prikaže samo na vetrobranskem steklu. Velikost in položaj nastavite spodaj.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Zemljevid se prikaže na obeh zaslonih. Nastavitve HUD veljajo samo za prikaz na steklu.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Na obeh zaslonih prikažite vsebine BMW. Zemljevid telefona lahko spet vklopite brez popravka.",
-    "Save the display choice, HUD size and position separately for this driver.": "Za tega voznika posebej shranite izbiro zaslona ter velikost in položaj zemljevida na HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Za tega voznika posebej shranite izbiro zaslona in nastavitve zemljevida na HUD.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Skrijte navodila BMW, ko je prikazan zemljevid telefona. Kartica zavoja aplikacije ostane na voljo.",
     "See the next turn, distance and arrival time on the map during navigation.": "Med vodenjem se na armaturi prikažejo naslednji zavoj, razdalja in čas prihoda.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skrijte kartico zavoja aplikacije. Navodila telefona lahko ostanejo vidna.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Za to nastavitev najprej izberite možnost z armaturo v meniju Prikaži na.",
     "Choose a position under Turn card before showing an example.": "Pred prikazom primera izberite položaj v meniju Kartica zavoja.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Te nastavitve zahtevajo združljiv popravek CarPlay. Zgoraj preverite stanje CarPlay.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V trgovini posodobite Izris na armaturi. Zemljevid na armaturi je še vedno na voljo."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikaciji Store posodobite Izris na armaturi. Zemljevid na armaturi je še vedno na voljo.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "V razdelku Android Auto izberite Uveljavi popravek, da nastavite povečavo in kartico zavoja.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Te nastavitve zahtevajo združljiv popravek Android Auto. Zgoraj preverite stanje."
   }
 }

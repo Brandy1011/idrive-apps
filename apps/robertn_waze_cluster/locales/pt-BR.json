@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "O mapa aparece só no para-brisa. Ajuste o tamanho e a posição mais abaixo.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "O mapa aparece nas duas telas. Os ajustes do HUD só afetam o mapa no para-brisa.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Volte a ver o conteúdo da BMW nas duas telas. Você pode reativar o mapa sem outro patch.",
-    "Save the display choice, HUD size and position separately for this driver.": "Salve a tela escolhida, o tamanho e a posição do mapa no HUD só para este motorista.",
+    "Save the display choice and HUD map settings separately for this driver.": "Salve a tela escolhida e os ajustes do mapa no HUD só para este motorista.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Oculte as orientações da BMW ao ver o mapa do celular. O card do app continua disponível.",
     "See the next turn, distance and arrival time on the map during navigation.": "Durante a navegação, o painel mostra a próxima manobra, a distância e a hora de chegada.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Oculte o card de manobra do app. As instruções do celular ainda podem aparecer.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Para usar este ajuste, selecione uma opção com o painel em “Mostrar em”.",
     "Choose a position under Turn card before showing an example.": "Escolha uma posição em “Card de manobra” antes de exibir o exemplo.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Esses ajustes exigem um patch compatível do CarPlay. Confira o status do CarPlay acima.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Atualize o Renderizador do painel na loja. O mapa do painel continua disponível."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Atualize o Renderizador do painel na Store. O mapa do painel continua disponível.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Em Android Auto, escolha Aplicar patch para ajustar o zoom e o card de manobra.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Esses ajustes exigem um patch compatível do Android Auto. Confira o status acima."
   }
 }

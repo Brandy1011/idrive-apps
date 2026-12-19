@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "La mappa appare solo sul parabrezza. Regola dimensioni e posizione più in basso.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "La mappa appare su entrambi gli schermi. Le impostazioni HUD valgono solo per il parabrezza.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Ripristina i contenuti BMW sui due schermi. Puoi riattivare la mappa senza un’altra patch.",
-    "Save the display choice, HUD size and position separately for this driver.": "Salva per questo conducente lo schermo scelto, le dimensioni e la posizione della mappa sull’HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Salva la scelta dello schermo e le impostazioni della mappa HUD per questo conducente.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Nascondi le indicazioni BMW quando appare la mappa del telefono. La scheda dell’app resta disponibile.",
     "See the next turn, distance and arrival time on the map during navigation.": "Durante la guida il quadro mostra la prossima svolta, la distanza e l’ora di arrivo.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Nascondi la scheda di svolta dell’app. Le indicazioni del telefono possono restare visibili.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Per usare questa impostazione scegli un’opzione con il quadro in «Mostra su».",
     "Choose a position under Turn card before showing an example.": "Scegli una posizione in «Scheda di svolta» prima di mostrare un esempio.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Queste impostazioni richiedono una patch CarPlay compatibile. Controlla lo stato di CarPlay sopra.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aggiorna Renderer del quadro nello Store. La mappa nel quadro resta disponibile."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aggiorna Renderer del quadro nello Store. La mappa nel quadro resta disponibile.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Seleziona Applica patch in Android Auto per regolare lo zoom e la scheda di svolta.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Queste impostazioni richiedono una patch Android Auto compatibile. Controlla lo stato sopra."
   }
 }

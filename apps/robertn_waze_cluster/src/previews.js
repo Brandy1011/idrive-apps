@@ -15,7 +15,7 @@ const MAIN = {
             { label: 'Off', image: 'off', text: 'Return both displays to BMW. You can bring the phone map back without patching again.' }
         ]
     },
-    wocProfile: { image: 'profile', text: 'Save the display choice, HUD size and position separately for this driver.' },
+    wocProfile: { image: 'profile', text: 'Save the display choice and HUD map settings separately for this driver.' },
     wocGuide: { image: 'turn-box', text: "Hide BMW's turn box over the map. The app's turn card stays available." },
     wocTurnCard: {
         image: 'card-top',
@@ -68,7 +68,9 @@ const HINTS = {
     cluster: 'To use this setting, first select a cluster option under Show on.',
     example: 'Choose a position under Turn card before showing an example.',
     carplay: 'Check the CarPlay status above. These map settings need a supported patch.',
-    hudDisabled: 'Update Cluster renderer in the Store. You can still use the map on the cluster.'
+    hudDisabled: 'Update Cluster renderer in the Store. You can still use the map on the cluster.',
+    aaPatch: 'Choose Patch under Android Auto first. You can then adjust zoom and the turn card.',
+    aaStatus: 'These settings need a compatible Android Auto patch. Check the status above.'
 };
 
 module.exports = { MAIN, LOGS, HINTS };

@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Ο χάρτης εμφανίζεται μόνο στο παρμπρίζ. Ρυθμίστε το μέγεθος και τη θέση πιο κάτω.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Ο χάρτης εμφανίζεται και στις δύο οθόνες. Οι ρυθμίσεις HUD αφορούν μόνο το παρμπρίζ.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Επαναφέρετε το περιεχόμενο BMW στις δύο οθόνες. Ο χάρτης επανέρχεται χωρίς νέα διόρθωση.",
-    "Save the display choice, HUD size and position separately for this driver.": "Αποθηκεύστε χωριστά για αυτόν τον οδηγό την οθόνη, το μέγεθος και τη θέση του χάρτη στο HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Αποθηκεύστε χωριστά για αυτόν τον οδηγό την επιλογή οθόνης και τις ρυθμίσεις χάρτη HUD.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Κρύψτε τις οδηγίες BMW όταν φαίνεται ο χάρτης του τηλεφώνου. Η κάρτα της εφαρμογής παραμένει διαθέσιμη.",
     "See the next turn, distance and arrival time on the map during navigation.": "Στην πλοήγηση ο πίνακας οργάνων δείχνει την επόμενη στροφή, την απόσταση και την ώρα άφιξης.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Κρύψτε την κάρτα στροφής της εφαρμογής. Οι οδηγίες του τηλεφώνου μπορεί να παραμείνουν ορατές.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Για αυτή τη ρύθμιση επιλέξτε πρώτα τα όργανα στο «Εμφάνιση σε».",
     "Choose a position under Turn card before showing an example.": "Επιλέξτε θέση στην «Κάρτα στροφής» πριν δείτε το παράδειγμα.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Απαιτείται συμβατή διόρθωση CarPlay. Ελέγξτε την κατάσταση CarPlay πιο πάνω.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Ενημερώστε τη Μηχανή απόδοσης πίνακα οργάνων στο Store. Ο χάρτης οργάνων παραμένει διαθέσιμος."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Ενημερώστε τη Μηχανή απόδοσης πίνακα οργάνων στο Store. Ο χάρτης οργάνων παραμένει διαθέσιμος.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Στο Android Auto επιλέξτε «Εφαρμογή διόρθωσης» για να ρυθμίσετε το ζουμ και την κάρτα στροφής.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Απαιτείται συμβατή διόρθωση Android Auto. Ελέγξτε την κατάσταση πιο πάνω."
   }
 }

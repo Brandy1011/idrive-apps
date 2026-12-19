@@ -129,13 +129,13 @@ def draw_preview(name):
             line(325, 360, 631, 60, colour=RED, width=12)
     elif name.startswith('card-') or name == 'phone-card':
         route(478, 210, 386, 314)
-        if name == 'card-bottom':
+        if name in ('card-bottom', 'phone-card'):
             card(478, 320, True)
-        else:
-            hide = name in ('phone-card', 'card-off')
-            card(478, 102, colour=DIM if hide else RED)
-            if hide:
-                line(339, 172, 617, 47, colour=RED, width=11)
+        if name == 'card-top':
+            card(478, 102)
+        elif name in ('card-off', 'phone-card'):
+            card(478, 102, colour=DIM)
+            line(339, 172, 617, 47, colour=RED, width=11)
     elif name in ('phone-patch', 'phone-unpatch'):
         rect(213, 71, 142, 278, 18, WHITE, PANEL, 7)
         line(261, 96, 307, 96, colour=DIM)

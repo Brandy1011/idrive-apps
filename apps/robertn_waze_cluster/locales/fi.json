@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Näytä kartta vain tuulilasissa. Voit säätää kokoa ja sijaintia alempana.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Näytä kartta molemmissa näytöissä. HUD-asetukset koskevat vain tuulilasin karttaa.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Näytä BMW:n sisältö molemmissa näytöissä. Puhelimen kartan saa takaisin ilman uutta korjausta.",
-    "Save the display choice, HUD size and position separately for this driver.": "Tallenna näyttövalinta sekä HUD-kartan koko ja sijainti erikseen tälle kuljettajalle.",
+    "Save the display choice and HUD map settings separately for this driver.": "Tallenna näyttövalinta ja HUD-kartan asetukset erikseen tälle kuljettajalle.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Piilota BMW:n ajo-ohjeet puhelimen kartan ajaksi. Voit yhä käyttää sovelluksen käännöskorttia.",
     "See the next turn, distance and arrival time on the map during navigation.": "Opastuksen aikana mittariston kartalla näkyvät seuraava käännös, etäisyys ja saapumisaika.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Piilota sovelluksen käännöskortti. Puhelimen omat ohjeet voivat yhä näkyä.",
@@ -142,7 +142,7 @@
     "Keep a dark background on the cluster map, even in daylight.": "Pidä mittariston kartan tausta tummana myös päivällä.",
     "Match Apple Maps to the centre screen when your iPhone next connects.": "Näytä Applen Kartat kuten keskinäytössä. Ota muutos käyttöön yhdistämällä iPhone uudelleen.",
     "Enable the Android Auto map. Set zoom and turn card preferences before restarting iDrive.": "Ota Android Auto -kartta käyttöön. Säädä zoomaus ja käännöskortti ennen iDriven uudelleenkäynnistystä.",
-    "The Android Auto map stays off after updates until you choose Patch again.": "Android Auto-kartta pysyy poissa myös päivitysten jälkeen, kunnes valitset Asenna korjaus.",
+    "The Android Auto map stays off after updates until you choose Patch again.": "Android Auto -kartta pysyy poissa myös päivitysten jälkeen, kunnes valitset Asenna korjaus.",
     "Move left for more map or right for larger text. Restart iDrive to apply the change.": "Vasemmalle näet enemmän karttaa, oikealle isompaa tekstiä. Käynnistä iDrive uudelleen.",
     "Hide the Google Maps card to avoid duplicate directions. Restart iDrive to apply the change.": "Piilota Google Mapsin kortti, jotta ohjeet eivät näy kahdesti. Muutos tulee voimaan käynnistyksessä.",
     "Apply all pending changes. Your phone will disconnect while iDrive restarts.": "Ota odottavat muutokset käyttöön. Puhelinyhteys katkeaa iDriven käynnistyessä uudelleen.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Valitse ensin Näytä-kohdasta mittaristo, jotta voit käyttää tätä asetusta.",
     "Choose a position under Turn card before showing an example.": "Valitse käännöskortin sijainti ennen esimerkin näyttämistä.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Nämä asetukset vaativat yhteensopivan CarPlay-korjauksen. Tarkista CarPlayn tila yllä.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Päivitä Mittariston piirtäjä kaupassa. Voit yhä käyttää mittariston karttaa."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Päivitä Mittariston piirtäjä Store-sovelluksessa. Voit yhä käyttää mittariston karttaa.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Valitse ensin Android Auto -kohdasta Asenna korjaus. Säädä sitten zoomausta ja käännöskorttia.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Asetukset vaativat yhteensopivan Android Auto -korjauksen. Tarkista tila yllä."
   }
 }

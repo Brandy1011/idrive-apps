@@ -345,7 +345,7 @@ async function main() {
             const selection = item.choices ? item.choices[row.cells.SelectedItem] : item;
             const caption = name.startsWith('wocHud') ? HINTS.hud
                 : name.startsWith('wocCp') ? HINTS.carplay
-                : ['wocAaZoom', 'wocAaCard'].includes(name) ? MAIN.wocAaEnable.text : item.text;
+                : ['wocAaZoom', 'wocAaCard'].includes(name) ? HINTS.aaPatch : item.text;
             row.emit('focus', item.choices ? { row: 0xffffffff } : { value: 1 });
             expectPreview(selection, caption);
             if (row.desc.type === 'valueList') {
@@ -414,7 +414,7 @@ async function main() {
             JSON.stringify(aaRow()) === JSON.stringify([true, false, false, false]) && zoom.text === 'Zoom: —' && zoom.cells['0:Value'] === 0 &&
             byName.wocAaCard.text === "Hide phone's turn card" && byName.wocAaCard.selected === false);
         zoom.emit('focus', { value: true });
-        expectPreview(MAIN.wocAaZoom, MAIN.wocAaEnable.text);
+        expectPreview(MAIN.wocAaZoom, HINTS.aaPatch);
         byName.wocAaEnable.emit('action');
         await until('Android Auto armed, waiting for the restart; Zoom and the card offered meanwhile', () =>
             byName.wocAaStatus.text === 'Status: Patched after restart' && JSON.stringify(aaRow()) === JSON.stringify([false, true, true, true]) &&
@@ -460,12 +460,24 @@ async function main() {
         await until('not supported', () => byName.wocAaStatus.text === 'Status: Not supported — this cluster' &&
             JSON.stringify(aaRow()) === JSON.stringify([false, false, false, false]) && byName.wocRestart.visible === false &&
             zoom.text === 'Zoom: \u2014' && zoom.cells['0:Value'] === 0);
+        expectPreview(MAIN.wocAaZoom, HINTS.aaStatus);
+        card.emit('focus', { value: true });
+        expectPreview(MAIN.wocAaCard, HINTS.aaStatus);
         await sleep(450);
         zoom.turn(1);
         await until('a greyed slider turned: back where it was', () => zoom.cells['0:Value'] === 0);
         await sleep(600);
         assert.strictEqual(patch.count('aa-density'), 2, 'nothing sent');
-        patch.aa = { state: 'patched', dpi: 160, density: 160, densities: [150, 400, 10] };
+        patch.aa = { state: 'patched', pending: 'revert', dpi: 160, density: 160, diskCard: 'shown', densities: [150, 400, 10] };
+        patch.announce('patched', 'high', null);
+        await until('removal pending', () => byName.wocAaStatus.text === 'Status: Removed after restart' && !card.enabled);
+        expectPreview(MAIN.wocAaCard, HINTS.aaStatus);
+        delete patch.aa.pending;
+        patch.aa.changeAt = Date.now() + 5000;
+        patch.announce('patched', 'high', null);
+        await until('temporary delay', () => byName.wocAaStatus.text === 'Status: Patched' && !card.enabled);
+        expectPreview(MAIN.wocAaCard);
+        delete patch.aa.changeAt;
         patch.announce('patched', 'high', null);
         console.log('ok   Android Auto: its own line, Patch, Remove patch, the Zoom slider and the Hide phone\'s turn card checkbox with their values, marked while waiting; ' +
             'a turn shown at once and sent once it rests, a refused one back to patchd\'s; not supported on this cluster: every row greyed');

@@ -124,7 +124,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "De kaart verschijnt alleen op de voorruit. Pas de grootte en positie verderop aan.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "De kaart staat op beide schermen. De HUD-instellingen gelden alleen voor de kaart op de voorruit.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Toon BMW-inhoud op beide schermen. De telefoonkaart kan zonder nieuwe patch weer aan.",
-    "Save the display choice, HUD size and position separately for this driver.": "Bewaar de schermkeuze en de grootte en positie van de HUD-kaart voor deze bestuurder.",
+    "Save the display choice and HUD map settings separately for this driver.": "Bewaar de schermkeuze en de instellingen van de HUD-kaart apart voor deze bestuurder.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Verberg de BMW-aanwijzingen als de telefoonkaart zichtbaar is. De afslagkaart van de app blijft beschikbaar.",
     "See the next turn, distance and arrival time on the map during navigation.": "Tijdens navigatie toont het paneel de volgende afslag, de afstand en de aankomsttijd.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Verberg de afslagkaart van de app. De telefoon kan nog steeds aanwijzingen tonen.",
@@ -158,6 +158,8 @@
     "To use this setting, first select a cluster option under Show on.": "Kies bij ‘Tonen in’ eerst een optie met het paneel om deze instelling te gebruiken.",
     "Choose a position under Turn card before showing an example.": "Kies bij ‘Afslagkaart’ een positie voordat u een voorbeeld bekijkt.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Deze instellingen vereisen een geschikte CarPlay-patch. Controleer hierboven de CarPlay-status.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Werk Instrumentpaneel-renderer bij in de Store. De kaart op het paneel blijft beschikbaar."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Werk Instrumentpaneel-renderer bij in de Store. De kaart op het paneel blijft beschikbaar.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Kies eerst Patchen onder Android Auto om de zoom en de afslagkaart in te stellen.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Deze instellingen vereisen een geschikte Android Auto-patch. Controleer hierboven de status."
   }
 }

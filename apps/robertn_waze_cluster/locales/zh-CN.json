@@ -124,7 +124,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "仅在挡风玻璃上显示地图。可在下方调整大小和位置。",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "两个屏幕均显示地图。抬头显示设置只影响挡风玻璃上的地图。",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "两个屏幕均恢复显示宝马内容。再次显示手机地图时无需重新应用补丁。",
-    "Save the display choice, HUD size and position separately for this driver.": "为此驾驶员单独保存屏幕选择以及抬头显示地图的大小和位置。",
+    "Save the display choice and HUD map settings separately for this driver.": "为此驾驶员单独保存屏幕选择和抬头显示地图的设置。",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "显示手机地图时隐藏宝马转向提示。仍可使用本应用的转向卡片。",
     "See the next turn, distance and arrival time on the map during navigation.": "导航时，仪表盘地图会显示下一次转向、距离和到达时间。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "隐藏本应用的转向卡片。手机提供的指引仍可能显示。",
@@ -153,11 +153,13 @@
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "将地图日志和最近的 iDrive 消息保存到同一文件，作为问题报告的附件。",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "打开车载 Wi-Fi 热点并连接手机，即可下载已保存的日志。",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "连接车载 Wi-Fi 热点后，扫描二维码或打开所示地址下载日志。",
-    "You can still choose Save logs to report a problem without a capture.": "即使未能抓取数据，您仍可选择“保存日志”，将日志附在问题报告中。",
+    "You can still choose Save logs to report a problem without a capture.": "即使采集失败，仍可选择“保存日志”，将日志附在问题报告中。",
     "To adjust the windscreen map, first select a HUD option under Show on.": "要调整挡风玻璃上的地图，请先在“显示位置”中选择包含 HUD 的选项。",
     "To use this setting, first select a cluster option under Show on.": "要使用此设置，请先在“显示位置”中选择包含仪表盘的选项。",
     "Choose a position under Turn card before showing an example.": "请先在“转向卡片”中选择位置，再查看示例。",
     "Check the CarPlay status above. These map settings need a supported patch.": "这些设置需要兼容的 CarPlay 补丁。请查看上方的 CarPlay 状态。",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "请在商店中更新“仪表盘渲染器”。仪表盘地图仍可使用。"
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "请在应用商店中更新“仪表盘渲染器”。仪表盘地图仍可使用。",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "在 Android Auto 下选择“应用补丁”，即可调整缩放和转向卡片。",
+    "These settings need a compatible Android Auto patch. Check the status above.": "这些设置需要兼容的 Android Auto 补丁。请查看上方的状态。"
   }
 }

@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "フロントガラスだけに地図を表示します。下の設定で大きさと位置を調整できます。",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "両方に地図を表示します。HUDの設定はフロントガラスの地図だけに反映されます。",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "両方の画面をBMWの表示に戻します。パッチの再適用なしでスマートフォンの地図に戻せます。",
-    "Save the display choice, HUD size and position separately for this driver.": "表示先とHUDの地図の大きさ、位置をこのドライバー専用の設定として保存します。",
+    "Save the display choice and HUD map settings separately for this driver.": "表示先とHUDの地図設定をこのドライバー専用の設定として保存します。",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "地図の表示中はBMWの右左折案内を隠します。アプリの案内カードは引き続き使えます。",
     "See the next turn, distance and arrival time on the map during navigation.": "ルート案内中はメーターの地図に次の曲がり角、距離、到着時刻が表示されます。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "アプリの案内カードを隠します。スマートフォンの案内は表示される場合があります。",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "この設定を使うには、まず「表示先」でメーターを含む項目を選びます。",
     "Choose a position under Turn card before showing an example.": "例を表示する前に「案内カード」で位置を選びます。",
     "Check the CarPlay status above. These map settings need a supported patch.": "対応するCarPlayパッチが必要です。上のCarPlayの状態を確認してください。",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "ストアでメーターレンダラーを更新してください。メーターの地図は引き続き使えます。"
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Storeでメーターレンダラーを更新してください。メーターの地図は引き続き使えます。",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Android Autoで「パッチを適用」を選ぶと、ズームと案内カードを設定できます。",
+    "These settings need a compatible Android Auto patch. Check the status above.": "この設定には対応するAndroid Autoパッチが必要です。上の状態を確認してください。"
   }
 }

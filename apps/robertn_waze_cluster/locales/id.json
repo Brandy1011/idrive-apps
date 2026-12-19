@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Tampilkan peta hanya di kaca depan. Atur ukuran dan posisinya di bawah.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Peta tampil di kedua layar. Pengaturan HUD hanya memengaruhi peta di kaca depan.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Tampilkan konten BMW di kedua layar. Peta ponsel bisa diaktifkan lagi tanpa patch baru.",
-    "Save the display choice, HUD size and position separately for this driver.": "Simpan pilihan layar serta ukuran dan posisi peta HUD khusus untuk pengemudi ini.",
+    "Save the display choice and HUD map settings separately for this driver.": "Simpan pilihan layar dan pengaturan peta HUD khusus untuk pengemudi ini.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Sembunyikan petunjuk BMW saat peta ponsel tampil. Kartu belokan aplikasi tetap tersedia.",
     "See the next turn, distance and arrival time on the map during navigation.": "Saat navigasi aktif, panel menampilkan belokan berikutnya, jarak, dan waktu tiba.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Sembunyikan kartu belokan aplikasi. Petunjuk dari ponsel masih bisa muncul.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Untuk pengaturan ini, pilih opsi panel di bagian Tampilkan di.",
     "Choose a position under Turn card before showing an example.": "Pilih posisi di bagian Kartu belokan sebelum menampilkan contoh.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Pengaturan ini memerlukan patch CarPlay yang sesuai. Periksa status CarPlay di atas.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Perbarui Perender panel instrumen di Store. Peta di panel instrumen tetap dapat digunakan."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Perbarui Perender panel instrumen di Store. Peta di panel instrumen tetap dapat digunakan.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Pilih Terapkan patch di bagian Android Auto untuk mengatur zoom dan kartu belokan.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Pengaturan ini memerlukan patch Android Auto yang sesuai. Periksa status di atas."
   }
 }

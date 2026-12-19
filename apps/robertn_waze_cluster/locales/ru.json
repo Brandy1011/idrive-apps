@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Карта видна только на лобовом стекле. Ниже можно настроить её размер и положение.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Карта видна на обоих экранах. Настройки HUD влияют только на карту на стекле.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Верните данные BMW на оба экрана. Чтобы снова вывести карту телефона, новый патч не нужен.",
-    "Save the display choice, HUD size and position separately for this driver.": "Сохраните выбор экрана, размер и положение карты на HUD отдельно для этого водителя.",
+    "Save the display choice and HUD map settings separately for this driver.": "Сохраните выбор экрана и настройки карты на HUD отдельно для этого водителя.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Скрывайте подсказки BMW при показе карты телефона. Карточка манёвра приложения останется доступна.",
     "See the next turn, distance and arrival time on the map during navigation.": "Во время навигации на приборной панели видны следующий манёвр, расстояние и время прибытия.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Скройте карточку манёвра приложения. Подсказки телефона могут остаться на карте.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Сначала выберите вариант с приборной панелью в разделе «Показывать на».",
     "Choose a position under Turn card before showing an example.": "Перед показом примера выберите положение в разделе «Карточка манёвра».",
     "Check the CarPlay status above. These map settings need a supported patch.": "Для этих настроек нужен совместимый патч CarPlay. Проверьте статус CarPlay выше.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Обновите «Рендерер приборной панели» в магазине. Карта на панели по-прежнему доступна."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Обновите «Рендерер приборной панели» в Store. Карта на панели по-прежнему доступна.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Выберите «Применить патч» в разделе Android Auto, чтобы настроить масштаб и карточку манёвра.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Для этих настроек нужен совместимый патч Android Auto. Проверьте статус выше."
   }
 }

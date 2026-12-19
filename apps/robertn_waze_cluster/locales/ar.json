@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "اعرض الخريطة على الزجاج الأمامي فقط. يمكنك ضبط حجمها وموضعها أدناه.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "تظهر الخريطة على الشاشتين. لا تؤثر إعدادات HUD إلا في الخريطة على الزجاج الأمامي.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "اعرض محتوى BMW على الشاشتين. يمكنك استعادة خريطة الهاتف دون تصحيح جديد.",
-    "Save the display choice, HUD size and position separately for this driver.": "احفظ اختيار الشاشة وحجم خريطة HUD وموضعها لهذا السائق بشكل مستقل.",
+    "Save the display choice and HUD map settings separately for this driver.": "احفظ اختيار الشاشة وإعدادات خريطة HUD لهذا السائق بشكل مستقل.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "أخفِ إرشادات BMW أثناء عرض خريطة الهاتف. تظل بطاقة المنعطف في التطبيق متاحة.",
     "See the next turn, distance and arrival time on the map during navigation.": "أثناء الملاحة، تعرض لوحة العدادات المنعطف التالي والمسافة ووقت الوصول.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "أخفِ بطاقة المنعطف الخاصة بالتطبيق. قد تظل إرشادات الهاتف ظاهرة.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "لاستخدام هذا الإعداد، اختر أولاً خيارًا يتضمن لوحة العدادات ضمن «عرض على».",
     "Choose a position under Turn card before showing an example.": "اختر موضعًا ضمن «بطاقة المنعطف» قبل عرض المثال.",
     "Check the CarPlay status above. These map settings need a supported patch.": "تتطلب هذه الإعدادات تصحيح CarPlay متوافقًا. تحقق من حالة CarPlay أعلاه.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "حدّث «عارض لوحة العدادات» في المتجر. تظل خريطة العدادات متاحة."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "حدّث «عارض لوحة العدادات» في تطبيق Store. تظل خريطة العدادات متاحة.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "اختر «تطبيق التصحيح» ضمن Android Auto لتتمكن من ضبط التكبير وبطاقة المنعطف.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "تحتاج هذه الإعدادات إلى تصحيح متوافق مع Android Auto. تحقّق من الحالة أعلاه."
   }
 }

@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "המפה תוצג רק על השמשה הקדמית. אפשר לכוון את הגודל והמיקום בהמשך.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "המפה תוצג בשני הצגים. הגדרות HUD משפיעות רק על המפה בשמשה הקדמית.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "הצגת תוכן BMW בשני הצגים. אפשר לחזור למפת הטלפון בלי להחיל שוב את התיקון.",
-    "Save the display choice, HUD size and position separately for this driver.": "שמירת בחירת הצג, הגודל והמיקום של מפת HUD בנפרד לנהג זה.",
+    "Save the display choice and HUD map settings separately for this driver.": "שמירת בחירת הצג והגדרות מפת ה־HUD בנפרד לנהג זה.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "הסתרת ההנחיות של BMW כשמפת הטלפון מוצגת. כרטיס הפנייה של היישום נשאר זמין.",
     "See the next turn, distance and arrival time on the map during navigation.": "בזמן הניווט מוצגים בלוח המחוונים הפנייה הבאה, המרחק ושעת ההגעה.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "הסתרת כרטיס הפנייה של היישום. ייתכן שהנחיות מהטלפון עדיין יוצגו.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "כדי להשתמש בהגדרה זו, יש לבחור תחילה בלוח המחוונים תחת ״הצגה על״.",
     "Choose a position under Turn card before showing an example.": "יש לבחור מיקום תחת ״כרטיס פנייה״ לפני הצגת דוגמה.",
     "Check the CarPlay status above. These map settings need a supported patch.": "הגדרות אלה דורשות תיקון תואם של CarPlay. יש לבדוק את מצב CarPlay למעלה.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "עדכנו בחנות את מנוע התצוגה של לוח המחוונים. המפה בלוח המחוונים עדיין זמינה."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "עדכנו ביישום Store את מנוע התצוגה של לוח המחוונים. המפה בלוח המחוונים עדיין זמינה.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "יש לבחור תחילה בהחלת תיקון תחת Android Auto כדי להתאים את הזום ואת כרטיס הפנייה.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "להגדרות אלה דרוש תיקון תואם של Android Auto. יש לבדוק את המצב למעלה."
   }
 }

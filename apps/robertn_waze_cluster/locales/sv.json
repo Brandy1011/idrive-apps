@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Visa kartan enbart på vindrutan. Du kan justera storlek och läge längre ned.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Kartan visas på båda skärmarna. HUD-inställningarna gäller bara kartan på vindrutan.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Visa BMW:s innehåll på båda skärmarna. Mobilens karta kan aktiveras igen utan ny patch.",
-    "Save the display choice, HUD size and position separately for this driver.": "Spara skärmvalet samt HUD-kartans storlek och läge separat för den här föraren.",
+    "Save the display choice and HUD map settings separately for this driver.": "Spara skärmvalet och inställningarna för HUD-kartan separat för den här föraren.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Dölj BMW:s svänganvisningar när mobilens karta visas. Appens svängkort kan fortfarande användas.",
     "See the next turn, distance and arrival time on the map during navigation.": "Under navigering visar kartan i kombiinstrumentet nästa sväng, avstånd och ankomsttid.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Dölj appens svängkort. Anvisningar från mobilen kan fortfarande visas.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Välj först ett alternativ med kombiinstrument under ”Visa i” för att använda inställningen.",
     "Choose a position under Turn card before showing an example.": "Välj en placering under ”Svängkort” innan du visar ett exempel.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Dessa inställningar kräver en kompatibel CarPlay-patch. Kontrollera CarPlay-statusen ovan.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Uppdatera Kombiinstrumentets renderare i Store. Kartan i kombiinstrumentet är kvar."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Uppdatera Kombiinstrumentets renderare i Store. Kartan i kombiinstrumentet är kvar.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Välj först Patcha under Android Auto. Justera sedan zoom och svängkort.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Dessa inställningar kräver en kompatibel Android Auto-patch. Kontrollera statusen ovan."
   }
 }

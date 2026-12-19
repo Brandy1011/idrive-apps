@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "La carte apparaît sur le pare-brise uniquement. Réglez sa taille et sa position plus bas.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "La carte apparaît sur les deux écrans. Les réglages du HUD ne concernent que le pare-brise.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Les deux écrans affichent le contenu BMW. La carte du téléphone reste disponible sans autre correctif.",
-    "Save the display choice, HUD size and position separately for this driver.": "Mémorisez pour ce conducteur le choix de l’écran, la taille et la position de la carte sur le HUD.",
+    "Save the display choice and HUD map settings separately for this driver.": "Mémorisez pour ce conducteur le choix de l’écran et les réglages de la carte du HUD.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Masquez les indications BMW sur la carte du téléphone. La carte de manœuvre de l’application reste offerte.",
     "See the next turn, distance and arrival time on the map during navigation.": "En guidage, le combiné affiche la prochaine manœuvre, la distance et l’heure d’arrivée.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Masquez la carte de manœuvre de l’application. Le téléphone peut encore afficher ses indications.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Pour ce réglage, choisissez une option avec le combiné dans « Afficher sur ».",
     "Choose a position under Turn card before showing an example.": "Choisissez une position dans « Carte de manœuvre » avant d’afficher un exemple.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Ces réglages exigent un correctif CarPlay compatible. Vérifiez l’état de CarPlay ci-dessus.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Mettez à jour « Rendu du combiné » dans la boutique. La carte du combiné reste disponible."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Mettez à jour « Rendu du combiné » dans le Store. La carte du combiné reste disponible.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Dans Android Auto, choisissez « Appliquer le correctif » pour régler le zoom et la carte de manœuvre.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Ces réglages exigent un correctif Android Auto compatible. Vérifiez l’état ci-dessus."
   }
 }

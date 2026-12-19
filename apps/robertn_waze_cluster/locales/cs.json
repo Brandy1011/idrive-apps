@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "Mapa se zobrazí jen na čelním skle. Velikost a polohu můžete upravit níže.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "Mapa se zobrazí na obou displejích. Nastavení HUD se týká jen mapy na skle.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Na obou displejích se zobrazí obsah BMW. Mapu telefonu lze obnovit bez nové opravy.",
-    "Save the display choice, HUD size and position separately for this driver.": "Uložte volbu displeje, velikost a polohu mapy na HUD zvlášť pro tohoto řidiče.",
+    "Save the display choice and HUD map settings separately for this driver.": "Uložte volbu displeje a nastavení mapy na HUD zvlášť pro tohoto řidiče.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Při zobrazení mapy z telefonu skryjte pokyny BMW. Karta odbočení aplikace zůstane dostupná.",
     "See the next turn, distance and arrival time on the map during navigation.": "Při navigaci uvidíte na štítu příští odbočení, vzdálenost a čas příjezdu.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skryjte kartu odbočení aplikace. Pokyny z telefonu se mohou zobrazovat dál.",
@@ -156,6 +156,8 @@
     "To use this setting, first select a cluster option under Show on.": "Pro toto nastavení nejprve v nabídce Zobrazit na zvolte možnost se štítem.",
     "Choose a position under Turn card before showing an example.": "Před zobrazením ukázky vyberte polohu v nabídce Karta odbočení.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Tato nastavení vyžadují podporovanou opravu CarPlay. Zkontrolujte výše stav CarPlay.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V obchodě aktualizujte Renderer přístrojového štítu. Mapa na štítu je dál dostupná."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikaci Store aktualizujte Renderer přístrojového štítu. Mapa na štítu je dál dostupná.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Nejprve v části Android Auto zvolte Použít opravu. Pak lze nastavit přiblížení a kartu odbočení.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Nastavení vyžaduje kompatibilní opravu Android Auto. Zkontrolujte stav výše."
   }
 }

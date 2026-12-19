@@ -122,7 +122,7 @@
     "Show the map on the windscreen only. You can adjust its size and position below.": "El mapa aparece solo en el parabrisas. Más abajo puedes ajustar su tamaño y posición.",
     "Use both displays. Adjusting the HUD map won't change the cluster map.": "El mapa aparece en ambas pantallas. Los ajustes del HUD solo afectan al parabrisas.",
     "Return both displays to BMW. You can bring the phone map back without patching again.": "Vuelve al contenido de BMW en ambas pantallas. Puedes recuperar el mapa sin aplicar otro parche.",
-    "Save the display choice, HUD size and position separately for this driver.": "Guarda la pantalla elegida, el tamaño y la posición del mapa en el HUD para este conductor.",
+    "Save the display choice and HUD map settings separately for this driver.": "Guarda la pantalla elegida y los ajustes del mapa del HUD para este conductor.",
     "Hide BMW's turn box over the map. The app's turn card stays available.": "Oculta los giros de BMW al ver el mapa del teléfono. Puedes seguir usando la tarjeta de la app.",
     "See the next turn, distance and arrival time on the map during navigation.": "Durante la navegación, el cuadro muestra el próximo giro, la distancia y la hora de llegada.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Oculta la tarjeta de la app. Las indicaciones del teléfono pueden seguir apareciendo.",
@@ -151,11 +151,13 @@
     "Save the map logs and recent iDrive messages in one file to attach to a problem report.": "Guarda los registros del mapa y los mensajes recientes de iDrive en un archivo para adjuntarlo al informe.",
     "Turn on the car's Wi-Fi hotspot. Connect your phone to it to download saved logs.": "Activa el punto de acceso Wi-Fi del coche y conecta el teléfono para descargar los registros.",
     "Connect to the car's Wi-Fi hotspot. Scan the code or open the address to download the logs.": "Conéctate al Wi-Fi del coche. Escanea el código o abre la dirección para descargar los registros.",
-    "You can still choose Save logs to report a problem without a capture.": "Incluso sin captura, puede usar «Guardar registros» para informar del problema.",
+    "You can still choose Save logs to report a problem without a capture.": "Incluso sin captura, puedes usar «Guardar registros» para informar del problema.",
     "To adjust the windscreen map, first select a HUD option under Show on.": "Para ajustar el mapa del parabrisas, elige una opción con HUD en «Mostrar en».",
     "To use this setting, first select a cluster option under Show on.": "Para usar este ajuste, elige una opción con el cuadro en «Mostrar en».",
     "Choose a position under Turn card before showing an example.": "Elige una posición en «Tarjeta de maniobra» antes de mostrar el ejemplo.",
     "Check the CarPlay status above. These map settings need a supported patch.": "Estos ajustes requieren un parche de CarPlay compatible. Comprueba el estado de CarPlay más arriba.",
-    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Actualice el Renderizador del cuadro en la tienda. El mapa del cuadro sigue disponible."
+    "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Actualiza el Renderizador del cuadro en Store. El mapa del cuadro sigue disponible.",
+    "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Elige «Aplicar parche» en Android Auto para ajustar el zoom y la tarjeta de maniobra.",
+    "These settings need a compatible Android Auto patch. Check the status above.": "Estos ajustes requieren un parche compatible con Android Auto. Comprueba el estado más arriba."
   }
 }
