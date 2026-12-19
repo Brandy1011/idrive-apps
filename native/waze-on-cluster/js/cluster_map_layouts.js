@@ -55,6 +55,7 @@ function exchange(msg, opts, cb) {
             let ev;
             try { ev = JSON.parse(line); } catch (e) { continue; }
             if (ev.ev === 'refused' && ev.cmd === msg.cmd) return finish(new Error(ev.reason || 'refused'));
+            if (ev.ev === 'refused' && ev.cmd === undefined && typeof ev.why === 'string') return finish(new Error(ev.why));
             if (ev.ev === msg.cmd + '-reply' || ev.ev === 'layout-claimed-reply')
                 return finish(ev.ok ? null : new Error(ev.reason || 'refused'));
             if (ev.ev === 'layout-claim' && ev.cmd === msg.cmd && typeof ev.path === 'string' && /^[0-9a-f]{32}$/.test(ev.code)) {

@@ -519,9 +519,9 @@ ok('codes in all: past ' + C.MAX_ALL + ', a new connection\'s ask refused with w
 var own = cl.ask('my.app', {}, 'peer-h0');
 ok('codes in all: a connection with codes open: its own oldest goes', own.code && !cl.open[many[0].code] && cl.open[many[1].code]);
 t += C.TTL_MS + 1;
-var big = { cmd: 'layout-set', layouts: [], pad: new Array(1024 * 1024 - 64).join('x') }, bigs = [];
-for (k = 0; k < 3; k++) bigs.push(cl.ask('my.app', big, 'peer-i' + k));
-var big4 = cl.ask('my.app', big, 'peer-j'), big5 = cl.ask('my.app', big, 'peer-k');
+var big = { cmd: 'layout-set', layouts: [] }, MB = 1024 * 1024 - 64, bigs = [];
+for (k = 0; k < 3; k++) bigs.push(cl.ask('my.app', big, 'peer-i' + k, MB));
+var big4 = cl.ask('my.app', big, 'peer-j', MB), big5 = cl.ask('my.app', big, 'peer-k', MB);
 ok('bytes in all: ' + (C.MAX_BYTES >> 20) + ' MiB of changes wait at most, the next refused',
    bigs.every(function (b) { return b.code; }) && big4.code && /too many runtime registrations/.test(big5.reason));
 /* codes and owners that are an object's own names */

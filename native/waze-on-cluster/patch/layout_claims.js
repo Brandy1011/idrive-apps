@@ -50,11 +50,13 @@ function Claims(o) {
     if (o.prepare) o.prepare(this.dir);
 }
 
-/* A code for owner's change `what`, asked over the connection `peer`:
- * { code, path }, or { reason } when every code open is another
- * connection's and no more fit. */
-Claims.prototype.ask = function (owner, what, peer) {
-    var self = this, now = this.now(), bytes = JSON.stringify(what === undefined ? null : what).length;
+/* A code for owner's change `what`, asked over the connection `peer` in a
+ * line of `bytes` bytes (what it holds while it waits): { code, path }, or
+ * { reason } when every code open is another connection's and no more
+ * fit. */
+Claims.prototype.ask = function (owner, what, peer, bytes) {
+    var self = this, now = this.now();
+    bytes = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
     Object.keys(this.open).forEach(function (c) { if (now - self.open[c].at >= TTL_MS) self.forget(c); });
     var mine = Object.keys(this.open).filter(function (c) { return self.open[c].peer === peer; });
     mine.sort(function (a, b) { return self.open[a].at - self.open[b].at; });

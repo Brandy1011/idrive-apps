@@ -3140,7 +3140,16 @@ function peerOf(sock) {
     }
     return sock.layoutPeer;
 }
-function layoutCmd(msg, sock) {
+/* A layouts command from a line of `bytes` bytes. Whatever it throws is
+ * answered with why. */
+function layoutCmd(msg, sock, bytes) {
+    try { layoutCmdIn(msg, sock, bytes); } catch (e) {
+        var why = 'the command could not be taken: ' + (e && e.message ? e.message : String(e));
+        log('layouts: ' + msg.cmd + ': ' + why);
+        reply(sock, { ev: (msg.cmd === 'layout-claimed' ? 'layout-claimed' : msg.cmd) + '-reply', ok: false, reason: why });
+    }
+}
+function layoutCmdIn(msg, sock, bytes) {
     if (!layouts) { reply(sock, { ev: 'refused', cmd: msg.cmd, reason: 'layouts are kept by the daemon' }); return; }
     if (msg.cmd === 'layouts') { reply(sock, Object.assign({ ev: 'layouts-reply' }, layoutsList())); return; }
     if (msg.cmd === 'layout-set' || msg.cmd === 'layout-clear') {
@@ -3150,7 +3159,7 @@ function layoutCmd(msg, sock) {
             return;
         }
         if (!Array.isArray(what.layouts)) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'layouts must be a list' }); return; }
-        var c = claims.ask(msg.owner, what, peerOf(sock));
+        var c = claims.ask(msg.owner, what, peerOf(sock), bytes);
         if (c.reason) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: c.reason }); return; }
         reply(sock, { ev: 'layout-claim', cmd: msg.cmd, owner: msg.owner, code: c.code, path: c.path });
         return;
@@ -3166,9 +3175,10 @@ function layoutCmd(msg, sock) {
     reply(sock, { ev: r.what.cmd + '-reply', owner: r.owner, ok: !why, reason: why || null });
 }
 
+/* A line as received (untrimmed). */
 function handle(line, sock) {
     var msg = null;
-    try { msg = JSON.parse(line); } catch (e) {}
+    try { msg = JSON.parse(line.trim()); } catch (e) {}
     /* a line past MAX_LINE: a layout-set's only */
     if (line.length > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
         reply(sock, { ev: 'refused', cmd: msg && typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null,
@@ -3236,7 +3246,7 @@ function handle(line, sock) {
     /* CarPlay's cluster map view: not an operation on carplay either. */
     if (msg.cmd === 'carplay-view') { carplayViewCmd(msg, sock); return; }
     /* The cluster map layouts: not operations on carplay either. */
-    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock); return; }
+    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock, Buffer.byteLength(line)); return; }
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }
@@ -3336,6 +3346,11 @@ function lineTooLong(sock, text) {
 }
 
 function accept(sock) {
+    if (clients.length >= MAX_CONNECTIONS) {   /* each may hold a line of LAYOUT_SET_MAX */
+        sock.on('error', function () {});
+        sock.end(JSON.stringify({ ev: 'refused', why: 'too many connections to Maps on cluster: try again' }) + '\n', function () { sock.destroy(); });
+        return;
+    }
     clients.push(sock);
     sock.setEncoding('utf8');
     var buf = '', skipping = false;
@@ -3352,7 +3367,7 @@ function accept(sock) {
             var line = buf.slice(0, i);
             buf = buf.slice(i + 1);
             if (line.length > LAYOUT_SET_MAX) lineTooLong(sock, line);
-            else if (line.trim()) handle(line.trim(), sock);
+            else if (line.trim()) handle(line, sock);
         }
         if (buf.length > LAYOUT_SET_MAX) {
             lineTooLong(sock, buf);
@@ -3555,8 +3570,6 @@ function main() {
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);
-    /* each connection may hold a line of LAYOUT_SET_MAX */
-    server.maxConnections = MAX_CONNECTIONS;
     /* Links left from before the last head-unit start go before the socket
      * opens. */
     dropUnusedRunning(function () { server.listen(SOCK, function () {
