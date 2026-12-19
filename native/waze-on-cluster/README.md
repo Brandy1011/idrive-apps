@@ -370,7 +370,8 @@ time. The render then serves the active area as the map (`src/layout_state.h`):
   the phone on another area than the one asked for (a phone that connects
   again starts at `woc/map`), not again until a notice shows it on that
   one. A notice whose rect several areas share is taken as the area asked
-  for, else the one of the wanted layout, else `woc/map`.
+  for, else the one of the wanted layout, else `woc/panel` when the wanted
+  layout is only in the catalogue, else `woc/map`, else the first of them.
 - The decoder crops the active area in place, at the access unit the
   notice's timing picks: the first IDR within three frame intervals of the
   notice, else the first frame arriving a frame interval after it. No
