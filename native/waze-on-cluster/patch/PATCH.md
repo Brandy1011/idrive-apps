@@ -1501,14 +1501,60 @@ at `0x5524f0`: `make_shared` at `0x876c2`, kept in the application at
 `+0x118`, its control block at `+0x120`), and freed only with the
 application. `reconfigureCarplay` (`0x85d80`) fills the same wrapper in
 place (`0x207ca0`) and hands it to `SetInitialInfoResponse` (`0x85dfa`), on
-the thread that runs it; `reconfigureIfPossible` (`0x85f30`) runs it from
-the lambdas `start()` connects: the mode change (`0x86000`, connected
-`Qt::AutoConnection` to the application at `0x87cb6`: carplay's main
-thread) and the reconfiguration and provisioning updates (`0x86160`,
-`0x86240`, connected `Qt::DirectConnection` at `0x88847` and `0x887cc`:
-the thread of `ServicePrivate`'s "Reconfiguration update" signal, which
-this has not established), and a language change (`0x86340`). The hook
-hands Cinemo the areas again with the wrapper it kept.
+the thread that runs it; `reconfigureIfPossible` (`0x85f30`, its only
+caller) runs it from four lambdas `start()` connects, each on carplay's
+main thread:
+- the mode change (`0x86000`), connected `Qt::AutoConnection` to the
+  application at `0x87cb6`;
+- the reconfiguration update (`0x86160`), connected
+  `Qt::DirectConnection` at `0x88847` to
+  `carplay::Service::reconfigurationPossibleUpdate(bool)`. ServicePrivate's
+  lambda `0x92d60` ("Reconfiguration update:") emits it, connected Direct
+  at `0x95793` to `ConnectivityFsm::reconfigurationPossibleUpdate(bool)`,
+  which the FSM's lambdas `0x155090` and `0x156360` emit, connected Direct
+  at `0x158eb8` and `0x158f58` to a state's `StateNotifier::entered` and
+  `aboutToExit`. Those are emitted only in the states' `onEntry` and
+  `onExit` overrides (`0x161b40`, `0x161850` and five pairs more, reached
+  only through their vtables), so by the FSM's one `QStateMachine`
+  (`fsm+0x60`, made without a parent at `0x156dc5`), which runs its
+  transitions on its own thread: events reach it only through
+  `QStateMachine::postEvent` (`0x176b13`, `0x176b45`, `0x17729e`,
+  `0x177e2a`), which Qt hands to the machine's thread;
+- the provisioning update (`0x86240`), connected Direct at `0x887cc` to
+  `base::config::ProvisioningProxy::provisioningDataUpdated()`, which
+  `processProvisioningData` (`0x2127b0`) emits from the provisioning
+  proxy's events. The proxy is made at `0x2137d8` with
+  `nare::NCommonApiManager::contextForThread` (libnarecore: a context
+  per calling thread, a QObject of that thread), so CommonAPI-SomeIP
+  delivers its events on the event loop of the thread that made it;
+- the language change (`0x86340`), connected Direct at `0x886f2` to
+  `Service::enhancedSiriLanguageChanged`, which lambda `0x92a00` emits
+  (Direct at `0x94abe`) on `EnhancedSiriService::currentLanguageChanged`,
+  from the voice proxy's language attribute (`0x1201f0`). That proxy is
+  made the same way at `0x124364`, in `initEnhancedSiriService`
+  (`0x944e0`), which the ServicePrivate constructor runs (`0x95594`).
+
+`start()` runs inside `execute`'s lambda (`0x87590`): it makes the
+Service (`0x88229`), and with it the FSM (`0x94d9b`) and the voice
+proxy, and the provisioning proxy (`0x88447`). The lambda's slot
+(`0x89230`) is connected Direct at `0x86b27` to
+`ConfigCollector::configInitialized`, emitted only by the collector's
+slot `0x207ff0`, connected `Qt::AutoConnection` to the collector
+(`0x206e43`), which `ApplicationPrivate::execute` (`0x86850`) makes;
+`main` (`0x567f0`) runs `execute` (`0x86cc7`) just before
+`QCoreApplication::exec()` (`0x86ccc`). None of these objects is moved
+to another thread (carplay's `moveToThread` calls move the FSM's worker
+at `0x155637`, the iAP session's worker at `0x22b25b` and new helper
+objects at `0x1f6c7b` and its five copies), every `createProxy` takes a
+`contextForThread` context, and carplay calls neither
+`QMetaObject::invokeMethod` nor a string `connect`, so no slot runs
+through another path. Every `SetInitialInfoResponse` carplay makes and
+every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
+`0x2263c0` from `0x85df5` and `0x87948`) therefore runs on carplay's main
+thread, as do the hook's own calls from glib's main context, one at a
+time. The hook hands Cinemo the areas again with the wrapper it kept;
+should carplay ever call off its main thread, the hook stops declaring
+areas.
 
 `woc/panel`'s safe area is the whole panel on every build. With the map
 alone (Edit 6) the safe area only places the car arrow, which a whole-frame
