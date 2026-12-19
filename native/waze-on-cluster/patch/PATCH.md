@@ -1502,7 +1502,7 @@ is used unless the library loaded is the build the line names.
 at `0x5524f0`: `make_shared` at `0x876c2`, kept in the application at
 `+0x118`, its control block at `+0x120`), and freed only with the
 application. `reconfigureCarplay` (`0x85d80`) fills the same wrapper in
-place (`0x207ca0`) and hands it to `SetInitialInfoResponse` (`0x85dfa`), on
+place (`0x207ca0`) and hands it to `SetInitialInfoResponse` (`0x85e00`), on
 the thread that runs it; `reconfigureIfPossible` (`0x85f30`, its only
 caller) runs it from four lambdas `start()` connects, each on carplay's
 main thread:
@@ -1519,9 +1519,12 @@ main thread:
   `onExit` overrides (`0x161b40`, `0x161850` and five pairs more, reached
   only through their vtables), so by the FSM's one `QStateMachine`
   (`fsm+0x60`, made without a parent at `0x156dc5`), which runs its
-  transitions on its own thread: events reach it only through
-  `QStateMachine::postEvent` (`0x176b13`, `0x176b45`, `0x17729e`,
-  `0x177e2a`), which Qt hands to the machine's thread;
+  transitions on the thread it belongs to: the one that made it, carplay's
+  main thread (below), as it is never moved (the object moved, at
+  `0x155637`, is the FSM's separate worker `fsm+0x48`, to its thread
+  `fsm+0x38`). Events reach it only through `QStateMachine::postEvent`
+  (`0x176b13`, `0x176b45`, `0x17729e`, `0x177e2a`), which Qt hands to the
+  machine's thread;
 - the provisioning update (`0x86240`), connected Direct at `0x887cc` to
   `base::config::ProvisioningProxy::provisioningDataUpdated()`, which
   `processProvisioningData` (`0x2127b0`) emits from the provisioning
@@ -1540,15 +1543,18 @@ main thread:
 Service (`0x88229`), and with it the FSM (`0x94d9b`) and the voice
 proxy, and the provisioning proxy (`0x88447`). The lambda's slot
 (`0x89230`) is connected Direct at `0x86b27` to
-`ConfigCollector::configInitialized`, emitted only by the collector's
-slot `0x207ff0`, connected `Qt::AutoConnection` to the collector
-(`0x206e43`), which `ApplicationPrivate::execute` (`0x86850`) makes;
+`ConfigCollector::configInitialized`, emitted (`0x205250`) only by the
+collector's slots `0x207ff0` and `0x2052f0`, connected
+`Qt::AutoConnection` to the collector (`0x206e43`, `0x206ee6`), which
+`ApplicationPrivate::execute` (`0x86850`) makes;
 `main` (`0x567f0`) runs `execute` (`0x86cc7`) just before
 `QCoreApplication::exec()` (`0x86ccc`). None of these objects is moved
 to another thread (carplay's `moveToThread` calls move the FSM's worker
 at `0x155637`, the iAP session's worker at `0x22b25b` and new helper
-objects at `0x1f6c7b` and its five copies), every `createProxy` takes a
-`contextForThread` context, and carplay calls neither
+objects at `0x1f6c7b` and its five copies), every
+`CommonAPI::Runtime::createProxy` takes a `contextForThread` context
+(`0xe1613` uses `ProxyManager::createProxy`, with its manager's context),
+and carplay calls neither
 `QMetaObject::invokeMethod` nor a string `connect`, so no slot runs
 through another path. Every `SetInitialInfoResponse` carplay makes and
 every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
