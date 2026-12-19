@@ -892,9 +892,10 @@ does.
 head unit's coding (CAFD `00003E52` 008.040.032) gives the X5 and X6
 family (main series `G005`) 7, `high_4_1`, the name of that family's
 cluster `IC_HIGH_BO_G4.1` (diagnosed as a DKOMBI4), unconditionally; the X7
-(`G007`) 9, `ic_box_high`, from 07/2022, the 3 Series family and the 2
-Series coupé from 07/2022, the iX, 5 Series and 7 Series always; the X1 family 10,
-`ic_box_mid`. iDrive 8's software has no Dcsm2 client, the protocol of
+(`G007`) 9, `ic_box_high`, from 07/2022. The 3 Series family also has equipment-dependent
+conditions around the 07/2022 changeover. The 2 Series coupé gets 9
+from 07/2022, the iX, 5 Series and 7 Series always. The X1 family gets
+10, `ic_box_mid`. iDrive 8's software has no Dcsm2 client, the protocol of
 iDrive 7's clusters.
 
 **Found by.** The build reads carplay.conf when its name strings have the

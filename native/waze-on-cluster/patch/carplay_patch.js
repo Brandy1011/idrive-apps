@@ -347,12 +347,12 @@ function classify(buf) {
              fps: fpsState(loc.fps) };
 }
 
-/* Why the patcher does not recognise the build: [] when every edit is found
- * and reads as stock or as this patch. */
 /* Whether an edit's state is the build's own: stock, or a geometry or sink
  * carplay.conf gives. */
 function asBuilt(s) { return s.state === 'original' || s.state === 'config'; }
 
+/* Why the patcher does not recognise the build: [] when every edit is found
+ * and reads as stock or as this patch. */
 function unrecognised(c) {
     if (!c.ok) return [c.reason];
     return EDITS.concat(OPTIONAL).filter(function (e) { return c[e].state === 'unknown'; }).map(function (e) { return c[e].reason; });

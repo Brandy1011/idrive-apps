@@ -59,12 +59,14 @@ private:
  * CLOCK_BOOTTIME includes suspension, CLOCK_MONOTONIC does not. */
 class NativeSession {
 public:
-    bool resumed(int64_t now, int64_t boot)
+    bool resumed(int64_t before, int64_t boot, int64_t after)
     {
-        const int64_t offset = boot - now;
+        /* A delayed sample can look like time spent suspended. */
+        if (after - before > 100) return false;
+        const int64_t offset = boot - after;
         const bool slept = offset_ >= 0 && offset > offset_ + 500;
         offset_ = offset;
-        if (slept) ended_ = now;
+        if (slept) ended_ = after;
         return slept;
     }
 

@@ -69,35 +69,15 @@ function build(o) {
     str('s.store', 'void base::config::ICSafeAreaProvider::storeICParameters()');
     str('s.confPath', '/etc/carplay.conf');
     str('s.avb', 'avb://media_transport.avb_streaming.15');
-    pd = (pd + 7) & ~7;
-    labels.word = pd; pd += 8;
-
     pd = (pd + 3) & ~3;
     labels.eh = pd;
     buf.writeUInt32BE(0x011b033b, pd); buf.writeUInt32LE(starts.length, pd + 8);
     starts.forEach(function (s, i) { buf.writeInt32LE(va(s) - va(labels.eh), pd + 12 + i * 8); });
     pd += 12 + starts.length * 8;
-    var relas = [];
-    if (relas.length) {
-        pd = (pd + 7) & ~7;
-        labels.rela = pd;
-        relas.forEach(function (r) {
-            fixes.push({ va: r.at, at: pd }); buf.writeUInt32LE(8, pd + 8);
-            fixes.push({ va: r.addend, plus: r.plus, at: pd + 16 });
-            pd += 24;
-        });
-        labels.dyn = pd;
-        [[7, 'rela'], [8, 24 * relas.length], [0, 0]].forEach(function (e) {
-            buf.writeUInt32LE(e[0], pd);
-            if (typeof e[1] === 'string') fixes.push({ va: e[1], at: pd + 8 }); else buf.writeUInt32LE(e[1], pd + 8);
-            pd += 16;
-        });
-    }
     if (pd > SIZE) throw new Error('synthetic data overruns its segment');
 
     fixes.forEach(function (f) {
-        if (f.va) { buf.writeUInt32LE(va(labels[f.va]) + (f.plus || 0), f.at); return; }
-        var v = f.base ? va(labels[f.target]) - va(labels[f.base]) : va(labels[f.target]) + (f.plus || 0) - va(f.next);
+        var v = f.base ? va(labels[f.target]) - va(labels[f.base]) : va(labels[f.target]) - va(f.next);
         if (f.size === 1) buf.writeInt8(v, f.at); else buf.writeInt32LE(v, f.at);
     });
 
@@ -106,7 +86,6 @@ function build(o) {
     buf.writeUInt32LE(64, 32); buf.writeUInt16LE(64, 52); buf.writeUInt16LE(56, 54);
     var ph = [[1, 5, 0, codeVa, DATA], [1, 4, DATA, dataVa, SIZE - DATA], [4, 4, note, va(note), 36],
               [0x6474e550, 4, labels.eh, va(labels.eh), 12 + starts.length * 8]];
-    if (relas.length) ph.push([2, 4, labels.dyn, va(labels.dyn), 48]);
     buf.writeUInt16LE(ph.length, 56);
     ph.forEach(function (p, i) {
         var at = 64 + i * 56;
@@ -117,9 +96,8 @@ function build(o) {
     return {
         buf: buf,
         at: {
-            buildId: buf.toString('hex', note + 16, note + 36), slot: labels['conv.table'] + 28,
+            slot: labels['conv.table'] + 28,
             ctor: labels.ctor, store: labels.store, avb: labels['s.avb'],
-            va: va,
         },
     };
 }

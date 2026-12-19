@@ -301,7 +301,10 @@ this driver** gives the driver profile in use its own copy of these
 settings.
 
 **The HUD on iDrive 8.** The service joins AVB stream 15 automatically
-and retries if the bus is unavailable. It rejoins after suspend. BMW
+and retries if the bus is unavailable. It rejoins after suspend. Joining
+mid-stream can leave the HUD waiting for a keyframe until the next
+stream start. Without a detectable alternate-screen connection the
+six-second fallback can also time out between sparse map updates. BMW
 starts, resizes and stops the stream. The receiver neither claims the
 cluster layer nor forces a phone app or a route. A fresh decoded frame
 is required even with a connected alternate screen. The app shows

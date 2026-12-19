@@ -718,7 +718,7 @@ int serve(Config cfg)
         if (id8) {
             struct timespec boot;
             if (clock_gettime(CLOCK_BOOTTIME, &boot) == 0 &&
-                native.resumed(now, (int64_t)boot.tv_sec * 1000 + boot.tv_nsec / 1000000))
+                native.resumed(now, (int64_t)boot.tv_sec * 1000 + boot.tv_nsec / 1000000, now_ms()))
                 producer.rejoin_avb();
         }
         /* Whose map it is: the phone whose guidance the navigation shows

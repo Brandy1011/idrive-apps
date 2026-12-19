@@ -76,12 +76,15 @@ int main()
     ok("native: disconnect and reconnect cannot restore the last picture",
        !session.live(AltScreen::Absent, 1200, 1300, 6000) && !session.live(AltScreen::Connected, 1200, 1400, 6000));
     ok("native: a new frame restores the map", session.live(AltScreen::Connected, 1500, 1500, 6000));
+    ok("native: a delayed clock sample is not a wake",
+       !session.resumed(1500, 1800, 1500) && !session.resumed(1510, 2450, 2150) &&
+       session.live(AltScreen::Connected, 1500, 2150, 6000));
     ok("native: wake invalidates the picture even with a surviving connection",
-       !session.resumed(1500, 1800) && session.resumed(1600, 8000) &&
-       !session.live(AltScreen::Connected, 1500, 1600, 6000) && !session.resumed(1700, 8100));
+       session.resumed(2200, 8600, 2201) && !session.live(AltScreen::Connected, 1500, 2202, 6000) &&
+       !session.resumed(2300, 8700, 2300));
     ok("native: fresh data on another port, then a stalled stream",
-       session.live(AltScreen::Unknown, 1800, 1900, 6000) && session.live(AltScreen::Connected, 1800, 12000, 6000) &&
-       !session.live(AltScreen::Connected, 1800, 18000, 6000));
+       session.live(AltScreen::Unknown, 2400, 2500, 6000) && session.live(AltScreen::Connected, 2400, 12600, 6000) &&
+       !session.live(AltScreen::Connected, 2400, 18000, 6000));
 
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
