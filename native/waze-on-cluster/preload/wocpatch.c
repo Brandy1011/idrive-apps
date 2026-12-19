@@ -2957,7 +2957,8 @@ static void kf_init(void) {
  *     phone's last answer took: a value it rounds is not sent again),
  *     Release, and
  *     "active <seq> <index> <result>" in <run>/aa.active (-1: no such area;
- *     0xd: no session). At most one change is in flight; a request
+ *     0xd: no session, which it is from the end on Cinemo's thread on,
+ *     nothing called). At most one change is in flight; a request
  *     meanwhile waits for it, the latest only. Each session starts at
  *     woc/map, which the render is told with a view notice, and takes the
  *     area the render asks for once it has read the session's file (a
@@ -2966,7 +2967,11 @@ static void kf_init(void) {
  *     or not within AAL_REPLY_MS. The session is sent all of woc/map's
  *     margins and insets (once) and takes no other area ("active ... -2"); after AAL_FAILS
  *     refused sessions the layouts are off for the rest of aapd's run, and
- *     aa.session says so ("off <why>"). Nothing is retried in a loop.
+ *     aa.session says so ("off <why>"). Nothing is retried in a loop;
+ *   - aa.session says off from the constructor on until a session's areas
+ *     (aal_init), and again whenever the hook turns off; a write that finds
+ *     the run folder missing is made again when it appears, by a thread of
+ *     ours that needs no glib (aal_wait_folder).
  *
  * Areas: woc/map's (index 0) is the line's UI, safe area and crop (the
  * render's rect); woc/panel's (1) the stream's top 1920x720, all of it
@@ -3015,11 +3020,15 @@ static int said_aal_obj, said_aal_cb, said_aal_off;
 /* Under aal_lock (the main loop writes, the listeners read): the session's
  * areas, whether a session's cluster display is ready, the phone's margins
  * and insets as its answers give them, the area last noticed, and the
- * answers counted. */
+ * answers counted. aal_live is the session's as Cinemo's threads have it:
+ * cleared by its end there, set by the main loop only for a session no end
+ * has followed (aal_ends, counted on Cinemo's threads, the same as at the
+ * last ready's aal_ready_ends). */
 static int aal_lock;
 static struct aal_area *aal_tab;
 static int aal_n;
 static int aal_live;
+static unsigned long aal_ends, aal_ready_ends;
 static struct aal_ins aal_pm, aal_pc, aal_ps;
 static int aal_noticed;
 static unsigned long aal_answers;
@@ -3060,8 +3069,9 @@ static void ins_take(struct aal_ins *i, const struct aal_cins *c) {
     if (c->has_right) i->r = c->right;
 }
 
-/* Writes text to <run>/<name> whole, by rename (0644). */
-static void aal_write(const char *name, const char *text, size_t len) {
+/* Writes text to <run>/<name> whole, by rename (0644): 0, or the error
+ * that stopped it. */
+static int aal_write(const char *name, const char *text, size_t len) {
     char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 40];
     snprintf(path, sizeof path, "%s/%s", aal.run, name);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
@@ -3078,32 +3088,99 @@ static void aal_write(const char *name, const char *text, size_t len) {
         ok = close(fd) == 0 && ok && rename(tmp, path) == 0;
         if (!ok) unlink(tmp);
     }
-    if (!ok && !said_aal_write) { said_aal_write = 1; aal_say("%s cannot be written (%s)", path, strerror(errno)); }
+    int err = ok ? 0 : errno ? errno : EIO;
+    if (!ok && !said_aal_write) { said_aal_write = 1; aal_say("%s cannot be written (%s)", path, strerror(err)); }
     if (ok) said_aal_write = 0;
     errno = saved;
+    return err;
 }
 
 /* aa.session written whole, its text kept (aal_said) to write again when
- * the run folder appears after it could not be written. */
+ * the run folder appears after it could not be written. Kept and written
+ * under aal_said_lock, from any thread: the last text kept is the last
+ * written, and two writers never share the temporary file. A write that
+ * fails because the folder is not there (ENOENT) starts the folder's
+ * waiter (aal_wait_folder), which needs no main loop. */
 static char *aal_said;
 static int aal_said_lock;
+static void aal_wait_folder(void);
 static void aal_session_write(const char *text, size_t len) {
     char *copy = malloc(len + 1);
     if (copy) { memcpy(copy, text, len); copy[len] = 0; }
     lock(&aal_said_lock);
     char *was = aal_said;
     aal_said = copy;
+    int err = aal_write("aa.session", text, len);
     unlock(&aal_said_lock);
     free(was);
-    aal_write("aa.session", text, len);
+    if (err == ENOENT) aal_wait_folder();
 }
-/* aa.session as written last, again (the main loop's). */
+/* aa.session as written last, again. */
 static void aal_session_again(void) {
     lock(&aal_said_lock);
-    char *t = aal_said ? strdup(aal_said) : NULL;
+    int err = aal_said ? aal_write("aa.session", aal_said, strlen(aal_said)) : 0;
     unlock(&aal_said_lock);
-    if (t) aal_write("aa.session", t, strlen(t));
-    free(t);
+    if (err == ENOENT) aal_wait_folder();
+}
+
+/* The nearest of the run folder and its parents that is there, in p. */
+static void aal_nearest(char *p, size_t cap) {
+    struct stat st;
+    snprintf(p, cap, "%s", aal.run);
+    for (char *slash; stat(p, &st) != 0 && (slash = strrchr(p, '/'));) {
+        if (slash == p) { p[1] = 0; break; }
+        *slash = 0;
+    }
+}
+/* The folder's waiter: a thread of ours, all signals blocked, that waits
+ * (inotify on the nearest of the folder and its parents that is there)
+ * until the run folder is there, writes aa.session again, and ends. It
+ * calls nothing of aapd's and no glib. */
+static int aal_waiting;
+static void *aal_wait_main(void *arg) {
+    char p[PATH_MAX_ + 32], q[PATH_MAX_ + 32], buf[1024] __attribute__((aligned(8)));
+    int fd = inotify_init1(IN_CLOEXEC), err = fd < 0 ? errno : 0;
+    (void)arg;
+    while (fd >= 0) {
+        aal_nearest(p, sizeof p);
+        if (strcmp(p, aal.run) == 0) break;
+        int wd = inotify_add_watch(fd, p, IN_CREATE | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR);
+        if (wd < 0) { err = errno; close(fd); fd = -1; break; }
+        aal_nearest(q, sizeof q);
+        /* one deeper may have come before the watch */
+        while (strcmp(p, q) == 0 && read(fd, buf, sizeof buf) < 0 && errno == EINTR) ;
+        inotify_rm_watch(fd, wd);
+    }
+    __atomic_store_n(&aal_waiting, 0, __ATOMIC_RELEASE);
+    if (fd < 0) { aal_say("%s cannot be waited for (%s)", aal.run, strerror(err)); return NULL; }
+    close(fd);
+    aal_say("%s is there", aal.run);
+    aal_session_again();
+    return NULL;
+}
+/* The waiter started, unless one waits already (a folder there by then
+ * ends it at once, with the file written). */
+static void aal_wait_folder(void) {
+    if (__atomic_exchange_n(&aal_waiting, 1, __ATOMIC_ACQ_REL)) return;
+    sigset_t all, old;
+    pthread_attr_t at;
+    pthread_t t;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &old);
+    int r = pthread_attr_init(&at);
+    if (r == 0) {
+        pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+        pthread_attr_setstacksize(&at, 128 * 1024);
+        r = pthread_create(&t, &at, aal_wait_main, NULL);
+        pthread_attr_destroy(&at);
+    }
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (r != 0) {
+        __atomic_store_n(&aal_waiting, 0, __ATOMIC_RELEASE);
+        aal_say("no thread to wait for %s (%s)", aal.run, strerror(r));
+    } else {
+        aal_say("%s is not there: waited for without glib", aal.run);
+    }
 }
 
 /* aa.session saying off and why (from aapd's start until a session's areas
@@ -3242,10 +3319,16 @@ static void aal_event(char c) {
     errno = saved;
 }
 
+/* Whether margins m and content insets c are area idx's (the areas under
+ * aal_lock, or on the main loop). */
+static int aal_is(int idx, const struct aal_ins *m, const struct aal_ins *c) {
+    return idx >= 0 && idx < aal_n && ins_eq(m, &aal_tab[idx].m) && ins_eq(c, &aal_tab[idx].c);
+}
+
 /* The area the phone's margins and content insets are, under aal_lock;
  * -1 for none. */
 static int aal_area_now(void) {
-    for (int i = 0; i < aal_n; i++) if (ins_eq(&aal_tab[i].m, &aal_pm) && ins_eq(&aal_tab[i].c, &aal_pc)) return i;
+    for (int i = 0; i < aal_n; i++) if (aal_is(i, &aal_pm, &aal_pc)) return i;
     return -1;
 }
 
@@ -3253,6 +3336,7 @@ static int aal_end_call(void *self, int reason) {
     if (__atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) {
         lock(&aal_lock);
         aal_live = 0;
+        aal_ends++;
         unlock(&aal_lock);
         aal_event('E');
     }
@@ -3260,7 +3344,12 @@ static int aal_end_call(void *self, int reason) {
 }
 
 static int aal_ready_call(void *self, uint32_t display) {
-    if (display == aal.n[AF_DISPLAY] && __atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) aal_event('R');
+    if (display == aal.n[AF_DISPLAY] && __atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) {
+        lock(&aal_lock);
+        aal_ready_ends = aal_ends;
+        unlock(&aal_lock);
+        aal_event('R');
+    }
     return ((aal_ready_fn)orig_of(*(void ***)self)[aal.n[AF_READY]])(self, display);
 }
 
@@ -3290,14 +3379,17 @@ static int aal_ui_call(void *self, uint32_t display, int hm, const struct aal_ci
 
 /* ---- the main loop ------------------------------------------------------------ */
 
-/* The phone's margins and insets, as its answers give them. */
-static void aal_phone(struct aal_ins *m, struct aal_ins *c, struct aal_ins *s, unsigned long *answers) {
+/* The phone's margins and insets, as its answers give them; whether the
+ * session is live on Cinemo's threads (no end since its ready). */
+static int aal_phone(struct aal_ins *m, struct aal_ins *c, struct aal_ins *s, unsigned long *answers) {
     lock(&aal_lock);
     *m = aal_pm;
     *c = aal_pc;
     *s = aal_ps;
     if (answers) *answers = aal_answers;
+    int live = aal_live;
     unlock(&aal_lock);
+    return live;
 }
 
 static int aal_timeout(void *data);
@@ -3305,26 +3397,25 @@ static int aal_on_main(void);
 static void aal_apply(void);
 static int aal_disp_ok(void **vt, void *obj);
 
-/* Whether the phone's margins and content insets are area idx's now (the
- * settled area holds only while they are: the phone may change them on
- * its own, and its answer may still wait in the pipe). */
+/* Whether the session is live and the phone's margins and content insets
+ * are area idx's now (the settled area holds only while they are: the
+ * phone may change them on its own, and its answer may still wait in the
+ * pipe). */
 static int aal_phone_at(int idx) {
     struct aal_ins pm, pc, ps;
-    if (idx < 0 || idx >= aal_n) return 0;
-    aal_phone(&pm, &pc, &ps, NULL);
-    return ins_eq(&pm, &aal_tab[idx].m) && ins_eq(&pc, &aal_tab[idx].c);
+    return aal_phone(&pm, &pc, &ps, NULL) && aal_is(idx, &pm, &pc);
 }
 
 /* Sends area idx's parts that differ from the phone's (all of them with
- * all): the setters' result (0 sent; -1 no area), the answers to wait for
- * in *sent. */
+ * all): the setters' result (0 sent; -1 no area; 0xd the session ended on
+ * Cinemo's threads, nothing called), the answers to wait for in *sent. */
 static int aal_send(unsigned idx, int all, int *sent) {
     struct aal_ins pm, pc, ps;
     unsigned long answers;
     *sent = 0;
     if (idx >= (unsigned)aal_n) return -1;
     const struct aal_area *a = &aal_tab[idx];
-    aal_phone(&pm, &pc, &ps, &answers);
+    if (!aal_phone(&pm, &pc, &ps, &answers)) return 0xd;
     const int dm = all || !ins_eq(&pm, &a->m), dc = all || !ins_eq(&pc, &a->c), ds = all || !ins_eq(&ps, &a->c);
     if (!dm && !dc && !ds) return 0;
     void **orig = orig_of(*(void ***)aal_obj), *d = NULL;
@@ -3371,13 +3462,12 @@ static void aal_answered(void) {
     aal_phone(&pm, &pc, &ps, &answers);
     /* settled only while the phone stays at that area's margins and insets
      * (it may change them on its own) */
-    if (aal_settled >= 0 && aal_settled < aal_n && (!ins_eq(&pm, &aal_tab[aal_settled].m) || !ins_eq(&pc, &aal_tab[aal_settled].c))) aal_settled = -1;
+    if (aal_settled >= 0 && !aal_is(aal_settled, &pm, &pc)) aal_settled = -1;
     if (!aal_flight) return;
     if (answers - aal_flight_base < (unsigned long)aal_flight) return;
     aal_flight = 0;
-    const struct aal_area *a = &aal_tab[aal_target];
     if (aal_back) return;
-    if (!ins_eq(&pm, &a->m) || !ins_eq(&pc, &a->c)) { aal_refused("its answer has other margins or insets"); return; }
+    if (!aal_is((int)aal_target, &pm, &pc)) { aal_refused("its answer has other margins or insets"); return; }
     aal_settled = (int)aal_target;
     aal_apply();
 }
@@ -3391,10 +3481,20 @@ static int aal_timeout(void *data) {
     return 0;
 }
 
+/* The session over: nothing in flight, the next one starts at OnVideoReady. */
+static void aal_ended(void) {
+    aal_session = 0;
+    aal_flight = 0;
+    aal_back = 0;
+}
+
 /* The area wanted, when the session's cluster display is ready and no
  * change is in flight. */
 static void aal_apply(void) {
+    struct aal_ins pm, pc, ps;
     if (!__atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) return;
+    /* ended on Cinemo's threads, its 'E' still in the pipe */
+    if (aal_session && !aal_phone(&pm, &pc, &ps, NULL)) aal_ended();
     if (aal_session && aal_sess_off) {
         if (aal_seq != aal_seq_done) { aal_active(aal_seq, aal_want, -2); aal_seq_done = aal_seq; }
         return;
@@ -3464,7 +3564,7 @@ static void aal_ready(void) {
     aal_pc = t[0].c;
     aal_ps = t[0].c;
     aal_noticed = 0;
-    aal_live = 1;
+    aal_live = aal_ready_ends == aal_ends;
     unlock(&aal_lock);
     aal_free(old, oldn);
     aal_session_file(t, n, gen);
@@ -3485,13 +3585,7 @@ static void aal_events(void) {
     while ((n = read(aal_ev[0], b, sizeof b)) > 0) {
         for (ssize_t i = 0; i < n; i++) {
             if (b[i] == 'R') aal_ready();
-            else if (b[i] == 'E') {
-                /* an 'R' read before it in this drain set it again */
-                lock(&aal_lock);
-                aal_live = 0;
-                unlock(&aal_lock);
-                aal_session = 0; aal_flight = 0; aal_back = 0;
-            }
+            else if (b[i] == 'E') aal_ended();
             else if (b[i] == 'U') aal_answered();
         }
     }
@@ -3558,27 +3652,35 @@ static int aal_io(void *chan, int cond, void *data) {
     return !(cond & (KF_IO_ERR | KF_IO_HUP));
 }
 
-/* The run folder watched from aapd's start, whether the hook is on or off:
- * the requests, and aa.session written again when the folder appears
- * (aal_retry). 0, or -1 when glib took no watch. */
-static int aal_folder_ok = -1;
+/* The run folder watched on glib's main loop, once the listeners are
+ * hooked: the requests, and aa.session written again when the folder
+ * appears or comes back (aal_retry). 0, or -1 when glib took no watch. */
 static int aal_folder_watch(void) {
-    if (!kf_g_chan || !kf_g_watch || !kf_g_timeout) return -1;
     aal_ino = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     void *ino = aal_ino >= 0 ? kf_g_chan(aal_ino) : NULL;
     if (!ino || !kf_g_watch(ino, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_io, NULL)) return -1;
-    if (aal_add() >= 0) { aal_say("watching %s", aal.run); return 0; }
+    if (aal_add() >= 0) {
+        aal_say("watching %s", aal.run);
+        /* a write that failed before the watch */
+        aal_session_again();
+        return 0;
+    }
     aal_say("%s is not there (%s), looked for every %d s", aal.run, strerror(errno), AAL_RETRY_MS / 1000);
     aal_retrying = 1;
     if (!kf_g_timeout(AAL_RETRY_MS, aal_retry, NULL)) aal_retrying = 0;
     return 0;
 }
 
-/* The listeners' events watched, once an object is hooked. */
+/* The run folder and the listeners' events watched, once the listeners
+ * are hooked: glib's first use (none from this library's constructor). */
 static void aal_watch_start(void) {
     if (__atomic_exchange_n(&aal_watching, 1, __ATOMIC_ACQ_REL)) return;
+    if (aal_folder_watch() != 0) {
+        aal_session_off("glib took no watch");
+        return;
+    }
     void *ev = kf_g_chan(aal_ev[0]);
-    if (aal_folder_ok != 0 || !ev || !kf_g_watch(ev, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_ev_io, NULL)) {
+    if (!ev || !kf_g_watch(ev, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_ev_io, NULL)) {
         aal_session_off("glib took no watch");
         return;
     }
@@ -3719,9 +3821,13 @@ int woc_create_aa(void **out) {
     return r;
 }
 
-/* Once the plan is applied, for an aa-layouts line: what the hooks need
- * looked up and made, then switched on; a session file an earlier aapd
- * wrote removed. Off, said, when anything is missing. */
+/* Once the plan is applied, for an aa-layouts line (aapd's start, from
+ * this library's constructor): what the hooks need looked up and made,
+ * then switched on; a session file an earlier aapd wrote removed, and
+ * aa.session written, off until a session's areas. Off, said, when
+ * anything is missing. No glib function is called here: glib's watches
+ * are made once the listeners are hooked (aal_watch_start); until then a
+ * run folder that is not there is waited for by aal_wait_folder. */
 static void aal_init(const struct aal_plan *v, uintptr_t base) {
     const char *off = NULL;
     memcpy(&aal, v, sizeof aal);
@@ -3750,13 +3856,11 @@ static void aal_init(const struct aal_plan *v, uintptr_t base) {
      * woc/map until a session's areas are written */
     if (off) {
         aal_session_off(off);
-        if (kf_g_chan) aal_folder_ok = aal_folder_watch();
         return;
     }
     aal_say("stream %ux%u, the cluster display %u; waiting for aapd's Android Auto object", aal.n[AG_SW], aal.n[AG_SH], aal.n[AF_DISPLAY]);
     __atomic_store_n(&aal_on, 1, __ATOMIC_RELEASE);
     aal_session_said_off("no session yet");
-    aal_folder_ok = aal_folder_watch();
 }
 
 /* ---- The cluster's map colours and view ---------------------------------- *

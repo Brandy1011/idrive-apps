@@ -584,7 +584,7 @@ aplan "$W/pa"
 arun() {   # arun <plan> <aal.c's args>
     p=$1; shift
     : > "$W/result"
-    WOC_TEST_RUN=$AW/run WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" \
+    WOC_TEST_RUN=${AR:-$AW/run} WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" \
         WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$AAL" "$@" 2> "$W/err"
 }
 areset() { rm -rf "$AW"; mkdir -p "$AW/run"; }
@@ -631,6 +631,16 @@ areset
 out=$(arun "$W/pa" 900 "100:ready" "200:end" "400:req=select 5 1" "700:ready")
 [ "$(cat "$AW/run/aa.active")" = "active 5 1 13" ] && ! echo "$out" | grep -q Set \
     && ok "aa layouts: a select with no session: 0xd, and not taken by the next session (its areas may differ)" || bad "aa layouts 0xd: '$out' $(cat "$AW/run/aa.active" "$W/err")"
+# the session's end and a select ready at once, read in either order
+for order in first last; do
+    for idx in 1 0; do
+        areset
+        out=$(if [ $order = last ]; then export WOC_TEST_LOOP_LAST_FIRST=1; fi; arun "$W/pa" 700 "100:ready" "300:end;req=select 5 $idx")
+        [ "$(cat "$AW/run/aa.active")" = "active 5 $idx 13" ] && ! echo "$out" | grep -q Set \
+            && ok "aa layouts: a select of area $idx right after the session ended ($order registered first): 0xd, nothing called" \
+            || bad "aa layouts select after end ($order, $idx): '$out' $(cat "$AW/run/aa.active" "$W/err")"
+    done
+done
 areset
 out=$(export WOC_TEST_AAL=busy; arun "$W/pa" 900 "100:ready" "300:req=select 2 1" "600:req=select 3 1")
 [ "$(echo "$out" | grep -c Set)" = 1 ] && echo "$out" | head -1 | grep -qx 'SetMargins() 0 360 0 0 -> 13' && [ "$(cat "$AW/run/aa.active")" = "active 3 1 13" ] && grep -q 'request 2: area 1: not sent, 0xd' "$W/err" \
@@ -719,7 +729,20 @@ stream 1920 1080
 off no session yet
 end" ] && ok "aa layouts: the run folder made after aapd's start, no session: its off state written once it is there" || bad "aa layouts late folder off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
 rm -rf "$AW"; mkdir -p "$AW"
-out=$(export QT_NO_GLIB=1; arun "$W/pa" 2700 "300:mkrun")
+out=$(export WOC_TEST_NO_LOOP=1; arun "$W/pa" 1000 "300:mkrun")
+[ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
+stream 1920 1080
+off no session yet
+end" ] && ok "aa layouts: no glib main loop iterated, the run folder made after aapd's start: its off state written once it is there" \
+    || bad "aa layouts late folder no loop: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+rm -rf "$AW"; mkdir -p "$AW"
+sed "s# $AW/run # $AW/a/b/run #" "$W/pa" > "$W/pad"
+out=$(export WOC_TEST_NO_LOOP=1 AR=$AW/a/b/run; arun "$W/pad" 1000 "300:mkrun")
+grep -q '^off no session yet$' "$AW/a/b/run/aa.session" 2>/dev/null \
+    && ok "aa layouts: the run folder and its parents made after aapd's start: its off state written once it is there" \
+    || bad "aa layouts late folder parents: $(cat "$AW/a/b/run/aa.session" "$W/err" 2>&1)"
+rm -rf "$AW"; mkdir -p "$AW"
+out=$(export QT_NO_GLIB=1 WOC_TEST_NO_LOOP=1; arun "$W/pa" 1000 "300:mkrun")
 [ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
 stream 1920 1080
 off QT_NO_GLIB is set: aapd's Qt runs no glib main loop

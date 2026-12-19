@@ -2271,7 +2271,9 @@ the line names.
   threads (Cinemo calls the listeners holding the display's lock, which
   is not recursive).
 - On aapd's main thread (glib's default main context, which aapd's Qt
-  iterates; the first callback checks it): at the cluster display's first
+  iterates; the first callback checks it; its watches are made when
+  `SetCallbacks` hooks the listeners, never from the library's
+  constructor): at the cluster display's first
   `OnVideoReady` of a session, the areas are written to
   `/run/waze-on-cluster/layouts/aa.session` and the phone is taken to be at
   `woc/map`'s margins and insets, the ones aapd registered. Each `select
@@ -2287,7 +2289,9 @@ the line names.
   `woc/map`, which the render is told with a view notice, and takes the
   area the render asks for once it has read the session's file (the render
   asks again at each session); a request written before is another
-  session's.
+  session's. A session has ended once `OnEndSession` has run on Cinemo's
+  thread: from then on a select answers `0xd` and calls nothing, also
+  before the main loop has read the end.
 - A refusal: the phone answers with other margins or insets, or not within
   3 s. The session is sent all of `woc/map`'s margins and insets once and
   takes no other area; after two such sessions the layouts are off for the
@@ -2295,12 +2299,21 @@ the line names.
 - `aa.session` names aapd's process (`pid <pid>`, its second line), and
   says `off <why>` from aapd's start until a session's areas are written,
   and whenever the hook is off: the stream is the plan's, and the render
-  serves it as `woc/map`. aapd watches the `layouts` folder from its start,
-  whether the hook is on or off, and writes the file again when the folder
-  appears after it could not be written; the render takes it only
-  while that process runs as `aapd`. Without the file (a stock aapd, whose
-  `HIGH_1080P` stream is 1920x1080 too, or a plan without the line) the
-  render takes no layout.
+  serves it as `woc/map`. The off file is written by the library's
+  constructor at aapd's start (`off no session yet`, or why the hook is
+  off), and again each time the hook turns off (the object or listeners
+  not the plan's, glib taking no watch, glib's main context on another
+  thread, two refused sessions). A write that finds the `layouts` folder
+  missing starts a thread of the library's own (all signals blocked) that
+  waits for the folder with inotify on its nearest existing parent, writes
+  the last text again and ends: it needs no glib main loop, so the file is
+  written also with `QT_NO_GLIB` or none iterated, and whether the hook is
+  on or off. Once the listeners are hooked, glib's main loop also watches
+  the folder (the requests) and writes the file again when it comes back.
+  Writers on any thread take one lock, so the last text is the one on
+  file. The render takes it only while that process runs as `aapd`.
+  Without the file (a stock aapd, whose `HIGH_1080P` stream is 1920x1080
+  too, or a plan without the line) the render takes no layout.
 
 The areas: `woc/map` (index 0) the line's UI and safe area, its rect for
 the render the line's crop; `woc/panel` (1) the stream's top 1920x720, all
@@ -2312,7 +2325,7 @@ is not `woc/map`'s crop is left out (the phone could not tell them apart).
 The catalogue is read with carplay's rules and code (`lay_catalogue`); one
 on file that does not check gives the built-ins with `gen builtin fallback
 <its gen, or ->`. The session file is carplay.session's with a `stream
-1920 1080` line after its first line.
+1920 1080` line after its `pid` line (its third line).
 
 The phone takes each of the three requests on its own (one RESIZE each;
 the emulator's Android Auto 18.1 answers each with `0x800A` within

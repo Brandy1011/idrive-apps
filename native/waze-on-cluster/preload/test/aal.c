@@ -16,8 +16,10 @@
  *       display up), `end` (the session ends), `req=<text>` the file
  *       $WOC_TEST_RUN/aa.request written whole (renamed into place),
  *       `phone=<t b l r t b l r>` the phone taking those margins and
- *       insets on its own, `mkrun` $WOC_TEST_RUN made. Steps joined by
- *       `;` run in that order at one time.
+ *       insets on its own, `mkrun` $WOC_TEST_RUN made (and its parents). Steps joined by
+ *       `;` run in that order at one time. With WOC_TEST_NO_LOOP set, no
+ *       main loop runs: the steps run at their times from main, which
+ *       sleeps in between (aapd with no glib main loop iterated).
  *
  * It prints the Cinemo stand-in's log (each setter's call), then
  * "notice <text>" for each view notice, "listener end <n> ready <n> ui <n>"
@@ -90,7 +92,12 @@ static int run_step(void *data) {
 static int run_one(const struct step *s) {
     if (strcmp(s->text, "ready") == 0) test_aal_ready();
     else if (strcmp(s->text, "end") == 0) test_aal_end();
-    else if (strcmp(s->text, "mkrun") == 0) mkdir(run_dir, 0755);
+    else if (strcmp(s->text, "mkrun") == 0) {   /* with its parents */
+        char p[512];
+        snprintf(p, sizeof p, "%s", run_dir);
+        for (char *c = p + 1; *c; c++) if (*c == '/') { *c = 0; mkdir(p, 0755); *c = '/'; }
+        mkdir(p, 0755);
+    }
     else if (strncmp(s->text, "phone=", 6) == 0) {
         uint32_t v[8];
         if (sscanf(s->text + 6, "%u %u %u %u %u %u %u %u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 8) test_aal_phone(v, v + 4);
@@ -137,14 +144,19 @@ int main(int argc, char **argv) {
     /* as aapd's CinemoAndroidAutoEvents does: another base, the core
      * listener, the video listener */
     ((int (*)(void *, void *, void *, void *))(*(void ***)aa)[6])(aa, audio, &ev->core_vt, &ev->video_vt);
+    long at = 0, no_loop = getenv("WOC_TEST_NO_LOOP") != NULL;
     for (int i = 2; i < argc; i++) {
         struct step *s = calloc(1, sizeof *s);
         char *colon = strchr(argv[i], ':');
         if (!s || !colon) return 2;
         snprintf(s->text, sizeof s->text, "%s", colon + 1);
-        g_timeout_add((unsigned)atol(argv[i]), run_step, s);
+        if (!no_loop) { g_timeout_add((unsigned)atol(argv[i]), run_step, s); continue; }
+        long t = atol(argv[i]);   /* the steps in order of their times */
+        if (t > at) { usleep((useconds_t)(t - at) * 1000); at = t; }
+        run_step(s);
     }
-    test_loop_run(atol(argv[1]));
+    if (!no_loop) test_loop_run(atol(argv[1]));
+    else if (atol(argv[1]) > at) usleep((useconds_t)(atol(argv[1]) - at) * 1000);
     int in, rel;
     printf("%s", test_aal_log(&in, &rel));
     char b[256];
