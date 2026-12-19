@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0
+
 While a map layout an app installed waits for your phone to connect again,
 the General section shows **Map layouts: Applies at next phone connection**.
 

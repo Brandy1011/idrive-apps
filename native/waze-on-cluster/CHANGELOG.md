@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.0
+
 Apps that host the map can declare map layouts of their own; the map is
 drawn for that shape from the next phone connection on, and the HUD keeps
 its look.

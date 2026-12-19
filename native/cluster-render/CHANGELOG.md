@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0
+
 An app that hosts the map can name the map layout it wants there, and the map's
 producer is told which one.
 
