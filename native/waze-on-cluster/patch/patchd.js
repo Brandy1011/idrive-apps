@@ -3185,17 +3185,17 @@ function layoutCmdIn(msg, sock, bytes) {
 function handle(line, sock, bytes) {
     var msg = null;
     try { msg = JSON.parse(line.trim()); } catch (e) {}
-    /* a line past MAX_LINE: a layout-set's only */
-    if (bytes > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
-        reply(sock, { ev: 'refused', cmd: msg && typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null,
-            reason: 'a command longer than ' + MAX_LINE + ' bytes' });
-        return;
-    }
-    if (!msg && line.trim()) {
+    /* a command is an object with a string cmd */
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.cmd !== 'string') {
         reply(sock, { ev: 'refused', cmd: null, reason: 'not a JSON command' });
         return;
     }
-    if (!msg || !msg.cmd) return;
+    /* a line past MAX_LINE: a layout-set's only */
+    if (bytes > MAX_LINE && msg.cmd !== 'layout-set') {
+        reply(sock, { ev: 'refused', cmd: msg.cmd.slice(0, 40), reason: 'a command longer than ' + MAX_LINE + ' bytes' });
+        return;
+    }
+    if (!msg.cmd) return;
     if (msg.cmd === 'status') {
         if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
         status(null, null, { fresh: true });

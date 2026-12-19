@@ -12,9 +12,11 @@
  * command line too long (its spaces counted) is answered and skipped on a
  * connection that stays, each limit in UTF-8 bytes; a registration whose
  * layouts nest deeply is answered and patchd stays up; a line that is not
- * JSON is refused with why; the 33rd connection
- * is told why it is closed, and the helper, in another process than
- * patchd, says so each of 100 times. */
+ * JSON (of any length up to a layout-set's), and JSON that is not an
+ * object with a string cmd, is refused as not a JSON command; the 33rd
+ * connection is told why it is closed, and the helper, in another process than
+ * patchd, says so each of 100 times, and reports a refusal a server closes
+ * on at once. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -175,6 +177,18 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     var broken = await ask('{"cmd":"layout-set","owner":', function (m) { return m.ev === 'refused'; });
     ok('a line that is not JSON: refused with why', broken.ev === 'refused' && broken.cmd === null && /not a JSON command/.test(broken.reason),
        JSON.stringify(broken).slice(0, 200));
+    var brokenLong = await ask('{"cmd":"layout-set","owner":"' + 'x'.repeat(70000), function (m) { return m.ev === 'refused' || m.ev === 'layout-set-reply'; });
+    ok('a line of 70000 bytes that is not JSON: refused as not JSON', brokenLong.ev === 'refused' && brokenLong.cmd === null &&
+       /not a JSON command/.test(brokenLong.reason), JSON.stringify(brokenLong).slice(0, 200));
+    var brokenStatus = await ask('{"cmd":"status","x":"' + 'x'.repeat(70000), function (m) { return m.ev === 'refused' || m.ev === 'status'; });
+    ok('a line of 70000 bytes naming another command that is not JSON: refused as not JSON', brokenStatus.ev === 'refused' &&
+       brokenStatus.cmd === null && /not a JSON command/.test(brokenStatus.reason), JSON.stringify(brokenStatus).slice(0, 200));
+    var notCommands = ['[{"cmd":"layouts"}]', '42', '"layouts"', 'null', 'false', 'true', '{"cmd":7}', '{}'], wrongly = [];
+    for (k = 0; k < notCommands.length; k++) {
+        var nc = await ask(notCommands[k], function (m) { return m.ev === 'refused' || m.ev === 'layouts-reply'; });
+        if (!(nc.ev === 'refused' && nc.cmd === null && /not a JSON command/.test(nc.reason))) wrongly.push(notCommands[k] + ' -> ' + JSON.stringify(nc));
+    }
+    ok('JSON that is not an object with a string cmd: refused as not a JSON command', wrongly.length === 0, wrongly.join('; '));
     var socks = [], told = [];
     function hold() {
         var s = net.connect(SOCK);
@@ -201,6 +215,22 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     ok('patch.sock: at most 32 connections at once, each one past them told why and closed', closedCount >= 8 && closedCount <= 12 &&
        toldCount === closedCount, closedCount + ' closed, ' + toldCount + ' told');
     ok('the helper says why the connection was closed, 100 times in 100', heard === 100, heard + ' told; ' + lost.slice(0, 3).join('; '));
+    /* a server that refuses and closes at once, its last line with or
+     * without its newline: the helper reports the refusal */
+    var heardFast = [];
+    for (k = 0; k < 2; k++) {
+        var fastSock = path.join(dir, 'sock', 'fast' + k + '.sock'), end = k ? '' : '\n';
+        var fast = net.createServer(function (c) {
+            c.on('error', function () {});
+            c.end(JSON.stringify({ ev: 'refused', cmd: null, reason: 'too many connections to Maps on cluster: try again' }) + end);
+        });
+        await new Promise(function (r) { fast.listen(fastSock, r); });
+        var fe = await new Promise(function (r) { helper.register('com.ex.me', [TALL], function (x) { r(x); }, { sock: fastSock }); });
+        fast.close();
+        heardFast.push(fe && fe.message);
+    }
+    ok('the helper reports a refusal the server closes on at once, its newline or not',
+       heardFast.every(function (m) { return /too many connections to Maps on cluster/.test(m); }), heardFast.join('; '));
     await sleep(200);
     e = await clear('com.ex.me');
     ok('cleared: gone from the catalogue', e === null && !/com.ex.me\//.test(catalogue()), e && e.message);
