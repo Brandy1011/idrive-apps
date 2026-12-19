@@ -17,13 +17,14 @@ iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
 
-On iDrive 8 (MGU21) **BMW controls the cluster**. With the verified
-CarPlay 23.12.3 build, coding 9 (IC high) and 10 (IC mid) already offer a
-cluster display. On coding 7, that build classifies the display as OTHER.
-The experimental in-memory change lets CarPlay offer the high display.
-It cannot provide a missing decoder, map slot or request from the
-cluster. No enabling change is available for other builds, unreadable
-coding or other variants. See [the firmware evidence](patch/PATCH.md#carplayconf-carplay-23123).
+On iDrive 8 (MGU21) **BMW controls the cluster**. Coding 9 (IC high)
+and 10 (IC mid) keep the built-in display. For coding 7, the tool checks
+the installed CarPlay build for BMW's configuration reader, AVB stream 15
+and a matching variant table. If those checks pass, the experimental
+in-memory change lets CarPlay offer the high display. It cannot provide
+a missing decoder, map slot or request from the cluster. Unrecognised
+builds and unreadable coding stay stock. CarPlay 23.12.3 is the firmware
+sample tested offline. See [the firmware evidence](patch/PATCH.md#carplayconf-carplay-23123).
 Android Auto stays stock on iDrive 8.
 
 The display patches, layout selection and turn cards below apply to iDrive 7.
@@ -59,10 +60,9 @@ The Store installs it with the app `robertn_waze_cluster`; it requires
 
 **Install.** The deploy tool runs `patchd.js activate` as root. On a car
 coded `KI_KOMBI_VARIANT` 7 (`high_4_1`, as the firmware's
-`/run/variant/kombi` names it), or whose coding cannot be read (planned as
-7),
-with any carplay build whose edit sites the
-patcher finds and verifies, it plans the patch in memory and arms
+`/run/variant/kombi` names it), the patcher locates and verifies each edit
+site in the installed CarPlay build. Only iDrive 7 assumes 7 when coding
+is unreadable. If the checks pass, it plans the patch in memory and arms
 CarPlay's next start, on trial until it has run healthy on that car (see
 Boot recovery), and never stops, kills or
 restarts CarPlay: the Store shows a restart pending, the app `Status:

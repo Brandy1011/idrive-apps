@@ -31,7 +31,7 @@ available. Try starting a route if the app sends no map while idle.
 The app listens automatically, including after reconnecting.
 
 - **Built in** means BMW already offers a cluster display. Leave it as is.
-- On a limited set of cars with CarPlay 23.12.3 and cluster coding 7,
+- On cars with cluster coding 7 and a compatible CarPlay build,
   **Patched** means the phone can be offered a display. The cluster still
   needs to request and decode it. This is experimental.
 - **Waiting for the phone** means there is no live map stream. Select

@@ -809,21 +809,20 @@ loads another rate, is one such build.
 a second)` or `PATCHED (… 30 frames a second)`, and `verify` `max FPS stock`
 or `30`.
 
-On every carplay build at hand, Edit 7 is found wherever Edits 1–4 are:
+Edit 7 is available on both iDrive 7 builds with Edits 1–4.
 
 | carplay | build-id | Edits 1–4 | Edit 7 |
 |---|---|---|---|
 | 22.28.3 | `5de62156…` | found | stock at `0x207a24` (constant 60) |
 | 21.44.4 | `f14b9b02…` | found | stock at `0x206f14` (constant 60) |
-| 23.12.3 | `b5e23a5a…` | not found (sink, self-start, resolution) | no cluster display builder |
+| 23.12.3 | `b5e23a5a…` | Edit 1 only, native cluster | managed by the cluster |
 | 1.0.0 | `6ede66be…` | not found | no cluster display builder |
 | 2019 builds without a version in their paths | `afd92958…`, `db37da27…` | not found | no cluster display builder |
 
 carplay 23.12.3 gives its cluster display its maximum frame rate through a
 getter returning an immediate (`mov eax,60` before its `ret`), and reads each display's
-`MAX_FPS` from `/etc/carplay.conf` (`KOMBI_DISPLAY` has none); since the
-rest of the patch does not apply to it, the locator does not take that
-form.
+`MAX_FPS` from `/etc/carplay.conf` (`KOMBI_DISPLAY` has none). The native
+cluster path leaves the frame rate alone.
 
 ## carplay.conf: carplay 23.12.3
 
@@ -905,10 +904,16 @@ the constructor (the function loading its name) must call
 `/etc/carplay.conf` and `avb://media_transport.avb_streaming.15` must be
 their own strings, each loaded. Edit 1 is found as on any build. `plan`
 refuses `--panel mid`, `--res`, `--safe`, `--sink` and `--capture` on such
-a build. A plan also requires MainApp-21, readable coding 7 and the exact
-stock CarPlay SHA-256
-`1df38d199a6521aa5bfd0fef313ea4cbfb78caa6b753a5cad8a8df0bf04bde5a`.
-A model name, a widget content ID or matching strings alone are insufficient.
+a build.
+
+A plan requires MainApp-21, readable coding 7 and a usable GNU build-id.
+The locator checks the converter and its full mapping in the installed
+binary. It takes the address of slot 7 and the IC_HIGH value from slot 9
+of that same table. Ambiguous converters and unknown layouts are refused.
+The preload checks the build-id and original bytes before applying the
+plan. These checks identify a compatible CarPlay implementation. Only a
+car test can establish whether the cluster requests and decodes the map.
+23.12.3 is the stock iDrive 8 sample tested offline.
 
 Android Auto on iDrive 8 (aapd 23.16.5) is refused: `aapd_patch.js plan`
 says `not supported on this car (Android Auto on iDrive 8)`.
@@ -1529,8 +1534,8 @@ code that copies the structs, no list of builds deciding it:
 | `SetCallbacks` (slot 21, `0x18940`) | its implementation `0xa5b70` copies `0xc8` bytes and the context; it logs fnInitialize `+0x0`, fnFinalize `+0x8`, fnSessionStarted `+0x10`, fnVideoSetViewArea `+0xa8` |
 | `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`: it logs `uuid=%s, duration=%u, area=%u` with the first three and calls its implementation `0xa8950` with `(uuid, durationMs, index, count, adjacent)`; under its lock that calls the session's `0xa2b30`, which calls `0x93080`, which reads the `count` dwords of `adjacent`; `0` done, `0xd` no session |
 
-The library of carplay 23.12.3 (`92b581bb…`) has the same structs; carplay
-23.12.3 itself has no plan. `cinemo_layouts_locate_test.js` locates both
+The library of carplay 23.12.3 (`92b581bb…`) has the same structs. The native
+cluster plan omits `cp-layouts`. `cinemo_layouts_locate_test.js` locates both
 libraries and shows copies of 22.28.3's changed where a fact is read
 refused. Without the line (another size, the mid panel, the library missing
 or not located: why in the plan's summary, `layouts`) the plan has no

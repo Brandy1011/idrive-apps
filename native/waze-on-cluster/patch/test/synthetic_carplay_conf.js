@@ -8,7 +8,7 @@
  * base URL; program headers, a build-id note and an .eh_frame_hdr search
  * table.
  *
- *   build({ oneArgCtor, noStoreCall, noConfPath })
+ *   build({ padding, oneArgCtor, duplicateConverter, noStoreCall, noConfPath, noSink, noBuildId })
  *     -> { buf, at: the offsets the locator should report }
  */
 'use strict';
@@ -18,7 +18,7 @@ var crypto = require('crypto');
 function build(o) {
     o = o || {};
     var CODE = 0x400, DATA = 0x2000, SIZE = DATA + 0x1000, codeVa = 0x10000, dataVa = 0x600000;
-    var buf = Buffer.alloc(SIZE), labels = {}, fixes = [], starts = [], pc = CODE, pd = DATA + 8;
+    var buf = Buffer.alloc(SIZE), labels = {}, fixes = [], starts = [], pc = CODE, pd = DATA + 8 + (o.padding || 0);
     function va(off) { return off < DATA ? codeVa + off : dataVa + (off - DATA); }
     function b() { for (var i = 0; i < arguments.length; i++) buf[pc++] = arguments[i]; }
     function u32(v) { buf.writeUInt32LE(v >>> 0, pc); pc += 4; }
@@ -51,21 +51,24 @@ function build(o) {
     }
 
     var note = 0x200;
-    buf.writeUInt32LE(4, note); buf.writeUInt32LE(20, note + 4); buf.writeUInt32LE(3, note + 8); buf.write('GNU\0', note + 12, 'latin1');
+    buf.writeUInt32LE(4, note); buf.writeUInt32LE(20, note + 4); buf.writeUInt32LE(o.noBuildId ? 0 : 3, note + 8); buf.write('GNU\0', note + 12, 'latin1');
     crypto.createHash('sha1').update('conf' + JSON.stringify(o)).digest().copy(buf, note + 16);
 
-    converter('conv', [3, 2, 2, 2, 2, 2, 2, 2, 2, 0, 1, 2]);
+    var kinds = [3, 2, 2, 2, 2, 2, 2, 2, 2, 0, 1, 2];
+    converter('conv', kinds);
+    if (o.duplicateConverter) converter('copy', kinds);
     /* the constructor taking the configuration manager, storeICParameters */
     fn('store'); b(0x31, 0xc0); lea(0x48, 0x0d, 's.store'); if (!o.noConfPath) lea(0x48, 0x35, 's.confPath'); b(0xc3);
     fn('ctor'); lea(0x48, 0x0d, 's.ctor'); if (!o.noStoreCall) call('store'); b(0xc3);
     if (o.oneArgCtor) { fn('ctor1'); lea(0x48, 0x0d, 's.ctor1'); b(0xc3); }
-    fn('sinkUser'); lea(0x48, 0x35, 's.avb'); b(0xc3);
+    fn('sinkUser'); if (!o.noSink) lea(0x48, 0x35, 's.avb'); b(0xc3);
     fn('last'); b(0xc3);
     if (pc > DATA) throw new Error('synthetic code overruns its segment');
 
     str('s.conv', 'bool pmcommon::coding::codingToInternal(const CodingKOMBI_HUD::eKI_KOMBI_VARIANT&, pmcommon::coding::KombiVariant::Values&)');
     str('s.ctor', 'base::config::ICSafeAreaProvider::ICSafeAreaProvider(const pmcommon::coding::KombiVariant::Values&, base::confmanager::IConfigurationManager::Ptr)');
-    if (o.oneArgCtor) str('s.ctor1', 'base::config::ICSafeAreaProvider::ICSafeAreaProvider(const pmcommon::coding::KombiVariant::Values&)');
+    for (var i = 1; i <= o.oneArgCtor; i++)
+        str('s.ctor' + i, 'base::config::ICSafeAreaProvider::ICSafeAreaProvider(const pmcommon::coding::KombiVariant::Values&)');
     str('s.store', 'void base::config::ICSafeAreaProvider::storeICParameters()');
     str('s.confPath', '/etc/carplay.conf');
     str('s.avb', 'avb://media_transport.avb_streaming.15');
@@ -96,7 +99,8 @@ function build(o) {
     return {
         buf: buf,
         at: {
-            slot: labels['conv.table'] + 28,
+            id: buf.toString('hex', note + 16, note + 36),
+            slot: labels['conv.table'] + 28, slotVa: va(labels['conv.table'] + 28),
             ctor: labels.ctor, store: labels.store, avb: labels['s.avb'],
         },
     };

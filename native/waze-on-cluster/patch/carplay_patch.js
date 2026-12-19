@@ -443,7 +443,7 @@ function header(target, buf, c) {
 /* The build's patch state for the usage statistics (patch_report.js):
  * every edit classify reads, the first four required. */
 function reportOf(buf, c) {
-    var refusal = displayRefusal(buf, c);
+    var refusal = displayRefusal(c);
     var names = c.ok ? Object.keys(c).filter(function (k) { return c[k] && typeof c[k].state === 'string'; }) : EDITS;
     return report.entry('carplay', c.loc, sha256(buf), names.map(function (e) {
         var s = c.ok ? c[e] : null;
@@ -455,13 +455,12 @@ function reportOf(buf, c) {
     }), c.ok && !refusal && !unrecognised(c).length);
 }
 
-/* Matching the display builder alone says nothing about the cluster's
- * request and decoder protocol on another generation or firmware. */
-function displayRefusal(buf, c) {
+/* The IC box requests its own stream on MainApp-21. The preload needs
+ * a GNU build-id of at most 64 bytes to bind the plan to this image. */
+function displayRefusal(c) {
     var id8 = headUnit.generation() === 8;
-    if (!id8 && !c.loc.config) return null;
-    if (!id8 || !c.loc.config || sha256(buf) !== '1df38d199a6521aa5bfd0fef313ea4cbfb78caa6b753a5cad8a8df0bf04bde5a')
-        return 'unverified iDrive 8 cluster display';
+    if (id8 !== !!c.loc.config) return 'cluster display does not match the head unit generation';
+    if (id8 && (!c.loc.buildId || c.loc.buildId.length > 128)) return 'no usable CarPlay build-id';
     return null;
 }
 
@@ -478,7 +477,7 @@ function cmdStatus(target, kombiDir) {
      * outside the sites of our edits. */
     var fo = foreignIn(target, { buf: buf, c: c, p: p });
     line('foreign', fo === null ? 'unknown' : fo ? 'yes' : 'no');
-    var bad = unrecognised(c), refusal = displayRefusal(buf, c);
+    var bad = unrecognised(c), refusal = displayRefusal(c);
     if (refusal) bad.unshift(refusal);
     if (!c.ok) { line('known', 'NO — ' + c.reason); return; }
     /* A backup the patch would refuse (another build's original, or
@@ -522,7 +521,7 @@ function cmdProbe(target) {
             hex(loc.fps.getter) + ', constant ' + hex(loc.fps.constant) + ', display configuration ' + hex(loc.fps.ctor) + '): ',
     };
     EDITS.concat(OPTIONAL).forEach(function (e) { line(e, (at[e] || '') + describe(e, c[e])); });
-    var bad = unrecognised(c), refusal = displayRefusal(buf, c);
+    var bad = unrecognised(c), refusal = displayRefusal(c);
     if (refusal) bad.unshift(refusal);
     line('patchable', bad.length ? 'no — ' + bad.join('; ') : 'yes');
 }
@@ -936,9 +935,8 @@ function overlay(buf, text) {
 /* `plan`: the patch, as a plan for libwocpatch.so, made from
  * the file on disk, which must be the pristine build (it is what the
  * process maps) and stays as it is. Checks: the head unit, the coding
- * (coding.js codingRefusal: high_4_1, or one that cannot be read, planned
- * as high_4_1), the locator: every edit site found and
- * verified, on any build. --unproven, which earlier releases' records
+ * (high_4_1, assumed for unreadable coding only on iDrive 7), the locator:
+ * every edit site found and verified. --unproven, which earlier releases
  * pass, changes nothing. Writes the plan to `outFile` by rename and prints
  * one JSON line: build, version, sha256, size, edits, coding ('ok',
  * 'unreadable'), variant (the coding's KI_KOMBI_VARIANT, coding.js NUMBER;
@@ -952,7 +950,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     var cd = coding.readSettled(kombiDir), codingBad = codingRefusal(cd);
     if (codingBad) die('refusing: ' + codingBad);
     var buf = readTarget(target), c = classify(buf), bad = unrecognised(c), config = c.ok && c.loc.config;
-    var refusal = displayRefusal(buf, c);
+    var refusal = displayRefusal(c);
     if (refusal) die('refusing: ' + refusal);
     if (config && cd.err) die('refusing: unreadable iDrive 8 cluster coding');
     if (config && panel !== 'high') die('refusing: this carplay reads the cluster display from carplay.conf; it is patched for the high panel only');

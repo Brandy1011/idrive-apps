@@ -56,7 +56,7 @@ check('each mutation refused with its reason; the one-argument constructor is no
         assert(!l.ok, JSON.stringify(m[0]));
         assert(l.reason.split('; ').indexOf(m[1]) >= 0, JSON.stringify(m[0]) + ': ' + l.reason);
     });
-    var one = L.locate(S.build({ oneArgCtor: true }).buf);
+    var one = L.locate(S.build({ oneArgCtor: 1 }).buf);
     assert(!one.config && !one.ok);
 });
 
@@ -68,16 +68,44 @@ function patcher(args) {
     var r = cp.spawnSync(process.execPath, [PATCHER].concat(args), { encoding: 'utf8' });
     return { code: r.status, out: r.stdout, err: r.stderr };
 }
+var seq = 0;
 function plan(extra) {
-    var out = path.join(dir, 'p.plan');
+    var out = path.join(dir, ++seq + '.plan');
     return Object.assign(patcher(['plan', '--panel', 'high', '--target', process.env.WOC_CARPLAY, '--out', out].concat(extra || [])), { plan: out });
 }
-check('an unverified build with the same display builder stays stock', function () {
-    var r = plan();
-    assert.strictEqual(r.code, 1);
-    assert(/unverified iDrive 8/.test(r.err), r.err);
-    assert(!fs.existsSync(r.plan));
-    assert(/^known:\s+NO/m.test(patcher(['status', '--target', process.env.WOC_CARPLAY]).out));
+check('incomplete or ambiguous builds and a generation mismatch leave no plan', function () {
+    [{ noBuildId: true }, { noStoreCall: true }, { noConfPath: true }, { noSink: true },
+     { duplicateConverter: true }, { oneArgCtor: 1 }, { oneArgCtor: 2 }].forEach(function (options) {
+        fs.writeFileSync(process.env.WOC_CARPLAY, S.build(options).buf);
+        var r = plan();
+        assert.strictEqual(r.code, 1, JSON.stringify(options));
+        assert(!fs.existsSync(r.plan));
+        assert(/^known:\s+NO/m.test(patcher(['status', '--target', process.env.WOC_CARPLAY]).out));
+    });
+    fs.writeFileSync(process.env.WOC_CARPLAY, s.buf);
+    process.env.WOC_MAINAPP21 = path.join(dir, 'absent');
+    assert(/head unit generation/.test(plan().err));
+    process.env.WOC_MAINAPP21 = main21;
+});
+check('different builds use their own build-id and variant table, with only slot 7 changed to slot 9', function () {
+    var moved = S.build({ padding: 384 });
+    assert.notStrictEqual(s.at.slot, moved.at.slot);
+    assert.notStrictEqual(s.at.id, moved.at.id);
+    assert.notStrictEqual(s.buf.readUInt32LE(s.at.slot + 8), moved.buf.readUInt32LE(moved.at.slot + 8));
+    [s, moved].forEach(function (image) {
+        fs.writeFileSync(process.env.WOC_CARPLAY, image.buf);
+        var r = plan();
+        assert.strictEqual(r.code, 0, r.err);
+        var text = fs.readFileSync(r.plan, 'utf8'), p = inmem.parsePlan(text);
+        assert(/plan is for build/.test(cpp.overlay(image === s ? moved.buf : s.buf, text).err));
+        var changed = Buffer.from(image.buf);
+        changed[image.at.slot] ^= 1;
+        assert(/stock bytes/.test(cpp.overlay(changed, text).err));
+        assert.deepStrictEqual(p.edits, [{ name: 'variant', va: image.at.slotVa,
+            stock: image.buf.slice(image.at.slot, image.at.slot + 4), patched: image.buf.slice(image.at.slot + 8, image.at.slot + 12) }]);
+        assert.strictEqual(p.id, image.at.id);
+        assert(fs.readFileSync(process.env.WOC_CARPLAY).equals(image.buf));
+    });
 });
 check('built-in, absent and incompatible clusters decline the plan before any edit', function () {
     [[9, /built in/], [10, /built in/], [0, /no cluster display/], [2, /not supported on this cluster/]].forEach(function (t) {
@@ -98,17 +126,12 @@ function finish() {
     console.log(failed ? failed + ' FAILED' : passed + '/' + passed + ' passed');
     process.exit(failed ? 1 : 0);
 }
-if (!process.env.CARPLAY8_BIN) {
-    console.log('skip stock integration: set CARPLAY8_BIN to the iDrive 8 unit\'s carplay 23.12.3');
-    finish();
-}
-var stock = fs.readFileSync(process.env.CARPLAY8_BIN);
+var stock = process.env.CARPLAY8_BIN ? fs.readFileSync(process.env.CARPLAY8_BIN) : s.buf;
 fs.writeFileSync(process.env.WOC_CARPLAY, stock);
 loc = L.locate(stock);
-check('carplay 23.12.3: the confirmed build and variant slot, no self-start', function () {
+check('a recognised configuration build needs readable coding and has no self-start', function () {
     assert(loc.ok && loc.config, loc.reason);
-    assert.strictEqual(loc.buildId, 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5');
-    assert.strictEqual(loc.variant.slot, 0x54a130);
+    if (loc.buildId === 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5') assert.strictEqual(loc.variant.slot, 0x54a130);
     assert.deepStrictEqual(loc.selfstart.sites, []);
     env.coding(null);
     assert(/unreadable iDrive 8 cluster coding/.test(plan().err));
@@ -159,7 +182,7 @@ inmem.makePlan('carplay', ['--panel', 'high'], 30000, function (e, rec) {
     check('inmem: the plan made (the variant alone, no copies) and armed', function () {
         assert(!e, e && e.message);
         assert.deepStrictEqual(rec.edits, ['variant']);
-        assert(inmem.current('carplay'));
+        assert.strictEqual(inmem.kind('carplay'), 'unproven');
         var a = inmem.arm('carplay', { preload: '', user: 'cia_13002' });
         assert(a.armed, a.why);
         assert(inmem.armed('carplay'));

@@ -35,8 +35,7 @@ var FACTS_22 = { displays: 0x38, ndisplays: 0x40, dstride: 0x70, uuid: 0x28, px:
 var KNOWN = {
     /* carplay 22.28.3's (swfl_000056e5.bin.030_016_002) */
     '7eaabb0fd9fdb8450394dea0a9367f46a2de9c59': FACTS_22,
-    /* carplay 23.12.3's: the same structs (carplay 23.12.3 itself is not
-     * patchable, so no plan carries them) */
+    /* carplay 23.12.3's native cluster plan omits cp-layouts. */
     '92b581bb4a1be00d4d18d4e9df887cc77517c610': FACTS_22,
 };
 

@@ -250,7 +250,7 @@ function namedString(buf, key, re, label) {
         if (found.indexOf(s) < 0 && re.test(stringAt(buf, s))) found.push(s);
     }
     if (found.length === 1) return { off: found[0] };
-    return { err: label + (found.length ? ' string found ' + found.length + ' times' : ' string not found') };
+    return { missing: !found.length, err: label + (found.length ? ' string found ' + found.length + ' times' : ' string not found') };
 }
 
 /* The rip-relative lea instructions (REX.W 8d, mod 00 rm 101) whose target is
@@ -1333,7 +1333,7 @@ function locate(buf) {
     var refs = leaRefs(im, offs);
     /* A build that reads the cluster geometry from carplay.conf: the
      * constructor taking the configuration manager, and no other. */
-    var config = !str.ctorConf.err && !!str.ctor.err;
+    var config = !str.ctorConf.err && !!str.ctor.missing;
     var out = { elf: true, config: config, buildId: buildId(buf, elf.notes), version: version(buf), variant: locateVariant(im, str, refs),
                 sink: config ? locateConfigSink(str, refs) : sinkRefs(sink, refs),
                 selfstart: config ? CLUSTER_START : locateSelfstart(im, str, refs),
