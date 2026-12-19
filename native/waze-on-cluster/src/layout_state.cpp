@@ -188,7 +188,7 @@ void LayoutState::set_session(const LayoutSession &s, int64_t written_ms)
     session_ms_ = written_ms;
     have_notice_ = false;
     requested_ = -1;
-    reasked_ = false;
+    reasked_ = -1;
     active_ = -1;
     if (s.declared) {
         /* the phone starts at the session's first area */
@@ -249,12 +249,12 @@ const char *LayoutState::notice(const ViewNotice &n)
     /* the phone on another area than the one asked for (a new connection
      * starts at the first): asked again, once until it is on it */
     if (requested_ >= 0 && (int)session_.areas[(size_t)found].index != requested_) {
-        if (!reasked_) {
-            reasked_ = true;
+        if (reasked_ != requested_) {
+            reasked_ = requested_;
             requested_ = -1;
         }
     } else {
-        reasked_ = false;
+        reasked_ = -1;
     }
     update(n.ms);
     return nullptr;
@@ -274,6 +274,8 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
     const int index = (int)session_.areas[(size_t)want].index;
     if (index == requested_)
         return false;
+    if (index != reasked_)
+        reasked_ = -1;   /* another area: asked again after a notice of another, too */
     requested_ = index;
     request_seq_ = std::max(now_ms, request_seq_ + 1);
     *text = "select " + std::to_string(request_seq_) + " " + std::to_string(index) + "\n";

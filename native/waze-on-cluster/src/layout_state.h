@@ -160,7 +160,7 @@ private:
     bool have_notice_ = false;
     ViewNotice last_notice_;
     int requested_ = -1;           /* the index last asked for in this session */
-    bool reasked_ = false;         /* asked again for it after a notice of another area */
+    int reasked_ = -1;             /* the index asked again after a notice of another area, or -1 */
     int64_t request_seq_ = 0;
     LayoutServe serve_;
 };

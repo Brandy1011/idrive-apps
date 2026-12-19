@@ -228,6 +228,13 @@ int main()
         expect(st.notice(notice(1632, 720, 40)) == nullptr && !st.request(6, &req), "reconnect: on it again");
         expect(st.notice(notice(1088, 480, 50)) == nullptr && st.request(7, &req) && req == "select 7 2\n",
                "reconnect: the next connection asked again");
+        /* asked again, still elsewhere, then another area wanted: that one
+         * is asked again after a notice of another, too */
+        expect(st.notice(notice(1088, 480, 60)) == nullptr && !st.request(8, &req), "reconnect: still elsewhere");
+        st.set_desired("woc/panel");
+        expect(st.request(9, &req) && req == "select 9 1\n", "reconnect: another area asked");
+        expect(st.notice(notice(1088, 480, 70)) == nullptr && st.request(10, &req) && req == "select 10 1\n",
+               "reconnect: another area asked again after a notice of another");
     }
     {
         /* Areas of one rect: the one asked for, else the one serving what
