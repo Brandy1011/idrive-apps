@@ -1484,15 +1484,11 @@ is used unless the library loaded is the build the line names.
   fnFinalize before it sets the session's state back, so a `0xd` then is
   tried again every 250 ms, 20 times at most. carplay handing Cinemo its
   info while a session runs keeps that session's areas.
-- A refusal: a session that ends within 30 s before any cluster view
-  notice, twice within 2 minutes, with areas that have not given a cluster
-  picture in this carplay run (areas that have are the phone's: a short
-  session then is the connection's). Refused with the catalogue's layouts,
-  the next sessions get the built-ins until the catalogue changes; when
-  the built-ins are then refused too before any picture, it was the
-  connection, and the catalogue is declared again, once for that
-  catalogue. Refused with the built-ins, carplay's one area for the rest
-  of its run. Nothing is retried in a loop.
+- A refusal: two sessions in a row of the areas declared each end within
+  30 s before any cluster view notice. Refused with the catalogue's
+  layouts, the next sessions get the built-ins until the catalogue
+  changes; refused with the built-ins, carplay's one area for the rest of
+  its run. Nothing is retried in a loop.
 
 **carplay's info** (carplay 22.28.3, `ddb33e33…`): the info carplay hands
 `SetInitialInfoResponse` is its info wrapper itself
@@ -1592,10 +1588,12 @@ catalogue the phone or Cinemo refused or one that does not check, `-` for
 one without a gen), lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe x>
 <safe y> <id>[,<id>...]`, `end`; or `off <why>` in place of the areas.
 carplay writes it (and `carplay.active`) by rename in the render's
-`layouts` folder, which must be writable by carplay's user (`cia_13002`,
-group `video` with the render's `hmi_5000`), and writes it again when the
-folder appears after carplay's start. The render takes it only while the
-process it names runs as `carplay`.
+`layouts` folder, `hmi_5000:video` mode `2775`, writable by carplay's
+user (`cia_13002`, group `video`). The boot step
+(`waze-on-cluster-boot.service`) makes it before carplay starts, the render
+at its start when it is missing. A folder carplay cannot watch or write is
+said once, and carplay keeps its one area. The render takes the file only
+while the process it names runs as `carplay`.
 
 **The size of `/info`.** Cinemo's reply to `GET /info` has no size limit:
 `AirPlayCopyServerInfo` (`0x7f670`) builds the dictionary, `0x7e5f0`

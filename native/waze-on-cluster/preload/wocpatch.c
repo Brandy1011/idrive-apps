@@ -1844,19 +1844,18 @@ static void kf_watch_start(void) {
  *     session's state back: again every LAY_BUSY_MS, LAY_BUSY_TRIES times at
  *     most). carplay handing Cinemo its info during a session keeps the
  *     session's areas;
- *   - a refusal: a session that ends within LAY_SHORT_MS of its start
- *     before any cluster view notice, twice within LAY_WINDOW_MS, with areas
- *     that have not given a cluster picture in this carplay run (areas that
- *     have are taken by the phone: a session ending early is the
- *     connection's). Refused with the catalogue's layouts, the next sessions
- *     get the built-ins only until the catalogue changes; if the built-ins
- *     are then refused as well before any picture, it was the connection:
- *     the catalogue is declared again (once for that catalogue). Refused
- *     with the built-ins only, carplay's own one area for the rest of
- *     carplay's run. Cinemo refusing the catalogue's areas gets the
- *     built-ins at once, until the catalogue changes; refusing the
- *     built-ins, carplay's own area for the rest of carplay's run. Nothing
- *     is retried in a loop.
+ *   - a refusal: two sessions in a row of the areas declared each end
+ *     within LAY_SHORT_MS of their start before any cluster view notice.
+ *     Refused with the catalogue's layouts, the next sessions get the
+ *     built-ins only until the catalogue changes; refused with the
+ *     built-ins, carplay's own one area for the rest of carplay's run.
+ *     Cinemo refusing the catalogue's areas gets the built-ins at once,
+ *     until the catalogue changes; refusing the built-ins, carplay's own
+ *     area for the rest of carplay's run. Nothing is retried in a loop.
+ *
+ * The folders watched (run, the view socket's, the catalogue's) are there
+ * before carplay starts: one missing, or a session file that cannot be
+ * written, is said once and carplay keeps its own one area.
  *
  * The catalogue (patchd's layouts.js): "woclayouts 1", "gen <16 hex>",
  * lines "layout <owner>/<name> <w> <h> <safe w> <safe h> <safe x> <safe
@@ -1879,8 +1878,6 @@ enum { LG_W, LG_H, LG_MMW, LG_MMH, LG_SW, LG_SH, LG_SX, LG_SY };
 #define LAY_PANEL_W 1920
 #define LAY_PANEL_H 720
 #define LAY_SHORT_MS 30000
-#define LAY_WINDOW_MS 120000
-#define LAY_RETRY_MS 2000
 #define LAY_BUSY_MS 250
 #define LAY_BUSY_TRIES 20
 #define LAY_ID_MAX 100        /* an id: 64 + 1 + 32 characters and its NUL */
@@ -1914,14 +1911,11 @@ static char lay_gen[24];                  /* the catalogue gen declared */
 static char lay_fell[24];                 /* the built-ins in place of this catalogue ("-": one not read) */
 static char lay_fell_said[24];            /* lay_fell as the session file says it */
 static char lay_refused_gen[24];          /* a catalogue the phone or Cinemo refused */
-static char lay_ok_gen[24];               /* a catalogue that gave a cluster picture */
-static char lay_suspect_gen[24];          /* refused by the phone, until the built-ins give a picture */
-static char lay_restored_gen[24];         /* declared again once: the built-ins were refused too */
-static int lay_builtins_refused, lay_cinemo_refused, lay_builtins_ok;
+static int lay_builtins_refused, lay_cinemo_refused;
 static void *lay_info, *lay_self;         /* carplay's last info and object */
-static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_retrying, lay_main, lay_main_bad;
+static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_main, lay_main_bad;
 static int lay_session, lay_saw;
-static long lay_t0, lay_refused_at;
+static long lay_t0;
 static int lay_refusals;
 static int lay_pending;
 static unsigned long lay_pend_seq;
@@ -2028,13 +2022,9 @@ static void lay_drop_table(void) {
     lay_set_uuid("");
 }
 
-/* why, in the last off session file, and whether a session file was
- * written: set from any thread lay_off_once runs on, under lay_said_lock.
- * The file itself is written under lay_file_lock (taken first): an
- * lay_off_once off carplay's main thread and the main loop's rewrite never
- * share its temporary file. why is never lay_off_said itself. */
-static char lay_off_said[240];
-static int lay_said_once, lay_said_lock, lay_file_lock;
+/* Written under lay_file_lock: an lay_off_once off carplay's main thread
+ * and the main loop never share its temporary file. */
+static int lay_file_lock;
 static void lay_session_file_locked(const char *why);
 static void lay_session_file(const char *why) {
     lock(&lay_file_lock);
@@ -2044,17 +2034,10 @@ static void lay_session_file(const char *why) {
 static void lay_session_file_locked(const char *why) {
     if (!lay_n) {
         char t[320];
-        lock(&lay_said_lock);
-        lay_said_once = 1;
-        snprintf(lay_off_said, sizeof lay_off_said, "%s", why);
-        int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), lay_off_said);
-        unlock(&lay_said_lock);
+        int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\noff %s\nend\n", (long)getpid(), why);
         if (l > 0) lay_write("carplay.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
         return;
     }
-    lock(&lay_said_lock);
-    lay_said_once = 1;
-    unlock(&lay_said_lock);
     size_t cap = 96, len = 0;
     for (int i = 0; i < lay_n; i++) cap += 96 + strlen(lay_tab[i].ids);
     char *t = malloc(cap);
@@ -2071,20 +2054,6 @@ static void lay_session_file_locked(const char *why) {
     len = appendf(t, cap, len, "end\n");
     lay_write("carplay.session", t, len);
     free(t);
-}
-
-/* The session file as written last, again (the run folder there again):
- * what it says read under lay_file_lock, so an lay_off_once that writes
- * meanwhile is never followed by an older reason. */
-static void lay_session_again(void) {
-    char why[sizeof lay_off_said];
-    lock(&lay_file_lock);
-    lock(&lay_said_lock);
-    int once = lay_said_once;
-    memcpy(why, lay_off_said, sizeof why);
-    unlock(&lay_said_lock);
-    if (once) lay_session_file_locked(why);
-    unlock(&lay_file_lock);
 }
 
 static void lay_free(struct lay_area *t, int n) {
@@ -2421,6 +2390,7 @@ static int lay_declare(void *self, void *info, int ours) {
     else if (lay_builtins_refused) snprintf(why, sizeof why, "the phone refused the built-in layouts: carplay's one area");
     else if (!__atomic_load_n(&lay_cb_hooked, __ATOMIC_ACQUIRE)) snprintf(why, sizeof why, "the session callbacks are not hooked");
     else if (!lay_writable((char *)info + lp.f[LF_DISPLAYS])) snprintf(why, sizeof why, "carplay's info is not writable memory");
+    else if (access(lp.run, W_OK) != 0) snprintf(why, sizeof why, "%s cannot be written (%s)", lp.run, strerror(errno));
     else if (lay_gate(why, sizeof why) && lay_cluster(info, &disp, &nd, &at, uuid, why, sizeof why) == 0 &&
              !(t = lay_session && lay_n && !(lay_kind == 2 && strcmp(lay_gen, lay_refused_gen) == 0) ? lay_copy(&n, &kind, gen, sizeof gen)
                                                                                                    : lay_build(&n, &kind, gen, sizeof gen)))
@@ -2503,6 +2473,7 @@ static int lay_declare(void *self, void *info, int ours) {
         lay_session_file(why);
         return rr;
     }
+    if (kind != lay_kind || strcmp(gen, lay_gen) != 0) lay_refusals = 0;
     lay_free(lay_tab, lay_n);
     lay_tab = t;
     lay_n = n;
@@ -2691,43 +2662,18 @@ static void lay_events(const char *b, ssize_t n) {
             if (lay_pending) lay_select(lay_pend_seq, lay_pend_index);
             else if (lay_took_index > 0 && lay_took_index < lay_n) lay_select(lay_took_seq, (unsigned)lay_took_index);
             break;
-        case 'v':
-            lay_saw = 1;
-            /* the areas declared give a picture: the phone takes them */
-            if (lay_kind == 2 && strcmp(lay_ok_gen, lay_gen) != 0) snprintf(lay_ok_gen, sizeof lay_ok_gen, "%s", lay_gen);
-            if (lay_kind == 1 && !lay_builtins_ok) {
-                lay_builtins_ok = 1;
-                if (lay_suspect_gen[0]) lay_say("the built-in layouts give a picture: the catalogue %s stays refused until it changes", lay_suspect_gen);
-                lay_suspect_gen[0] = 0;
-            }
-            break;
+        case 'v': lay_saw = 1; break;
         case 'f':
             if (!lay_session) break;
             lay_session = 0;
             settle = 1;
-            if (!lay_n || lay_saw) { lay_refusals = 0; break; }
-            if (now - lay_t0 >= LAY_SHORT_MS) break;
-            /* areas that gave a picture in this run: the connection's */
-            if ((lay_kind == 2 && strcmp(lay_ok_gen, lay_gen) == 0) || (lay_kind == 1 && lay_builtins_ok)) {
-                lay_say("a session ended after %ld ms with no cluster picture; its areas gave one before: kept", now - lay_t0);
-                break;
-            }
-            if (lay_refusals && now - lay_refused_at > LAY_WINDOW_MS) lay_refusals = 0;
-            lay_refusals++;
-            lay_refused_at = now;
-            lay_say("a session ended after %ld ms with no cluster picture (%d)", now - lay_t0, lay_refusals);
+            if (!lay_n || lay_saw || now - lay_t0 >= LAY_SHORT_MS) { lay_refusals = 0; break; }
+            lay_say("a session ended after %ld ms with no cluster picture (%d)", now - lay_t0, ++lay_refusals);
             if (lay_refusals < 2) break;
             lay_refusals = 0;
             if (lay_kind == 2) {
                 snprintf(lay_refused_gen, sizeof lay_refused_gen, "%s", lay_gen);
-                snprintf(lay_suspect_gen, sizeof lay_suspect_gen, "%s", lay_gen);
                 lay_say("the phone refused the catalogue %s: the built-in layouts from the next session until it changes", lay_gen);
-            } else if (lay_suspect_gen[0] && strcmp(lay_suspect_gen, lay_restored_gen) != 0) {
-                /* the built-ins refused as well: the connection, not the catalogue */
-                snprintf(lay_restored_gen, sizeof lay_restored_gen, "%s", lay_suspect_gen);
-                lay_say("the built-in layouts refused as well: the catalogue %s again from the next session (once)", lay_suspect_gen);
-                lay_refused_gen[0] = 0;
-                lay_suspect_gen[0] = 0;
             } else {
                 lay_builtins_refused = 1;
                 lay_say("the phone refused the built-in layouts: carplay's one area from the next session");
@@ -2739,42 +2685,18 @@ static void lay_events(const char *b, ssize_t n) {
     if (settle) lay_settle();
 }
 
-static int lay_add(void) {
-    char dir[PATH_MAX_];
-    int missing = 0;
-    if (lay_wd_run < 0) {
-        if ((lay_wd_run = inotify_add_watch(lay_ino, lp.run, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR)) < 0) missing++;
-        /* the folder there (again): what was written before it, again */
-        else lay_session_again();
-    }
-    if (lay_wd_view < 0) {
-        snprintf(dir, sizeof dir, "%s", lp.view);
-        char *sl = strrchr(dir, '/');
-        if (sl == dir) sl[1] = 0; else *sl = 0;
-        if ((lay_wd_view = inotify_add_watch(lay_ino, dir, IN_CREATE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM | IN_ONLYDIR)) < 0) missing++;
-    }
-    if (lay_wd_cat < 0) {
-        snprintf(dir, sizeof dir, "%s", lp.catalogue);
-        char *sl = strrchr(dir, '/');
-        if (sl == dir) sl[1] = 0; else *sl = 0;
-        if ((lay_wd_cat = inotify_add_watch(lay_ino, dir, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM | IN_ONLYDIR)) < 0) missing++;
-    }
-    return missing;
+/* A watch on path's folder (with dir, path itself): its descriptor, or -1
+ * with the folder said and the layouts off. The folders are there before
+ * carplay starts (the boot step makes the run folder). */
+static int lay_add(const char *path, int dir, uint32_t mask) {
+    char d[PATH_MAX_];
+    snprintf(d, sizeof d, "%s", path);
+    char *sl = strrchr(d, '/');
+    if (!dir) { if (sl == d) sl[1] = 0; else *sl = 0; }
+    int wd = inotify_add_watch(lay_ino, d, mask | IN_ONLYDIR);
+    if (wd < 0) lay_off_once("%s cannot be watched (%s)", d, strerror(errno));
+    return wd;
 }
-static int lay_retry(void *data) {
-    (void)data;
-    if (!lay_on_main()) { lay_retrying = 0; return 0; }
-    if (lay_add()) return 1;
-    lay_retrying = 0;
-    lay_settle();
-    return 0;
-}
-static void lay_retry_later(void) {
-    if (lay_retrying) return;
-    lay_retrying = 1;
-    if (!kf_g_timeout(LAY_RETRY_MS, lay_retry, NULL)) lay_retrying = 0;
-}
-
 static int lay_on_main(void) {
     if (lay_main) return 1;
     if (lay_main_bad) return 0;
@@ -2790,7 +2712,7 @@ static int lay_on_main(void) {
 
 static int lay_io(void *chan, int cond, void *data) {
     char buf[2048] __attribute__((aligned(8)));
-    int req = 0, settle = 0, gone = 0;
+    int req = 0, settle = 0;
     const char *vb = strrchr(lp.view, '/') + 1, *cb = strrchr(lp.catalogue, '/') + 1;
     (void)chan;
     (void)data;
@@ -2801,12 +2723,7 @@ static int lay_io(void *chan, int cond, void *data) {
         if (n <= 0) break;
         for (ssize_t i = 0; i + (ssize_t)sizeof(struct inotify_event) <= n;) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + i);
-            if (e->mask & IN_IGNORED) {
-                if (e->wd == lay_wd_run) lay_wd_run = -1;
-                if (e->wd == lay_wd_view) { lay_wd_view = -1; settle = 1; }
-                if (e->wd == lay_wd_cat) lay_wd_cat = -1;
-                gone = 1;
-            } else if (e->mask & IN_Q_OVERFLOW) {
+            if (e->mask & IN_Q_OVERFLOW) {
                 settle = req = 1;
             } else if (e->len) {
                 if (e->wd == lay_wd_run && strcmp(e->name, "request") == 0) req = 1;
@@ -2817,7 +2734,6 @@ static int lay_io(void *chan, int cond, void *data) {
     }
     if (req) lay_request();
     if (settle) lay_settle();
-    if (gone) lay_retry_later();
     return !(cond & (KF_IO_ERR | KF_IO_HUP));
 }
 
@@ -2858,10 +2774,12 @@ static void lay_hooked(void *obj) {
         lay_off_once("glib took no watch");
         return;
     }
-    int missing = lay_add();
-    lay_say("on: SetInitialInfoResponse slot %d, SetCallbacks slot %d, UpdateViewArea slot %d; %s, %s, %s%s", lay_slot_sir, lay_slot_cb, lay_slot_uva,
-            lp.run, lp.view, lp.catalogue, missing ? " (a folder not there yet, looked for every 2 s)" : "");
-    if (missing) lay_retry_later();
+    if ((lay_wd_run = lay_add(lp.run, 1, IN_CLOSE_WRITE | IN_MOVED_TO)) < 0 ||
+        (lay_wd_view = lay_add(lp.view, 0, IN_CREATE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM)) < 0 ||
+        (lay_wd_cat = lay_add(lp.catalogue, 0, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM)) < 0)
+        return;
+    lay_say("on: SetInitialInfoResponse slot %d, SetCallbacks slot %d, UpdateViewArea slot %d; %s, %s, %s", lay_slot_sir, lay_slot_cb, lay_slot_uva,
+            lp.run, lp.view, lp.catalogue);
 }
 
 /* The plan's cp-layouts line, once the plan is applied, in a program that

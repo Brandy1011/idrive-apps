@@ -17,8 +17,7 @@
  * at its time: `ev=<c>` a session event of the stand-in's, `req=<text>`
  * the request (written whole, renamed), `cat=<text>` the catalogue (`\n`
  * for newlines; `cat=-` removes it), `sir` carplay's info again (`sirt`:
- * from another thread), `bind` and `unbind` the view socket, `mkrun` makes
- * run/. It prints
+ * from another thread), `bind` and `unbind` the view socket. It prints
  *
  *   ret <SetInitialInfoResponse's result> cb <i> <s> <f> <stand-in's line>
  *   view <each datagram received, `|` between>
@@ -78,7 +77,6 @@ static int run_step(void *data) {
         if (pthread_create(&t, NULL, sir_thread, NULL) == 0) pthread_join(t, NULL);
     }
     else if (strcmp(s->text, "bind") == 0) bind_view();
-    else if (strcmp(s->text, "mkrun") == 0) { snprintf(path, sizeof path, "%s/run", dir); mkdir(path, 0755); }
     else if (strcmp(s->text, "unbind") == 0) { close(vfd); vfd = -1; unlink(sock_path); }
     else if (strncmp(s->text, "req=", 4) == 0 || strncmp(s->text, "cat=", 4) == 0) {
         int req = s->text[0] == 'r';
