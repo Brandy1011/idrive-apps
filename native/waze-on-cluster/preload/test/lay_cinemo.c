@@ -24,7 +24,8 @@
  *                                     has started
  *
  * every other slot returning -1. WOC_TEST_LAY=other: another class with
- * the same vtable; nouva: no UpdateViewArea. test_lay_event plays Cinemo's session on a thread of its
+ * the same vtable; nouva: no UpdateViewArea.
+ * test_lay_event plays Cinemo's session on a thread of its
  * own, calling the callbacks it was given: 'i' fnInitialize, 's'
  * fnSessionStarted, 'v' fnVideoSetViewArea(ctx, uuid, 1920, 720, 0, 0)
  * with the cluster's uuid ('o': another uuid), 'f' fnFinalize and then
@@ -69,7 +70,14 @@ __attribute__((noinline, noclone)) static void note(const char *text) { logged =
 
 static long slot_n(void) { return -1; }
 static int force(void *self, const char *uuid) { (void)self; (void)uuid; note("[0x%p]->ForceKeyframe(%s)"); return 0; }
-static int show(void *self, const char *url, const char *uuid) { (void)self; (void)url; (void)uuid; note("[0x%p]->ShowUI()"); return 0; }
+static int show(void *self, const char *url, const char *uuid) {
+    (void)self;
+    note("[0x%p]->ShowUI()");
+    fprintf(stderr, "show %s %s\n", !strcmp(uuid, UUID) ? "cluster" : "other", url);
+    const char *env = getenv("WOC_TEST_LAY");
+    if (env && !strcmp(env, "refuse-page") && strstr(url, "showETA")) return 5;
+    return 0;
+}
 static int set_callbacks(void *self, void *ctx, const void *cb) {
     (void)self;
     note("[0x%p]->SetCallbacks()");
@@ -128,10 +136,12 @@ static int update_view_area(void *self, const char *uuid, unsigned ms, unsigned 
     uva_n = (int)n;
     snprintf(uva_uuid, sizeof uva_uuid, "%s", uuid ? uuid : "(null)");
     uva_adj_ok = 1;
-    for (unsigned i = 0, k = 0; i < n; i++, k++) {
-        if (k == index) k++;
-        if (adj[i] != k) uva_adj_ok = 0;
-    }
+    /* UpdateViewArea starts with the index after the selected one and
+     * wraps around. Every other index must occur exactly once. */
+    for (unsigned i = 0; i < n; i++)
+        if (adj[i] != (index + i + 1) % (n + 1)) uva_adj_ok = 0;
+    const char *env = getenv("WOC_TEST_LAY");
+    if (env && !strcmp(env, "refuse-select") && index == 2) return 5;
     return state == 2 ? 0 : 0xd;
 }
 

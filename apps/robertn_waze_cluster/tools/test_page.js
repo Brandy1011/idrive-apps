@@ -132,6 +132,7 @@ class FakeComponent extends EventEmitter {
             this.setEnabled = this.setVisible = undefined;
         }
         if (type === 'dropDownMenu') {
+            this.rowCount = desc.rows.length;
             this.on('action', ({ row }) => { this.cells.SelectedItem = row; });
         }
         if (type === 'slider') {
@@ -140,8 +141,16 @@ class FakeComponent extends EventEmitter {
         }
     }
     getId() { return this.id; }
+    getRowCount() { return this.rowCount; }
+    async setRowCount(count) {
+        await Promise.resolve();
+        for (let i = 0; i < this.rowCount; i++) delete this.cells[`${i}:ItemText`];
+        delete this.cells.SelectedItem;
+        this.rowCount = count;
+    }
     setValue(...args) {
         const [row, cell, value] = args.length === 3 ? [null, ...args] : args;
+        if (cell === 'ItemText') assert(row < this.rowCount, 'the menu must have the row before writing its text');
         this.cells[row == null ? cell : `${row}:${cell}`] = value;
         if (cell === 'eParam_RowSelected') {
             this.selected = value;
@@ -465,7 +474,7 @@ async function main() {
         {
             /* the turn card: a drop-down, At the top as shipped; each pick at once and through the render; the example only while it is on */
             const card = byName.wocTurnCard, show = byName.wocTurnCardShow;
-            const items = () => [0, 1, 2].map((r) => card.cells[`${r}:ItemText`]);
+            const items = () => Array.from({ length: card.getRowCount() }, (_, r) => card.cells[`${r}:ItemText`]);
             await until('the turn card at the top, its example enabled', () => card.shown() === 'Turn card: At the top' && card.enabled === true && show.enabled === true);
             assert.deepStrictEqual(items(), ['Off', 'Below the arrow', 'At the top']);
             card.pick(0);
@@ -498,6 +507,28 @@ async function main() {
             render.turnCard = 'top';
             render.announce(render.state, render.reason);
             await until('at the top', () => card.shown() === 'Turn card: At the top' && card.enabled === true);
+            render.carplayCard = 0;
+            render.announce(render.state, render.reason);
+            await until('CarPlay offers a fourth choice', () => items()[3] === 'From map app (CarPlay)');
+            assert.deepStrictEqual(items(), ['Off', 'Below the arrow', 'At the top', 'From map app (CarPlay)']);
+            assert.strictEqual(card.shown(), 'Turn card: At the top');
+            await sleep(450);
+            card.pick(3);
+            assert.strictEqual(card.shown(), 'Turn card: From map app (CarPlay)');
+            await until('phone draws the card', () => render.carplayCard === 1 && !show.visible && !show.enabled);
+            assert.strictEqual(card.shown(), 'Turn card: From map app (CarPlay)', 'the overlay off is distinct from Off');
+            render.carplayCard = undefined;
+            render.announce(render.state, render.reason);
+            await until('another projection has the three overlay choices', () => items().length === 3 && show.visible && show.enabled);
+            assert.deepStrictEqual(items(), ['Off', 'Below the arrow', 'At the top']);
+            assert.strictEqual(card.shown(), 'Turn card: At the top');
+            render.carplayCard = 1;
+            render.announce(render.state, render.reason);
+            await until('the iPhone returns', () => card.shown() === 'Turn card: From map app (CarPlay)' && !show.visible);
+            await sleep(450);
+            card.pick(1);
+            await until('the overlay takes over', () => render.carplayCard === 0 && render.turnCard === 'bottom' && show.visible && show.enabled);
+            console.log('ok   From map app (CarPlay) only when available, the example only for the overlay, the menu follows a phone change');
             render.received = render.received.filter((m) => m.cmd !== 'turn_card' && m.cmd !== 'maneuver');
             console.log('ok   the turn card: a drop-down of Off, Below the arrow and At the top, At the top as shipped, each pick at once and through the render; ' +
                 'a dash and greyed for a render without it; Show an example sends one, greyed while off');
@@ -948,13 +979,8 @@ async function main() {
         await until('applied', () => layoutsLine.visible === false);
         console.log('ok   map layouts: the line only while one waits for the next phone connection');
 
-        /* Through every state above, no row came or went but the driver
-         * profile's line, the turn card's line, CarPlay Wi-Fi, its line and
-         * the restart's, and each
-         * button was greyed and enabled in place. */
-        assert.deepStrictEqual([...shownOrHidden].sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocTurnCardHint', 'wocWifi',
-            'wocWifiHint'], 'only the driver profile\'s line, the turn card\'s line, the line under Same Apple Maps view, CarPlay Wi-Fi, its line, the map layouts\' line and the restart\'s rows ' +
-            'are shown and hidden');
+        assert.deepStrictEqual([...shownOrHidden].sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocTurnCardHint',
+            'wocTurnCardShow', 'wocWifi', 'wocWifiHint'], 'only the conditional rows are shown and hidden');
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCardHint|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocHudSize',

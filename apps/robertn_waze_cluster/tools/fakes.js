@@ -147,6 +147,7 @@ class FakeRender extends LineServer {
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
+        this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
     }
@@ -175,7 +176,8 @@ class FakeRender extends LineServer {
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
         }
         /* turnCard null: a tool without the turn card */
-        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.carplayCard ? 'off' : this.turnCard;
+        if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
         if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
@@ -222,7 +224,12 @@ class FakeRender extends LineServer {
             }
         }
         if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            if (this.carplayCard !== undefined) this.carplayCard = 0;
             this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card' && msg.mode === 'phone' && this.carplayCard !== undefined) {
+            this.carplayCard = 1;
             this._broadcast(this._status());
         }
         if (msg.cmd === 'maneuver') {

@@ -155,6 +155,24 @@ int main()
     }
     {
         LayoutState st(1088, 480);
+        st.set_session(session("woclayoutsession 1\npid 1\ngen builtin\n"
+                               "area 0 1088 480 0 0 8 368 534 72 woc/map\n"
+                               "area 1 1920 720 0 0 1920 720 0 0 woc/panel\n"
+                               "area 2 1088 480 0 0 504 368 286 72 woc/phone\nend\n"), 1000);
+        std::string req;
+        const LayoutServe map = st.serve();
+        st.set_desired(kPhoneLayout);
+        expect(st.has_phone_layout() && st.request(1010, &req) && req == "select 1010 2\n", "select CarPlay's full page");
+        expect(!st.notice(notice(1088, 480, 1020)) && st.serve().id == kPhoneLayout && st.serve().crop == map.crop,
+               "the phone's card changes the safe area without a new crop for either display");
+        st.set_desired("");
+        expect(st.request(1030, &req) && req == "select 1030 0\n" && !st.notice(notice(1088, 480, 1040)) &&
+                   st.serve().id == kMapLayout, "return to the map alone in the same rect");
+        st.set_session(session(kBuiltins), 1050);
+        expect(!st.has_phone_layout(), "a session without the full page takes the option away");
+    }
+    {
+        LayoutState st(1088, 480);
         st.set_session(session(kBuiltins), 1000);
         const LayoutServe s0 = st.serve();
         expect(s0.id == "woc/map" && s0.crop.crop.seq_w == 1920 && s0.crop.crop.seq_h == 720 && s0.crop.crop.w == 1088 &&
