@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.13
+
 On iDrive 8, a widget that opts in is shown again after a wake, a layout
 change or a cluster warning, until the driver picks another one.
 
