@@ -16,7 +16,8 @@
  * the display count's place, the area lookup's shift, a safe area field,
  * the adjacency list's element size, the callbacks' copy, a callback's log
  * text, UpdateViewArea's log text, its arguments to its implementation,
- * its parameters' log text, the stride its adjacent areas are read at),
+ * its parameters' log text, the stride its adjacent areas are read at,
+ * where their loop ends, its count of 0),
  * and the locator must refuse the copy.
  * Nothing is written to disk; no Cinemo bytes are held here.
  *
@@ -119,6 +120,15 @@ refused('UpdateViewArea handing its implementation the count twice, not the list
 });
 refused('UpdateViewArea\'s adjacent areas read 8 bytes apart', function (b) {
     b[at(b, 0x9315e, '4983c604') + 3] = 0x08;
+});
+refused('UpdateViewArea\'s adjacent areas read to one past the count', function (b) {
+    b[at(b, 0x9314f, '4d8d648604') + 4] = 0x08;
+});
+refused('UpdateViewArea\'s adjacent areas read to the count, from count + 1', function (b) {
+    b[at(b, 0x9314a, '418d4424ff') + 4] = 0x00;
+});
+refused('UpdateViewArea\'s adjacent areas read with no count of 0 skipped', function (b) {
+    bytes(b, at(b, 0x93143, '7427'), '9090');
 });
 refused('UpdateViewArea\'s parameters logged under other names', function (b) {
     var t = Buffer.from('uuid=%s, duration=%u, area=%u\0', 'latin1'), o = b.indexOf(t);

@@ -57,7 +57,8 @@
  *             the list swapped), which hands the list and count down its
  *             calls to the one function that reads the list's dwords in a
  *             loop of its own (`mov r32,[rP]` ... `add rP,4` ... a jump
- *             back) and keeps the list nowhere but its stack: Cinemo copies
+ *             back, ending at rP + count * 4 and skipped for a count of 0)
+ *             and keeps the list nowhere but its stack: Cinemo copies
  *             it before UpdateViewArea returns, so the preload may free it.
  *
  * lib(buf) -> { ok, reason, buildId, facts }. Node 8 on the unit, no dependencies. */
@@ -247,16 +248,18 @@ function updateViewArea(im) {
     if (passed.length) return 'UpdateViewArea: its adjacent areas are handed on, not copied';
     return null;
 
-    /* the list's dwords read in a loop: mov r32,[rP] ... add rP,4 ... a jump back */
+    /* the list's dwords read in a loop: mov r32,[rP] ... add rP,4 ... a
+     * jump back, the loop bounded by the count (bounded) */
     function walksList(ins) {
-        var r = {}, slot = {};
+        var r = {}, slot = {}, c = {}, cslot = {}, cAt = [];
         for (var k = 0; k < ins.length; k++) {
             var x = ins[k];
-            if (x.kind === 'call') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; }); if (k === 0) r[9] = true; continue; }
-            if (k === 0) r[9] = true;
-            if (x.op === 0x89 && x.mod === 3) { r[x.rm] = !!r[x.reg]; continue; }
-            if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { slot[x.base + ':' + x.disp] = !!r[x.reg]; continue; }
-            if (x.op === 0x8b && x.mod === 3) { r[x.reg] = !!r[x.rm]; continue; }
+            if (k === 0) { r[9] = true; c[8] = true; }
+            cAt[k] = Object.assign({}, c);
+            if (x.kind === 'call') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; delete c[n]; }); continue; }
+            if (x.op === 0x89 && x.mod === 3) { r[x.rm] = !!r[x.reg]; c[x.rm] = !!c[x.reg]; continue; }
+            if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { slot[x.base + ':' + x.disp] = !!r[x.reg]; cslot[x.base + ':' + x.disp] = !!c[x.reg]; continue; }
+            if (x.op === 0x8b && x.mod === 3) { r[x.reg] = !!r[x.rm]; c[x.reg] = !!c[x.rm]; continue; }
             if (x.op === 0x8b && x.mod >= 0 && x.index < 0) {
                 if (!x.W && r[x.base] && x.disp === 0) {
                     var P = x.base;
@@ -264,14 +267,60 @@ function updateViewArea(im) {
                         var y = ins[n];
                         if (y.op === 0x83 && y.W && y.mod === 3 && y.rm === P && (y.reg & 7) === 0 && y.imm === 4) {
                             for (var m = n + 1; m < ins.length && m < n + 6; m++)
-                                if (ins[m].kind === 'jcc' && ins[m].to <= x.at) return true;
+                                if (ins[m].kind === 'jcc' && ins[m].to <= x.at && bounded(ins, cAt, m, P)) return true;
                         }
                     }
                 }
                 r[x.reg] = !!slot[x.base + ':' + x.disp];
+                c[x.reg] = !!cslot[x.base + ':' + x.disp];
+                continue;
             }
+            if (x.reg >= 0 && [0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0) delete c[x.reg];
+            else if (x.mod === 3 && [0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0) delete c[x.rm];
         }
         return false;
+    }
+
+    /* The loop jumping back at ins[m] over the list at rP ends where the
+     * count says: `cmp rP,rE` right before the jump, rE set before the
+     * loop by `lea rE,[rP+rN*4]` or by `lea eI,[rN-1]` and `lea
+     * rE,[rP+rI*4+4]`, with the count in rN, and the loop skipped by `test
+     * rN,rN` and a jump past it. */
+    function bounded(ins, cAt, m, P) {
+        var cmp = ins[m - 1], j = ins[m];
+        if (!cmp || (cmp.op !== 0x39 && cmp.op !== 0x3b) || !cmp.W || cmp.mod !== 3) return false;
+        var end = cmp.reg === P ? cmp.rm : cmp.rm === P ? cmp.reg : -1;
+        if (end < 0 || end === P) return false;
+        var h = -1;
+        for (var q = 0; q < m; q++) if (ins[q].at === j.to) h = q;
+        if (h < 0) return false;
+        for (q = h; q < m - 1; q++) if (sets(ins[q], end)) return false;
+        var d = last(h, end);
+        if (d < 0) return false;
+        var z = ins[d], N = -1;
+        if (z.op !== 0x8d || !z.W || z.base !== P || z.scale !== 4 || z.index < 0) return false;
+        if (z.disp === 0 && cAt[d][z.index]) N = z.index;
+        else if (z.disp === 4) {
+            var i = last(d, z.index), u = i >= 0 ? ins[i] : null;
+            if (u && u.op === 0x8d && u.mod !== 3 && u.index < 0 && u.disp === -1 && cAt[i][u.base]) N = u.base;
+        }
+        if (N < 0) return false;
+        for (q = 0; q + 1 < h; q++) {
+            var t = ins[q], b = ins[q + 1];
+            if (t.op === 0x85 && t.mod === 3 && t.reg === N && t.rm === N && cAt[q][N] && b.kind === 'jcc' && b.to >= j.at + j.len) return true;
+        }
+        return false;
+
+        /* the last instruction before ins[before] that sets register n, or -1 */
+        function last(before, n) {
+            for (var p = before - 1; p >= 0; p--) if (sets(ins[p], n)) return p;
+            return -1;
+        }
+        function sets(x, n) {
+            if (x.kind === 'call') return [0, 1, 2, 6, 7, 8, 9, 10, 11].indexOf(n) >= 0;
+            if (x.reg === n && [0x8b, 0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0) return true;
+            return x.mod === 3 && x.rm === n && [0x89, 0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0;
+        }
     }
 }
 
