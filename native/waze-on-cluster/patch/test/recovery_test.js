@@ -20,6 +20,8 @@
  *   node patch/test/recovery_test.js
  */
 const assert = require('assert');
+/* The environment as given, for the processes running shares of the tests. */
+const GIVEN_ENV = Object.assign({}, process.env);
 const headUnit = require('./head_unit_env.js');
 const fs = require('fs');
 const path = require('path');
@@ -3146,10 +3148,34 @@ test('the watcher service stays up without a patch to watch, and stops on SIGTER
     } finally { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }
 });
 
-/* TEST_ONLY=<part of a name> runs only the tests it names. */
-const run = tests.filter((t) => !process.env.TEST_ONLY || t.name.indexOf(process.env.TEST_ONLY) >= 0);
+/* The parent gives each process a contiguous range to preserve output
+ * order. Keep the range out of the environment so a filtered invocation
+ * cannot populate the shared cache for the whole suite. */
+const PARTS = 6;
+const part = process.argv[2] === '--part' ? Number(process.argv[3]) : null;
+if (part !== null) assert(Number.isInteger(part) && part >= 0 && part < PARTS);
+const run = part === null
+    ? tests.filter(t => !process.env.TEST_ONLY || t.name.includes(process.env.TEST_ONLY))
+    : tests.slice(Math.floor(tests.length * part / PARTS), Math.floor(tests.length * (part + 1) / PARTS));
+
+async function parts() {
+    let failed = false;
+    const share = (i) => new Promise((resolve) => {
+        const c = cp.spawn(process.execPath, [__filename, '--part', String(i)], { env: GIVEN_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        c.stdout.on('data', (d) => { out += d; });
+        c.stderr.on('data', (d) => { out += d; });
+        c.on('close', (code, signal) => resolve({ out, ok: code === 0, how: signal || code }));
+    });
+    for await (const [i, r] of require('./in_turn.js').inTurn([...Array(PARTS).keys()], share)) {
+        process.stdout.write(r.out);
+        if (!r.ok) { failed = true; console.log(`FAIL share ${i + 1} of ${PARTS} exited with ${r.how}`); }
+    }
+    process.exitCode = failed ? 1 : 0;
+}
 
 async function main() {
+    if (part === null && !process.env.TEST_ONLY) return parts();
     let failed = 0;
     try {
         for (const t of run) {

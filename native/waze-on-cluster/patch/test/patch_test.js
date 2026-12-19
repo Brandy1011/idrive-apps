@@ -26,7 +26,6 @@ var fs = require('fs');
 var path = require('path');
 var tmp = require('./tmp.js');
 var crypto = require('crypto');
-var cp = require('child_process');
 
 var SCRIPT = path.join(__dirname, '..', 'carplay_patch.js');
 var earlier = require('./earlier_patcher.js');
@@ -121,8 +120,8 @@ function ok(name, cond, detail) {
 function sha256(f) { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function run(args) {
-    var r = cp.spawnSync(process.execPath, [earlier.scriptFor(args, SCRIPT)].concat(args), { encoding: 'utf8' });
-    return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    var argv = [earlier.scriptFor(args, SCRIPT)].concat(args);
+    return require('./fast_cli.js').invoke(argv);
 }
 function diffs(a, b) { var d = []; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) d.push(i); return d; }
 function inRegion(d, off, len) { return d.every(function (x) { return x >= off && x < off + len; }); }
