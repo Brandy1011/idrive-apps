@@ -86,11 +86,12 @@ var FN_MAX = 0x8000;
 function insn(buf, p, end) {
     var d = X86.decode(buf, p, end);
     if (!d) return null;
-    var q = p;
-    while (q < p + d.len && [0x66, 0xf2, 0xf3, 0x2e, 0x3e, 0x26, 0x36, 0x64, 0x65, 0xf0].indexOf(buf[q]) >= 0) q++;
+    var q = p, op66 = false;
+    while (q < p + d.len && [0x66, 0xf2, 0xf3, 0x2e, 0x3e, 0x26, 0x36, 0x64, 0x65, 0xf0].indexOf(buf[q]) >= 0) op66 = buf[q++] === 0x66 || op66;
     var rex = (buf[q] & 0xf0) === 0x40 ? buf[q++] : 0, op = buf[q++];
     if (op === 0x0f) op = 0x0f00 | buf[q++];
-    var out = { at: p, len: d.len, kind: d.kind, to: d.to, W: !!(rex & 8), op: op, reg: -1, mod: -1, rm: -1, base: -1, index: -1, scale: 1, disp: 0, imm: null };
+    var out = { at: p, len: d.len, kind: d.kind, to: d.to, W: !!(rex & 8), op66: op66, op: op, reg: -1, mod: -1, rm: -1, base: -1, index: -1, scale: 1, disp: 0,
+                imm: null };
     var hasModrm = d.mem !== undefined || [0x89, 0x8b, 0x8d, 0x03, 0x39, 0x3b, 0x83, 0x85, 0xc1, 0xff, 0x0fb6, 0x0fb7].indexOf(op) >= 0;
     if (!hasModrm || q >= p + d.len) return out;
     var v = buf[q++];
@@ -282,15 +283,21 @@ function updateViewArea(im) {
     }
 
     /* The loop jumping back at ins[m] over the list at rP ends where the
-     * count says: `cmp rP,rE` right before the jump, rE set before the
-     * loop by `lea rE,[rP+rN*4]` or by `lea eI,[rN-1]` and `lea
-     * rE,[rP+rI*4+4]`, with the count in rN, and the loop skipped by `test
-     * rN,rN` and a jump past it. */
+     * count says: `cmp rP,rE` right before the jump, which goes back
+     * while rP has not reached rE (jne, or jb with rP compared to rE: never
+     * an inclusive jbe/jle); rE set before the loop by `lea
+     * rE,[rP+rN*4]` or by `lea eI,[rN-1]` (32-bit) and `lea
+     * rE,[rP+rI*4+4]`, with the count in rN, rP left as it is from there
+     * to the loop's head, and the loop skipped by `test rN,rN` and a
+     * je past it. */
     function bounded(ins, cAt, m, P) {
         var cmp = ins[m - 1], j = ins[m];
         if (!cmp || (cmp.op !== 0x39 && cmp.op !== 0x3b) || !cmp.W || cmp.mod !== 3) return false;
         var end = cmp.reg === P ? cmp.rm : cmp.rm === P ? cmp.reg : -1;
         if (end < 0 || end === P) return false;
+        /* jcc's condition: jne 5; jb 2 (rP - rE), ja 7 (rE - rP) */
+        var left = cmp.op === 0x39 ? cmp.rm : cmp.reg, cc = j.op & 0xf;
+        if (cc !== 5 && cc !== (left === P ? 2 : 7)) return false;
         var h = -1;
         for (var q = 0; q < m; q++) if (ins[q].at === j.to) h = q;
         if (h < 0) return false;
@@ -302,12 +309,14 @@ function updateViewArea(im) {
         if (z.disp === 0 && cAt[d][z.index]) N = z.index;
         else if (z.disp === 4) {
             var i = last(d, z.index), u = i >= 0 ? ins[i] : null;
-            if (u && u.op === 0x8d && u.mod !== 3 && u.index < 0 && u.disp === -1 && cAt[i][u.base]) N = u.base;
+            if (u && u.op === 0x8d && !u.W && !u.op66 && u.mod !== 3 && u.index < 0 && u.disp === -1 && cAt[i][u.base]) N = u.base;
         }
         if (N < 0) return false;
+        for (q = d + 1; q < h; q++) if (sets(ins[q], P)) return false;
         for (q = 0; q + 1 < h; q++) {
             var t = ins[q], b = ins[q + 1];
-            if (t.op === 0x85 && t.mod === 3 && t.reg === N && t.rm === N && cAt[q][N] && b.kind === 'jcc' && b.to >= j.at + j.len) return true;
+            if (t.op === 0x85 && t.mod === 3 && t.reg === N && t.rm === N && cAt[q][N] && b.kind === 'jcc' && (b.op & 0xf) === 4 && b.to >= j.at + j.len)
+                return true;
         }
         return false;
 

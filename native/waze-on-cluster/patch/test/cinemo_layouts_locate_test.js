@@ -17,7 +17,9 @@
  * the adjacency list's element size, the callbacks' copy, a callback's log
  * text, UpdateViewArea's log text, its arguments to its implementation,
  * its parameters' log text, the stride its adjacent areas are read at,
- * where their loop ends, its count of 0),
+ * where their loop ends and the jump back's condition, its count of 0 and
+ * the guard's jump, the list advanced before the loop, the end's 32-bit
+ * count - 1),
  * and the locator must refuse the copy.
  * Nothing is written to disk; no Cinemo bytes are held here.
  *
@@ -129,6 +131,21 @@ refused('UpdateViewArea\'s adjacent areas read to the count, from count + 1', fu
 });
 refused('UpdateViewArea\'s adjacent areas read with no count of 0 skipped', function (b) {
     bytes(b, at(b, 0x93143, '7427'), '9090');
+});
+refused('UpdateViewArea\'s adjacent areas read to the end bound inclusive (jbe)', function (b) {
+    b[at(b, 0x9316a, '75ec')] = 0x76;
+});
+refused('UpdateViewArea\'s adjacent areas read to the end bound inclusive (jle)', function (b) {
+    b[at(b, 0x9316a, '75ec')] = 0x7e;
+});
+refused('UpdateViewArea\'s adjacent areas skipped on a count other than 0', function (b) {
+    b[at(b, 0x93143, '7427')] = 0x75;
+});
+refused('UpdateViewArea\'s adjacent areas read from 4 bytes on, the list advanced before the loop', function (b) {
+    bytes(b, at(b, 0x93154, '0f1f4000'), '4983c604');
+});
+refused('UpdateViewArea\'s adjacent areas\' end from a 64-bit count - 1', function (b) {
+    b[at(b, 0x9314a, '418d4424ff')] = 0x49;
 });
 refused('UpdateViewArea\'s parameters logged under other names', function (b) {
     var t = Buffer.from('uuid=%s, duration=%u, area=%u\0', 'latin1'), o = b.indexOf(t);
