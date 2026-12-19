@@ -617,5 +617,5 @@ function writeAtomic(file, text, mode) {
 module.exports = {
     Layouts: Layouts, validate: validate, parseFile: parseFile, compile: compile, catalogueText: catalogueText,
     readCatalogue: readCatalogue, readSession: readSession, paths: paths, FILE_NAME: FILE_NAME,
-    MAX_DISTINCT: MAX_DISTINCT, CONFIRM_MS: CONFIRM_MS
+    MAX_DISTINCT: MAX_DISTINCT, MAX_LINES: MAX_LINES, CONFIRM_MS: CONFIRM_MS
 };

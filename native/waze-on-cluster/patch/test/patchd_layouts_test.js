@@ -7,7 +7,10 @@
  * js/cluster_map_layouts.js (the claim file made as its own uid), clears
  * it; a registration naming another app's id is refused; the status's
  * layouts_pending false with no phone; the logs ring carries the layouts
- * and the last claim's outcome. */
+ * and the last claim's outcome; a registration of 8000 layouts goes through,
+ * one longer than a layout-set line may be is answered with why, and a
+ * command line too long is answered and skipped on a connection that
+ * stays. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -116,6 +119,34 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     var logs = await ask({ cmd: 'logs' }, function (m) { return m.ev === 'logs'; }, LOGS_SOCK);
     ok('the logs ring: the catalogue and the last claim\'s outcome', logs.layouts && logs.layouts.catalogue.layouts.indexOf('com.ex.me/tall') >= 0 &&
        logs.layouts.claim && logs.layouts.claim.ok === false, JSON.stringify(logs.layouts));
+    var many = [];
+    for (var k = 0; k < 8000; k++) many.push({ name: ('n' + k + 'x'.repeat(32)).slice(0, 32), w: 1088, h: 720, safe: TALL.safe });
+    e = await register('com.ex.me', many);
+    ok('8000 layouts in one registration taken', e === null && catalogue().split('\nlayout com.ex.me/').length === 8001, e && e.message);
+    for (k = 8000; k < 11000; k++) many.push({ name: ('n' + k + 'x'.repeat(32)).slice(0, 32), w: 1088, h: 720, safe: TALL.safe });
+    e = await register('com.ex.me', many);
+    ok('a registration longer than a layout-set line: refused with why, the last ones kept',
+       e && /registration is longer than 1048576/.test(e.message) && catalogue().split('\nlayout com.ex.me/').length === 8001, e && e.message);
+    var raw = await new Promise(function (resolve, reject) {
+        var s = net.connect(SOCK), buf = '', got = [];
+        s.setEncoding('utf8');
+        s.on('connect', function () { s.write('{"cmd":"status","x":"' + 'y'.repeat(70000) + '"}\n{"cmd":"layouts"}\n'); });
+        s.on('data', function (d) {
+            buf += d;
+            var i;
+            while ((i = buf.indexOf('\n')) >= 0) {
+                var m = null;
+                try { m = JSON.parse(buf.slice(0, i)); } catch (x) {}
+                buf = buf.slice(i + 1);
+                if (m && (m.ev === 'refused' || m.ev === 'layouts-reply')) got.push(m);
+                if (m && m.ev === 'layouts-reply') { s.end(); resolve(got); }
+            }
+        });
+        s.on('error', reject);
+        setTimeout(function () { reject(new Error('no reply after a line too long')); }, 8000);
+    });
+    ok('a command line too long: answered, skipped, the connection kept',
+       raw.length === 2 && raw[0].ev === 'refused' && raw[0].cmd === 'status' && /longer than 65536/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
     e = await clear('com.ex.me');
     ok('cleared: gone from the catalogue', e === null && !/com.ex.me\//.test(catalogue()), e && e.message);
     p.kill('SIGTERM');

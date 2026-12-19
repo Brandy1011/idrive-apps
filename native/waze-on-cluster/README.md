@@ -428,7 +428,9 @@ previous runtime layouts stay, and `err` says why.
   with `ok` false and `reason` when the claim does not hold. A code is good once, for 60
   s; each connection has at most 4 open (its own oldest goes), and they go
   when it closes. Whatever is made at `path` goes with the code. One
-  message is at most 64 KB.
+  message is at most 64 KB, a `layout-set` at most 1 MiB (the catalogue's
+  8192 layouts); a longer one is answered (`layout-set-reply`, or
+  `refused`, with `reason`) and skipped, and the connection stays.
 
 **Which components count, and for how long.** patchd keeps its own copy of
 each owner's layouts (`/var/opt/waze-on-cluster/layout-owners.json`). An

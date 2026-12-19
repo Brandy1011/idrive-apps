@@ -678,7 +678,10 @@ function settingsInEffect() {
     return Object.assign({}, (profiles && profilesKept(profiles) && profileEntry(profiles)) || mapSettingsNow());
 }
 var statusWaiters = null;    /* the callers of the carplay_patch status read in flight */
-var MAX_LINE = 64 * 1024;    /* drop a client that floods without a newline */
+var MAX_LINE = 64 * 1024;    /* a command line at most */
+/* A layout-set line at most: the catalogue's 8192 layouts, each at most 104
+ * characters in the helper's JSON (a 32-character name, 4-digit numbers). */
+var LAYOUT_SET_MAX = 1024 * 1024;
 
 /* A ring of recent carplay log lines (carplay.service's journal and, by marker,
  * DLT), so the remote diagnostic endpoint can say why "no map" happened without
@@ -3311,18 +3314,45 @@ function broadcastCapture(state) {
     });
 }
 
+/* The longest line a command may be (a layout-set's is longer), and the
+ * answer to one that is longer: it is skipped, the connection kept. */
+function lineCap(text) {
+    return /"cmd"\s*:\s*"layout-set"/.test(text.slice(0, MAX_LINE)) ? LAYOUT_SET_MAX : MAX_LINE;
+}
+function lineTooLong(sock, text) {
+    var cap = lineCap(text);
+    if (cap === LAYOUT_SET_MAX) {
+        reply(sock, { ev: 'layout-set-reply', ok: false, reason: 'the registration is longer than ' + LAYOUT_SET_MAX +
+            ' characters (the catalogue holds at most ' + layoutsMod.MAX_LINES + ' layouts)' });
+    } else {
+        var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(text.slice(0, MAX_LINE));
+        reply(sock, { ev: 'refused', cmd: m ? m[1] : null, reason: 'a command longer than ' + MAX_LINE + ' characters' });
+    }
+}
+
 function accept(sock) {
     clients.push(sock);
     sock.setEncoding('utf8');
-    var buf = '';
+    var buf = '', skipping = false;
     sock.on('data', function (d) {
+        if (skipping) {   /* the rest of a line too long, up to its newline */
+            var j = d.indexOf('\n');
+            if (j < 0) return;
+            skipping = false;
+            d = d.slice(j + 1);
+        }
         buf += d;
-        if (buf.length > MAX_LINE) { try { sock.destroy(); } catch (e) {} return; }
         var i;
         while ((i = buf.indexOf('\n')) >= 0) {
             var line = buf.slice(0, i);
             buf = buf.slice(i + 1);
-            if (line.trim()) handle(line.trim(), sock);
+            if (line.length > lineCap(line)) lineTooLong(sock, line);
+            else if (line.trim()) handle(line.trim(), sock);
+        }
+        if (buf.length > lineCap(buf)) {
+            lineTooLong(sock, buf);
+            buf = '';
+            skipping = true;
         }
     });
     sock.on('error', function () {});
