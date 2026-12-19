@@ -833,13 +833,41 @@ It remounts `/` read-write only for the write.
 ### Building and testing
 
 ```sh
-make test                         # host tests
+make test-fast                    # incremental host checks for development
+make test                         # fresh host tests against the latest release
+make test-rollback                # just the rollback scenarios
+make test-history                 # fresh host tests including the historical matrix
 make test-preload                 # libwocpatch.so against a test program, with the unit's toolchain in Docker
 make test-x86                     # the C++ tests with the unit's toolchain in Docker (SSE2 paths)
 make target                       # build/target/waze-on-cluster and woc-aa-relays in Docker, imports checked
 make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemon in Docker
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
+
+Use `make test-fast` between edits. It always runs native tests and Clippy.
+Node targets that passed with matching inputs can be reused across worktrees
+of this clone. The keys include the patch code and helpers, individual test,
+unit files, configuration, release tags, Node version, platform, host daemons
+and supplied firmware contents. It also reuses identical firmware scans in
+the current patcher CLI within that run. CI and filtered runs bypass reuse.
+For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
+the named target always runs. Use `make test` for fresh verification.
+
+Routine rollback checks compare this checkout with the newest release tag.
+Fetch tags when updating the checkout. Two earlier patchers still create
+on-disk fixtures for recovery tests because current versions only plan in
+memory. The configuration checks read shipped defaults in a batch.
+Use `make test-rollback HISTORY=all` for all tags, older release pairs and
+the transition from a separate capture service to capture inside patchd.
+The weekly and manual Historical rollback compatibility workflow runs that
+matrix on synthetic inputs. For full coverage run `make test-history` with
+the firmware inputs below. Release trees are shared by Git tree ID across
+worktrees. Test workers have separate writable files and process state.
+Local caches live in `woc-release-trees` and `woc-test-results` under the
+common Git directory. They can be removed between runs.
+
+Host C++ builds use ccache when installed and host Cargo builds can use
+sccache. The head-unit release builds are independent of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

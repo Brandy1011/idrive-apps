@@ -95,7 +95,20 @@ var HELPER = path.join(__dirname, 'carplay_proc.js');
  * its user is cia_13002. A start runs carplay from the file on disk, armed
  * when this boot's env file is there. restart/stop are recorded and
  * otherwise do nothing; the test asserts they never occur. */
-fs.writeFileSync(path.join(BIN, 'systemctl'), '#!' + process.execPath + '\n' + [
+var active = path.join(BIN, 'active');
+var control = path.join(BIN, 'control.js');
+/* is-active can be polled 41 times for one restart. Read the fake
+ * service state without loading Node and the binary overlay each time. */
+fs.writeFileSync(path.join(BIN, 'systemctl'), [
+    '#!/bin/sh',
+    'if [ "$1" = is-active ]; then',
+    '  echo "$*" >> "' + CALLS + '"',
+    '  if [ -f "' + active + '" ]; then echo active; exit 0; fi',
+    '  echo failed; exit 3',
+    'fi',
+    'exec "' + process.execPath + '" "' + control + '" "$@"',
+].join('\n') + '\n');
+fs.writeFileSync(control, [
     "var cp = require('child_process'), path = require('path');",
     "var P = " + JSON.stringify(PROC) + ", T = " + JSON.stringify(TGT) + ", RUN = " + JSON.stringify(RUN) + ";",
     "var proc = require(" + JSON.stringify(HELPER) + ");",
@@ -117,8 +130,10 @@ fs.writeFileSync(path.join(BIN, 'systemctl'), '#!' + process.execPath + '\n' + [
     "    if (st.mode === 'startfail') { proc.stop(P); process.stderr.write('Job for carplay.service failed.\\n'); process.exit(1); }",
     "    st.state = st.mode === 'inactive' ? 'failed' : 'active';",
     "    fs.writeFileSync(ST, JSON.stringify(st));",
+    "    if (st.state === 'active') fs.writeFileSync(" + JSON.stringify(active) + ", '');",
+    "    else fs.rmSync(" + JSON.stringify(active) + ", { force: true });",
     "    proc.start(P, st.pid, T, RUN);",
-    "} else if (a[0] === 'is-active') { process.stdout.write(st.state + '\\n'); process.exit(st.state === 'active' ? 0 : 3); }",
+    "}",
 ].join('\n') + '\n');
 fs.chmodSync(path.join(BIN, 'systemctl'), 0o755);
 fs.writeFileSync(path.join(BIN, 'journalctl'), '#!/bin/sh\nexit 0\n');
@@ -161,7 +176,7 @@ function nextStart() {
     return carplayStarts();
 }
 function diedWithin(c) { return Promise.race([c.died, sleep(5000).then(function () { return 'still running'; })]); }
-function setUnit(mode, pid, dropin) { fs.writeFileSync(SYSTEMD, JSON.stringify({ mode: mode, pid: pid, state: 'active', dropin: dropin !== false })); }
+function setUnit(mode, pid, dropin) { fs.writeFileSync(active, ''); fs.writeFileSync(SYSTEMD, JSON.stringify({ mode: mode, pid: pid, state: 'active', dropin: dropin !== false })); }
 var callsSeen = 0;
 function newCalls() {
     var all = fs.readFileSync(CALLS, 'utf8').split('\n').filter(Boolean);
@@ -241,7 +256,7 @@ var patchd = cp.spawn(process.execPath, [PATCHD], {
         WOC_PASSWD: PASSWD,
         WOC_REMOUNT_LOCK: path.join(dir, 'sock', 'remount.lock'),
         WOC_PROC: PROC,
-        NODE_OPTIONS: '--require=' + CRASH_HOOK,
+        NODE_OPTIONS: (process.env.NODE_OPTIONS || '') + ' --require=' + CRASH_HOOK,
     }),
     stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -563,7 +578,13 @@ async function main() {
     ok('never systemctl restart or stop', !/^(restart|stop|try-restart|reload-or-restart)\b/m.test(all), all);
 }
 
-main().catch(function (e) { ok('no exception', false, e.stack); }).then(function () {
+main().catch(function (e) { ok('no exception', false, e.stack); }).then(async function () {
+    if (patchd.exitCode === null && patchd.signalCode === null) {
+        await new Promise(function (resolve) {
+            patchd.once('exit', resolve);
+            patchd.kill('SIGKILL');
+        });
+    }
     process.stdout.write(fails ? fails + ' FAILED\n' : 'all passed\n');
     process.exit(fails ? 1 : 0);
 });

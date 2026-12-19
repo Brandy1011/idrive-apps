@@ -559,22 +559,23 @@ async function main() {
 
     /* The respawn delay backs off over consecutive failed starts and stays
      * capped, so a DLT daemon that never accepts a local client is not
-     * respawned at a fixed short interval forever. A base well above a start's
-     * own duration keeps the delay the dominant term in each run-to-run gap. */
+     * respawned at a fixed short interval forever. The timer starts on
+     * exit. Process startup time varies with host load and is not backoff. */
     var faultResults = await Promise.all(faultRuns);
     var BK_BASE = 200, BK_CAP = 800;
     var b = startPatchd('c', FAKE, { WOC_DLT_RETRY_MS: String(BK_BASE), WOC_DLT_RETRY_MAX_MS: String(BK_CAP) });
     setMode('refuse');
-    var starts = [];
+    var exits = [];
     var until = Date.now() + 10000;
-    while (starts.length < 6 && Date.now() < until) {
+    while (exits.length < 6 && Date.now() < until) {
         r = await logs(b);
-        if (r && r.dlt.last_exit && starts[starts.length - 1] !== r.dlt.last_exit.started) starts.push(r.dlt.last_exit.started);
+        var last = r && r.dlt.last_exit;
+        if (last && (!exits.length || exits[exits.length - 1].started !== last.started)) exits.push(last);
         await sleep(15);
     }
-    ok('backoff: enough failed starts observed', starts.length >= 5, starts.length);
+    ok('backoff: enough failed starts observed', exits.length >= 5, exits.length);
     var gaps = [];
-    for (var g = 1; g < starts.length; g++) gaps.push(starts[g] - starts[g - 1]);
+    for (var g = 1; g < exits.length; g++) gaps.push(exits[g].started - exits[g - 1].ended);
     ok('backoff: the delay grows with the streak', gaps.length >= 3 && gaps[1] > gaps[0] + 50 && gaps[2] > gaps[1] + 50, JSON.stringify(gaps));
     ok('backoff: the delay stays capped', Math.max.apply(null, gaps) <= BK_CAP + 400, JSON.stringify(gaps));
     b.child.kill('SIGTERM');

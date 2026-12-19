@@ -88,6 +88,7 @@ var RECMGR = path.join(dir, 'recmgr-restartlist.conf');
 var PROC_STAT = path.join(dir, 'stat');
 var PROC = path.join(dir, 'proc');
 var UNITS = path.join(dir, 'etc-systemd');
+var dropin = path.join(UNITS, 'carplay.service.d', '60-other.conf');
 var STATE = path.join(dir, 'var');
 var RUN = path.join(dir, 'run');   /* WOC_PRELOAD_DIR: this boot's arming of carplay */
 var LIB = path.join(dir, 'libwocpatch.so');
@@ -117,17 +118,18 @@ fs.mkdirSync(BIN);
 /* Every systemctl, kill or reboot is recorded. systemctl answers what
  * patchd reads: carplay's main PID (4242 while it runs), the unit's
  * environment (BMW's preload) and user, and no drop-in loaded. */
-fs.writeFileSync(path.join(BIN, 'systemctl'), '#!' + process.execPath + '\n' + [
-    "var fs = require('fs'), path = require('path'), a = process.argv.slice(2);",
-    "fs.appendFileSync(" + JSON.stringify(CALLS) + ", 'systemctl ' + a.join(' ') + '\\n');",
-    "if (a[0] !== 'show') process.exit(0);",
-    "if (a.indexOf('Environment') >= 0) process.stdout.write('Environment=LD_PRELOAD=/usr/lib/libschedconfig.so.1\\n');",
-    "if (a.indexOf('User') >= 0) process.stdout.write('User=cia_13002\\n');",
-    "if (a.indexOf('DropInPaths') >= 0) process.stdout.write('DropInPaths=\\n');",
-    "if (a.indexOf('MainPID') >= 0) { var p = fs.existsSync(path.join(" + JSON.stringify(PROC) + ", '4242')) ? 4242 : 0;",
-    "    process.stdout.write('MainPID=' + p + '\\nInvocationID=inv-' + p + '\\nExecMainStartTimestampMonotonic=5\\n'); }",
-].join('\n') + '\n');
-fs.chmodSync(path.join(BIN, 'systemctl'), 0o755);
+fs.writeFileSync(path.join(BIN, 'systemctl'), [
+    '#!/bin/sh',
+    'echo "systemctl $*" >> "' + CALLS + '"',
+    '[ "$1" = show ] || exit 0',
+    'case " $* " in *" Environment "*) echo Environment=LD_PRELOAD=/usr/lib/libschedconfig.so.1;; esac',
+    'case " $* " in *" User "*) echo User=cia_13002;; esac',
+    'case " $* " in *" DropInPaths "*) echo DropInPaths=;; esac',
+    'case " $* " in *" MainPID "*)',
+    '    p=0; [ ! -e "' + PROC + '/4242" ] || p=4242',
+    '    echo MainPID=$p; echo InvocationID=inv-$p; echo ExecMainStartTimestampMonotonic=5;;',
+    'esac', ''
+].join('\n'), { mode: 0o755 });
 ['kill', 'reboot'].forEach(function (n) {
     fs.writeFileSync(path.join(BIN, n), '#!/bin/sh\necho "' + n + ' $*" >> "' + CALLS + '"\n');
     fs.chmodSync(path.join(BIN, n), 0o755);
@@ -280,8 +282,29 @@ function button(msg) {
     return daemonCommand(msg, function (m) { return m.ev === 'refused' || (m.ev === 'status' && (m.state === 'error' || m.carplay === 'deferred' || (m.state !== 'busy' && !m.carplay))); });
 }
 
-async function main() {
-    var r, before, m, st, patchedIno;
+var MARK = path.join(STATE, 'highf-repatched');
+function restored(unit) {
+    try { fs.unlinkSync(MARK); } catch (e) {}
+    headUnit.set(headUnit.HIGH);
+    fresh(SRCBUF);
+    earlierPatch();
+    headUnitStart();
+    patcher(['revert', '--target', TGT, '--yes']);
+    headUnitStart();
+    headUnit.set(unit);
+}
+
+function fullPatch() {
+    var FULL = path.join(dir, 'full', 'carplay');
+    if (fs.existsSync(FULL)) return fs.readFileSync(FULL);
+    fs.mkdirSync(path.dirname(FULL));
+    fs.writeFileSync(FULL, SRCBUF);
+    patcher(['apply', '--target', FULL, '--panel', 'high', '--coding', headUnit.CODING, '--yes']);
+    return fs.readFileSync(FULL);
+}
+
+async function install() {
+    var r, before, m, st;
 
     /* A fresh install: the pristine build, no backup of ours, carplay running it. */
     fresh(SRCBUF);
@@ -421,6 +444,10 @@ async function main() {
     r = hook('activate');
     ok('another tool\'s edit away from the sites: a later install arms the patch in memory, the file untouched', r.code === 0 && disk() === before &&
         !!rec() && rec().sha256 === before && !r.result.conflict, JSON.stringify(r.result));
+}
+
+async function migration() {
+    var r, before, st, patchedIno;
 
     /* An earlier release's patch on disk, with our backup, carplay running
      * it: the file reverted from the backup, the backup dropped, the plan
@@ -473,11 +500,7 @@ async function main() {
      * Patch button; an update's activate reverts the file and arms the plan,
      * pending, after which patchd reports the map alone; a removal
      * reverts each to the original. */
-    var FULL = path.join(dir, 'full', 'carplay');
-    fs.mkdirSync(path.dirname(FULL));
-    fs.writeFileSync(FULL, SRCBUF);
-    patcher(['apply', '--target', FULL, '--panel', 'high', '--coding', headUnit.CODING, '--yes']);
-    var full = fs.readFileSync(FULL), loc0 = require('../carplay_locate.js').locate(full), mu = loc0.mapurl, su = loc0.showui;
+    var full = fullPatch(), loc0 = require('../carplay_locate.js').locate(full), mu = loc0.mapurl, su = loc0.showui;
     function release(form) {
         var b = Buffer.from(full), f = mu.forms.filter(function (x) { return x.name === form; })[0];
         Buffer.from(f.slotBytes, 'hex').copy(b, mu.slot); Buffer.from(f.leaBytes, 'hex').copy(b, mu.lea);
@@ -604,6 +627,10 @@ async function main() {
         ok('turned off by ' + c[0] + ', then a firmware update replaced carplay: an install ' + (c[0] === 'user' ? 'leaves it off' : 'plans it again on trial'),
             ino(TGT) !== oldIno && c[1](r), JSON.stringify([r.result, rec()]));
     });
+}
+
+async function conflicts() {
+    var r, before, m, st;
 
     /* A write window cut short between keeping the link and the patcher's
      * rename leaves a link that is carplay's own file: patchd removes it as
@@ -767,7 +794,6 @@ async function main() {
      * drop-in is fine. */
     fresh(SRCBUF);
     fs.mkdirSync(path.join(UNITS, 'carplay.service.d'));
-    var dropin = path.join(UNITS, 'carplay.service.d', '60-other.conf');
     fs.writeFileSync(dropin, '[Service]\nExecStart=\nExecStart=/bin/sh -c \'exec /var/opt/other/carplay "$$@"\' -- -c /etc/cinemo/cinemo_options.xml\n');
     r = hook('activate');
     ok('foreign start: activate plans nothing, conflict names the drop-in', r.code === 0 && disk() === sha(SRCBUF) && rec() === null && !armed() &&
@@ -856,17 +882,6 @@ async function main() {
      * trusted backup. The first install on HIGH F applies the patch again,
      * pending, and marks CarPlay done; none after it, nor on HIGH, nor over
      * an untrusted backup, which stays unmarked for the next install. */
-    var MARK = path.join(STATE, 'highf-repatched');
-    function restored(unit) {
-        try { fs.unlinkSync(MARK); } catch (e) {}
-        headUnit.set(headUnit.HIGH);
-        fresh(SRCBUF);
-        earlierPatch();
-        headUnitStart();
-        patcher(['revert', '--target', TGT, '--yes']);
-        headUnitStart();
-        headUnit.set(unit);
-    }
     restored(headUnit.HIGHF);
     r = hook('activate');
     m = marker();
@@ -897,6 +912,10 @@ async function main() {
     ok('HIGH F, a backup without its record: nothing planned', r.code === 0 && disk() === sha(SRCBUF) && marker() === null && !armed(), JSON.stringify(r.result));
     try { fs.unlinkSync(MARK); } catch (e) {}
     headUnit.set(headUnit.HIGH);
+}
+
+async function coding() {
+    var r, before, m, st;
 
     /* The cluster coding. An install plans only on a car coded
      * KI_KOMBI_VARIANT 7, and its first patch there is on trial (unproven
@@ -920,7 +939,7 @@ async function main() {
     r = hook('activate');
     ok('coding 7: an install keeps a proven plan proven', r.code === 0 && !r.result.reboot &&
         JSON.stringify(trial()) === JSON.stringify({ enabled: true, proven: true, trial: false }), JSON.stringify([r.result, trial()]));
-    var current = Buffer.from(full);
+    var current = fullPatch();
     /* An earlier release's patch recorded proven, its file as given. */
     function earlierRelease(buf) {
         fresh(SRCBUF);
@@ -1230,7 +1249,13 @@ async function main() {
     } else ok('another build it cannot tell from a change: set up', false, noidOther && noidOther[1]);
     hook('deactivate');
     fresh(SRCBUF);
+}
 
+async function main() {
+    var groups = { install, migration, conflicts, coding };
+    var name = process.argv[2];
+    if (name && !Object.hasOwn(groups, name)) throw Error('Unknown group ' + name);
+    for (var run of name ? [groups[name]] : Object.values(groups)) await run();
     ok('never a systemctl start, stop or restart, a kill or a reboot', changes().length === 0, changes().join('; '));
 }
 
