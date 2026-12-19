@@ -17,7 +17,8 @@
  * fact is anchored (a log text, a class's name, the setters' order, the
  * refusal's 0xd, Release's code, SetCallbacks' implementation, a
  * listener's argument list, a thunk's adjustment, the display's index and
- * its register written again before the call),
+ * its register written again before the call or set as a 64-bit
+ * immediate),
  * and the locator must refuse the copy. Nothing is written to disk; no
  * Cinemo or BMW bytes are held here.
  *
@@ -145,6 +146,8 @@ var CASES = [
         b[o + 3] = 0x28; }],
     ['aapd: GetDisplay\'s index register written again before the call (rdx = r12)', 'aapd', function (b) {
         swap(b, [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6], [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe2, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6]); }],
+    ['aapd: GetDisplay\'s index set as a 64-bit immediate (mov rdx,0x100000000)', 'aapd', function (b) {
+        swap(b, [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6], [0x48, 0xba, 0, 0, 0, 0, 0x01, 0, 0, 0, 0x90, 0x41, 0xff, 0xd6]); }],
     ['aapd: GetDisplay\'s index out of range', 'aapd', function (b) {
         swap(b, [0xba, 0x01, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6], [0xba, 0x09, 0, 0, 0, 0x4c, 0x89, 0xe6, 0x4c, 0x89, 0xef, 0x41, 0xff, 0xd6]); }],
 ];

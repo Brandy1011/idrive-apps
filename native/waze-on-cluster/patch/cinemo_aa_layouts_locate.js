@@ -407,7 +407,7 @@ function aapdFind(im, getdisplaySlot) {
         var q = d.at;
         while (q < d.at + d.len && [0x66, 0xf2, 0xf3, 0x2e, 0x3e, 0x26, 0x36, 0x64, 0x65, 0xf0].indexOf(buf[q]) >= 0) q++;
         var rex = (buf[q] & 0xf0) === 0x40 ? buf[q++] : 0;
-        return { rex: rex, op: buf[q], next: buf[q + 1] };
+        return { rex: rex, op: buf[q], next: buf[q + 1], at: q };
     }
     ins.forEach(function (d, k) {
         /* mov r64,[r+slot*8] */
@@ -422,7 +422,9 @@ function aapdFind(im, getdisplaySlot) {
             for (var m = n - 1; m > k; m--) {
                 if (ins[m].w.indexOf(2) < 0) continue;
                 var mo = opAt(ins[m]);
-                if (mo.op === 0xba && !(mo.rex & 1) && ins[m].at >= c.at - NEAR_INDEX) idx.push(buf.readUInt32LE(ins[m].at + ins[m].len - 4));
+                /* mov edx,imm32 (not rdx's imm64, not r10d) */
+                if (mo.op === 0xba && !(mo.rex & 9) && mo.at + 5 === ins[m].at + ins[m].len && ins[m].at >= c.at - NEAR_INDEX)
+                    idx.push(buf.readUInt32LE(mo.at + 1));
                 break;
             }
             return;
