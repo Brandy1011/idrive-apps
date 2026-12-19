@@ -43,8 +43,12 @@ function exchange(msg, opts, cb) {
     }
     const timer = setTimeout(() => finish(new Error('no layout commands (no answer from Maps on cluster)')), o.timeoutMs || TIMEOUT_MS);
     sock.setEncoding('utf8');
-    sock.on('error', (e) => finish(new Error('Maps on cluster is not reachable: ' + e.message)));
-    sock.on('close', () => finish(new Error('Maps on cluster closed the connection')));
+    /* an error ends the connection: what had arrived is read first (its
+     * close comes after the last of it), so a refusal sent before the
+     * close is what the caller hears */
+    let failed = null;
+    sock.on('error', (e) => { failed = failed || e; });
+    sock.on('close', () => finish(new Error(failed ? 'Maps on cluster is not reachable: ' + failed.message : 'Maps on cluster closed the connection')));
     sock.on('connect', () => sock.write(JSON.stringify(msg) + '\n'));
     sock.on('data', (d) => {
         buf += d;
@@ -54,8 +58,7 @@ function exchange(msg, opts, cb) {
             buf = buf.slice(i + 1);
             let ev;
             try { ev = JSON.parse(line); } catch (e) { continue; }
-            if (ev.ev === 'refused' && ev.cmd === msg.cmd) return finish(new Error(ev.reason || 'refused'));
-            if (ev.ev === 'refused' && ev.cmd === undefined && typeof ev.why === 'string') return finish(new Error(ev.why));
+            if (ev.ev === 'refused' && (ev.cmd === msg.cmd || ev.cmd === null)) return finish(new Error(ev.reason || 'refused'));
             if (ev.ev === msg.cmd + '-reply' || ev.ev === 'layout-claimed-reply')
                 return finish(ev.ok ? null : new Error(ev.reason || 'refused'));
             if (ev.ev === 'layout-claim' && ev.cmd === msg.cmd && typeof ev.path === 'string' && /^[0-9a-f]{32}$/.test(ev.code)) {

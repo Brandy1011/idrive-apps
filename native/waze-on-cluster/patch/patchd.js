@@ -201,7 +201,11 @@
  *                  {"ev":"refused","cmd":...,"reason":...}   to the asker: a command
  *                                   not taken (another operation runs, the
  *                                   spacing between changes, a bad value, an
- *                                   apply on a head unit that refuses it)
+ *                                   apply on a head unit that refuses it, a
+ *                                   line too long); cmd null for a line
+ *                                   without one and for a connection past
+ *                                   patch.sock's MAX_CONNECTIONS, which is
+ *                                   then closed
  *                  {"ev":"log","line":...}   the backlog on connect, then each new line
  *
  * Install-time activation (the deploy tool's activate and deactivate hooks,
@@ -678,9 +682,10 @@ function settingsInEffect() {
     return Object.assign({}, (profiles && profilesKept(profiles) && profileEntry(profiles)) || mapSettingsNow());
 }
 var statusWaiters = null;    /* the callers of the carplay_patch status read in flight */
-var MAX_LINE = 64 * 1024;    /* a command line at most */
-/* A layout-set line at most: the catalogue's 8192 layouts, each at most 104
- * characters in the helper's JSON (a 32-character name, 4-digit numbers). */
+var MAX_LINE = 64 * 1024;    /* a command line at most, in bytes */
+/* A layout-set line at most, in bytes: the catalogue's 8192 layouts, each
+ * at most 104 bytes in the helper's JSON (a 32-character name, 4-digit
+ * numbers). */
 var LAYOUT_SET_MAX = 1024 * 1024;
 var MAX_CONNECTIONS = 32;    /* patch.sock's at once */
 
@@ -3146,7 +3151,7 @@ function layoutCmd(msg, sock, bytes) {
     try { layoutCmdIn(msg, sock, bytes); } catch (e) {
         var why = 'the command could not be taken: ' + (e && e.message ? e.message : String(e));
         log('layouts: ' + msg.cmd + ': ' + why);
-        reply(sock, { ev: (msg.cmd === 'layout-claimed' ? 'layout-claimed' : msg.cmd) + '-reply', ok: false, reason: why });
+        reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: why });
     }
 }
 function layoutCmdIn(msg, sock, bytes) {
@@ -3175,14 +3180,14 @@ function layoutCmdIn(msg, sock, bytes) {
     reply(sock, { ev: r.what.cmd + '-reply', owner: r.owner, ok: !why, reason: why || null });
 }
 
-/* A line as received (untrimmed). */
-function handle(line, sock) {
+/* A line as received (untrimmed), of `bytes` UTF-8 bytes. */
+function handle(line, sock, bytes) {
     var msg = null;
     try { msg = JSON.parse(line.trim()); } catch (e) {}
     /* a line past MAX_LINE: a layout-set's only */
-    if (line.length > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
+    if (bytes > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
         reply(sock, { ev: 'refused', cmd: msg && typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null,
-            reason: 'a command longer than ' + MAX_LINE + ' characters' });
+            reason: 'a command longer than ' + MAX_LINE + ' bytes' });
         return;
     }
     if (!msg || !msg.cmd) return;
@@ -3246,7 +3251,7 @@ function handle(line, sock) {
     /* CarPlay's cluster map view: not an operation on carplay either. */
     if (msg.cmd === 'carplay-view') { carplayViewCmd(msg, sock); return; }
     /* The cluster map layouts: not operations on carplay either. */
-    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock, Buffer.byteLength(line)); return; }
+    if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock, bytes); return; }
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }
@@ -3332,46 +3337,62 @@ function broadcastCapture(state) {
     });
 }
 
-/* The answer to a line longer than any command may be (LAYOUT_SET_MAX):
- * it is skipped, the connection kept. Its command, for the answer, is the
- * first "cmd" in its first MAX_LINE characters. */
-function lineTooLong(sock, text) {
-    var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(text.slice(0, MAX_LINE));
+/* The answer to a line longer than any command may be (LAYOUT_SET_MAX
+ * bytes): it is skipped, the connection kept. Its command, for the answer,
+ * is the first "cmd" in its first MAX_LINE bytes (`head`). */
+function lineTooLong(sock, head) {
+    var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(head.slice(0, MAX_LINE).toString('utf8'));
     if (m && m[1] === 'layout-set') {
         reply(sock, { ev: 'layout-set-reply', ok: false, reason: 'the registration is longer than ' + LAYOUT_SET_MAX +
-            ' characters (the catalogue holds at most ' + layoutsMod.MAX_LINES + ' layouts)' });
+            ' bytes (the catalogue holds at most ' + layoutsMod.MAX_LINES + ' layouts)' });
     } else {
-        reply(sock, { ev: 'refused', cmd: m ? m[1] : null, reason: 'a command longer than ' + MAX_LINE + ' characters' });
+        reply(sock, { ev: 'refused', cmd: m ? m[1] : null, reason: 'a command longer than ' + MAX_LINE + ' bytes' });
     }
 }
 
+/* A connection past MAX_CONNECTIONS: told why, its write side closed; what
+ * it sends is read and dropped (so the line reaches it before it learns of
+ * the close), and it goes when it closes its side or after REFUSED_MS. */
+var REFUSED_MS = 200;
+function refuseConnection(sock) {
+    var timer = setTimeout(function () { sock.destroy(); }, REFUSED_MS);
+    timer.unref();
+    sock.on('error', function () {});
+    sock.on('data', function () {});
+    sock.on('end', function () { clearTimeout(timer); sock.destroy(); });
+    sock.end(JSON.stringify({ ev: 'refused', cmd: null, reason: 'too many connections to Maps on cluster: try again' }) + '\n');
+}
+
 function accept(sock) {
-    if (clients.length >= MAX_CONNECTIONS) {   /* each may hold a line of LAYOUT_SET_MAX */
-        sock.on('error', function () {});
-        sock.end(JSON.stringify({ ev: 'refused', why: 'too many connections to Maps on cluster: try again' }) + '\n', function () { sock.destroy(); });
-        return;
-    }
+    if (clients.length >= MAX_CONNECTIONS) { refuseConnection(sock); return; }   /* each may hold a line of LAYOUT_SET_MAX */
     clients.push(sock);
-    sock.setEncoding('utf8');
-    var buf = '', skipping = false;
+    /* lines split on bytes ('\n' is never part of another UTF-8 character) */
+    var held = [], heldLen = 0, skipping = false;
     sock.on('data', function (d) {
         if (skipping) {   /* the rest of a line too long, up to its newline */
-            var j = d.indexOf('\n');
+            var j = d.indexOf(10);
             if (j < 0) return;
             skipping = false;
             d = d.slice(j + 1);
         }
-        buf += d;
-        var i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-            var line = buf.slice(0, i);
-            buf = buf.slice(i + 1);
-            if (line.length > LAYOUT_SET_MAX) lineTooLong(sock, line);
-            else if (line.trim()) handle(line, sock);
+        var from = 0, i;
+        while ((i = d.indexOf(10, from)) >= 0) {
+            var part = d.slice(from, i), line = heldLen ? Buffer.concat(held.concat([part]), heldLen + part.length) : part;
+            held = [];
+            heldLen = 0;
+            from = i + 1;
+            if (line.length > LAYOUT_SET_MAX) { lineTooLong(sock, line); continue; }
+            var text = line.toString('utf8');
+            if (text.trim()) handle(text, sock, line.length);
         }
-        if (buf.length > LAYOUT_SET_MAX) {
-            lineTooLong(sock, buf);
-            buf = '';
+        if (from < d.length) {
+            held.push(d.slice(from));
+            heldLen += d.length - from;
+        }
+        if (heldLen > LAYOUT_SET_MAX) {
+            lineTooLong(sock, Buffer.concat(held, heldLen));
+            held = [];
+            heldLen = 0;
             skipping = true;
         }
     });

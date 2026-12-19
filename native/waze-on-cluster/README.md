@@ -433,12 +433,12 @@ previous runtime layouts stay, and `err` says why.
   with none of its own the ask is answered (`layout-set-reply` or
   `layout-clear-reply`, `ok` false, `reason`). A file or link made at
   `path` goes with the code, and so does an empty folder; nothing in a
-  folder there is touched. One message is at most 64 KB, a `layout-set` at
-  most 1 MiB (the catalogue's 8192 layouts), whatever the order of its
-  keys, spaces around it counted; a longer one is answered
+  folder there is touched. One message is at most 65536 bytes (UTF-8), a
+  `layout-set` at most 1048576 (the catalogue's 8192 layouts), whatever the
+  order of its keys, spaces around it counted; a longer one is answered
   (`layout-set-reply`, or `refused`, with `reason`) and skipped, and the
   connection stays. patch.sock takes 32 connections at once; one more gets
-  `{"ev":"refused","why":"too many connections to Maps on cluster: try again"}`
+  `{"ev":"refused","cmd":null,"reason":"too many connections to Maps on cluster: try again"}`
   and is closed, and the helper's error says so.
 
 **Which components count, and for how long.** patchd keeps its own copy of
