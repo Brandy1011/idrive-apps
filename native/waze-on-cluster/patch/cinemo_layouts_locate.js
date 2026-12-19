@@ -90,8 +90,8 @@ function insn(buf, p, end) {
     while (q < p + d.len && [0x66, 0xf2, 0xf3, 0x2e, 0x3e, 0x26, 0x36, 0x64, 0x65, 0xf0].indexOf(buf[q]) >= 0) op66 = buf[q++] === 0x66 || op66;
     var rex = (buf[q] & 0xf0) === 0x40 ? buf[q++] : 0, op = buf[q++];
     if (op === 0x0f) op = 0x0f00 | buf[q++];
-    var out = { at: p, len: d.len, kind: d.kind, to: d.to, W: !!(rex & 8), op66: op66, op: op, reg: -1, mod: -1, rm: -1, base: -1, index: -1, scale: 1, disp: 0,
-                imm: null };
+    var out = { at: p, len: d.len, kind: d.kind, to: d.to, w: d.w, W: !!(rex & 8), op66: op66, op: op, reg: -1, mod: -1, rm: -1, base: -1, index: -1, scale: 1,
+                disp: 0, imm: null };
     var hasModrm = d.mem !== undefined || [0x89, 0x8b, 0x8d, 0x03, 0x39, 0x3b, 0x83, 0x85, 0xc1, 0xff, 0x0fb6, 0x0fb7].indexOf(op) >= 0;
     if (!hasModrm || q >= p + d.len) return out;
     var v = buf[q++];
@@ -257,7 +257,7 @@ function updateViewArea(im) {
             var x = ins[k];
             if (k === 0) { r[9] = true; c[8] = true; }
             cAt[k] = Object.assign({}, c);
-            if (x.kind === 'call') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; delete c[n]; }); continue; }
+            if (x.kind === 'call' || x.kind === 'icall') { [0, 1, 2, 6, 7, 8, 9, 10, 11].forEach(function (n) { delete r[n]; delete c[n]; }); continue; }
             if (x.op === 0x89 && x.mod === 3) { r[x.rm] = !!r[x.reg]; c[x.rm] = !!c[x.reg]; continue; }
             if (x.op === 0x89 && x.mod >= 0 && x.index < 0) { slot[x.base + ':' + x.disp] = !!r[x.reg]; cslot[x.base + ':' + x.disp] = !!c[x.reg]; continue; }
             if (x.op === 0x8b && x.mod === 3) { r[x.reg] = !!r[x.rm]; c[x.reg] = !!c[x.rm]; continue; }
@@ -276,8 +276,8 @@ function updateViewArea(im) {
                 c[x.reg] = !!cslot[x.base + ':' + x.disp];
                 continue;
             }
-            if (x.reg >= 0 && [0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0) delete c[x.reg];
-            else if (x.mod === 3 && [0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0) delete c[x.rm];
+            /* any other write: neither the list nor the count */
+            x.w.forEach(function (n) { delete r[n]; delete c[n]; });
         }
         return false;
     }
@@ -287,9 +287,10 @@ function updateViewArea(im) {
      * while rP has not reached rE (jne, or jb with rP compared to rE: never
      * an inclusive jbe/jle); rE set before the loop by `lea
      * rE,[rP+rN*4]` or by `lea eI,[rN-1]` (32-bit) and `lea
-     * rE,[rP+rI*4+4]`, with the count in rN, rP left as it is from there
-     * to the loop's head, and the loop skipped by `test rN,rN` and a
-     * je past it. */
+     * rE,[rP+rI*4+4]`, with the count in rN, rP written by no
+     * instruction from there to the loop's head and rE by none in the loop
+     * before the cmp (the decoder's register writes), and the loop skipped
+     * by `test rN,rN` and a je past it. */
     function bounded(ins, cAt, m, P) {
         var cmp = ins[m - 1], j = ins[m];
         if (!cmp || (cmp.op !== 0x39 && cmp.op !== 0x3b) || !cmp.W || cmp.mod !== 3) return false;
@@ -325,10 +326,11 @@ function updateViewArea(im) {
             for (var p = before - 1; p >= 0; p--) if (sets(ins[p], n)) return p;
             return -1;
         }
+        /* the registers the decoder records x writes; a call's, the ones
+         * it may change */
         function sets(x, n) {
-            if (x.kind === 'call') return [0, 1, 2, 6, 7, 8, 9, 10, 11].indexOf(n) >= 0;
-            if (x.reg === n && [0x8b, 0x8d, 0x03, 0x2b, 0x33, 0x0fb6, 0x0fb7, 0x0faf].indexOf(x.op) >= 0) return true;
-            return x.mod === 3 && x.rm === n && [0x89, 0x01, 0x29, 0x31, 0x83, 0x81, 0xc1, 0xd1, 0xf7].indexOf(x.op) >= 0;
+            if (x.kind === 'call' || x.kind === 'icall') return [0, 1, 2, 6, 7, 8, 9, 10, 11].indexOf(n) >= 0;
+            return x.w.indexOf(n) >= 0;
         }
     }
 }

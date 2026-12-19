@@ -18,7 +18,8 @@
  * text, UpdateViewArea's log text, its arguments to its implementation,
  * its parameters' log text, the stride its adjacent areas are read at,
  * where their loop ends and the jump back's condition, its count of 0 and
- * the guard's jump, the list advanced before the loop, the end's 32-bit
+ * the guard's jump, the list advanced or incremented before the loop, the
+ * end's 32-bit
  * count - 1),
  * and the locator must refuse the copy.
  * Nothing is written to disk; no Cinemo bytes are held here.
@@ -143,6 +144,9 @@ refused('UpdateViewArea\'s adjacent areas skipped on a count other than 0', func
 });
 refused('UpdateViewArea\'s adjacent areas read from 4 bytes on, the list advanced before the loop', function (b) {
     bytes(b, at(b, 0x93154, '0f1f4000'), '4983c604');
+});
+refused('UpdateViewArea\'s adjacent areas read from 1 byte on, the list incremented before the loop', function (b) {
+    bytes(b, at(b, 0x93154, '0f1f4000'), '49ffc690');
 });
 refused('UpdateViewArea\'s adjacent areas\' end from a 64-bit count - 1', function (b) {
     b[at(b, 0x9314a, '418d4424ff')] = 0x49;
