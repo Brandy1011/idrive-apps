@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The Store shows on Maps on cluster's row when the CarPlay or Android Auto
+patch you have on is not working because of the tool itself, with the
+reason, and the line goes once the patch works again.
+
 ## 0.17.1
 
 The CarPlay patch applies, and Maps on cluster can be removed: 0.17.0 left
