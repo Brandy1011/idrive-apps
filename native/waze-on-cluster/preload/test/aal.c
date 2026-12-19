@@ -14,7 +14,9 @@
  *       notice socket $WOC_TEST_VIEW, then runs the main loop for <run ms>
  *       with each step at its time: `ready` (the phone sets the cluster
  *       display up), `end` (the session ends), `req=<text>` the file
- *       $WOC_TEST_RUN/aa.request written whole (renamed into place).
+ *       $WOC_TEST_RUN/aa.request written whole (renamed into place),
+ *       `phone=<t b l r t b l r>` the phone taking those margins and
+ *       insets on its own, `mkrun` $WOC_TEST_RUN made.
  *
  * It prints the Cinemo stand-in's log (each setter's call), then
  * "notice <text>" for each view notice, "listener end <n> ready <n> ui <n>"
@@ -28,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -36,6 +39,7 @@
 int CinemoCreateAndroidAuto(void **out);
 void test_aal_registered(const uint32_t m[4], const uint32_t c[4]);
 void test_aal_ready(void);
+void test_aal_phone(const uint32_t m[4], const uint32_t c[4]);
 void test_aal_end(void);
 const char *test_aal_log(int *in, int *rel);
 unsigned g_timeout_add(unsigned ms, int (*func)(void *), void *data);
@@ -74,6 +78,11 @@ static int run_step(void *data) {
     const struct step *s = data;
     if (strcmp(s->text, "ready") == 0) test_aal_ready();
     else if (strcmp(s->text, "end") == 0) test_aal_end();
+    else if (strcmp(s->text, "mkrun") == 0) mkdir(run_dir, 0755);
+    else if (strncmp(s->text, "phone=", 6) == 0) {
+        uint32_t v[8];
+        if (sscanf(s->text + 6, "%u %u %u %u %u %u %u %u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 8) test_aal_phone(v, v + 4);
+    }
     else if (strncmp(s->text, "req=", 4) == 0) {
         char path[512], tmp[520];
         snprintf(path, sizeof path, "%s/aa.request", run_dir);

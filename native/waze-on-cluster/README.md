@@ -525,7 +525,9 @@ On Android Auto (aapd's plan with an `aa-layouts` line, PATCH.md
 1920x1080 picture, each layout a set of margins and insets in it:
 
 - `/run/waze-on-cluster/layouts/aa.session` (aapd writes it at each
-  session's start) has the same lines after `stream 1920 1080`. `woc/map`'s
+  session's start) has the same lines (aapd's process id among them, the
+  file taken only while that process runs as aapd) and `stream 1920
+  1080`. `woc/map`'s
   rect is the part of the phone's 1280x564 (or, with the turn card hidden,
   1280x720) UI the map is cut from, made at 1088x480 as from the 1280x720
   stream; the panel is the stream's top 1920x720.

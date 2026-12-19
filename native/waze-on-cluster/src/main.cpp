@@ -340,15 +340,16 @@ public:
             std::string text;
             for (int k = 0; k < kProjections; k++) {
                 Projection &p = p_[k];
-                /* read only when its stamp changed; carplay's taken only
-                 * while the carplay that wrote it runs */
+                /* read only when its stamp changed; taken only while the
+                 * process that wrote it runs (carplay, aapd) */
                 FileStamp ss = stamp_file(p.session_file);
                 if (ss == p.session) {
-                    if (p.writer && !runs_as(p.writer, "carplay")) {
-                        log_info("%s: carplay (process %ld) that wrote %s has ended; no layouts", p.name, p.writer,
+                    if (p.writer && !runs_as(p.writer, p.who)) {
+                        log_info("%s: %s (process %ld) that wrote %s has ended; no layouts", p.name, p.who, p.writer,
                                  p.session_file);
                         p.writer = 0;
                         p.state.set_session(LayoutSession(), -1);
+                        log_info("%s", describe(k).c_str());
                     }
                     continue;
                 }
@@ -358,15 +359,16 @@ public:
                 const char *why = ss.exists ? parse_session(text, &s) : nullptr;
                 if (why)
                     log_warn("%s: %s: %s; no layouts", p.name, p.session_file, why);
-                if (k == kCarPlay && !why && ss.exists && !runs_as(s.pid, "carplay")) {
-                    log_warn("%s: %s: its writer (process %ld) is not a running carplay; no layouts", p.name,
-                             p.session_file, s.pid);
+                const bool alive = !why && ss.exists && runs_as(s.pid, p.who);
+                if (!why && ss.exists && !alive) {
+                    log_warn("%s: %s: its writer (process %ld) is not a running %s; no layouts", p.name, p.session_file,
+                             s.pid, p.who);
                     s = LayoutSession();
                 }
-                p.writer = k == kCarPlay ? s.pid : 0;
+                p.writer = alive ? s.pid : 0;
                 /* Android Auto's stream of aapd's plan (its file says so)
                  * without areas: the map alone */
-                if (k == kAa && !s.declared && ss.exists && !why)
+                if (k == kAa && !s.declared && alive)
                     s = aa_fallback_session(src_crop_);
                 /* never later than now: the wall clock may have gone back
                  * since it was written (the time set after boot) */

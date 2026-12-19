@@ -605,12 +605,13 @@ listener end 0 ready 1 ui 6
 inside 0
 releases 2" ] && ok "aa layouts: woc/map noticed at the session's start; a select sends the area's margins and insets on the main loop, each answer's area noticed, aapd's listeners still called" \
     || bad "aa layouts switch: '$out' $(cat "$W/err")"
-[ "$(cat "$AW/run/aa.session")" = "woclayoutsession 1
+[ "$(grep -v '^pid ' "$AW/run/aa.session")" = "woclayoutsession 1
 stream 1920 1080
 gen builtin
 area 0 1280 564 0 0 592 432 336 84 woc/map
 area 1 1920 720 0 0 1920 720 0 0 woc/panel
-end" ] && [ "$(cat "$AW/run/aa.active")" = "active 3 0 0" ] && ok "aa layouts: the session file has the stream and the built-ins; the result of each select" \
+end" ] && [ "$(sed -n 2p "$AW/run/aa.session" | grep -c '^pid [1-9][0-9]*$')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 3 0 0" ] \
+    && ok "aa layouts: the session file has aapd's pid, the stream and the built-ins; the result of each select" \
     || bad "aa layouts session: $(cat "$AW/run/aa.session" "$AW/run/aa.active")"
 grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: on: watching' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
     || bad "aa layouts stderr: $(cat "$W/err")"
@@ -661,7 +662,7 @@ out=$(export WOC_TEST_AAL=stable; arun "$W/pa" 1200 "100:ready" "300:req=select 
     && ok "aa layouts: a phone rounding the stable insets: the area taken, nothing sent again" || bad "aa layouts stable: '$out' $(cat "$W/err")"
 areset
 out=$(export WOC_TEST_AAL=other; arun "$W/pa" 1300 "100:ready" "200:req=select 2 1" "400:end" "500:ready" "600:req=select 3 1" "800:end" "900:ready")
-[ "$(cat "$AW/run/aa.session")" = "woclayoutsession 1
+[ "$(grep -v '^pid ' "$AW/run/aa.session")" = "woclayoutsession 1
 stream 1920 1080
 off the phone refused a layout in two sessions
 end" ] && ok "aa layouts: refused in two sessions: off, the session file says so" || bad "aa layouts refused off: $(cat "$AW/run/aa.session" "$W/err")"
@@ -689,12 +690,34 @@ inside 0
 releases 1" ] && grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel,a.app/full$' "$AW/run/aa.session" && grep -q '^gen 0123456789abcdef$' "$AW/run/aa.session" \
     && ok "aa layouts: the catalogue's layouts: one geometry shares an area, a layout's margins and insets" || bad "aa layouts catalogue: '$out' $(cat "$AW/run/aa.session" "$W/err")"
 areset
+out=$(arun "$W/pa" 1500 "100:ready" "300:req=select 2 1" "600:phone=0 516 0 640 84 48 336 352" "900:req=select 3 1")
+[ "$(echo "$out" | grep -c 'SetMargins() 0 360 0 0 -> 0')" = 2 ] && echo "$out" | grep -q '^notice view 1280 564 0 0$' && [ "$(cat "$AW/run/aa.active")" = "active 3 1 0" ] \
+    && ok "aa layouts: the phone leaving the area it took on its own: noticed, and the area sent again when asked" || bad "aa layouts unsolicited: '$out' $(cat "$W/err")"
+for c in empty big; do
+    areset
+    if [ $c = empty ]; then : > "$AW/catalogue"; else head -c 1100000 /dev/zero | tr '\0' 'x' > "$AW/catalogue"; fi
+    out=$(arun "$W/pa" 400 "100:ready")
+    grep -q '^gen builtin fallback -$' "$AW/run/aa.session" && grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel$' "$AW/run/aa.session" \
+        && ok "aa layouts: an $c catalogue: the built-ins, in place of one not read" || bad "aa layouts $c catalogue: $(cat "$AW/run/aa.session" "$W/err")"
+done
+rm -rf "$AW"; mkdir -p "$AW"
+out=$(arun "$W/pa" 2700 "300:mkrun" "2500:ready")
+grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel$' "$AW/run/aa.session" 2>/dev/null && grep -q '^pid [1-9][0-9]*$' "$AW/run/aa.session" \
+    && ok "aa layouts: the run folder made after aapd's start: the session file written once it is there" || bad "aa layouts late folder: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+rm -rf "$AW"; mkdir -p "$AW"
+out=$(arun "$W/pa" 2700 "300:mkrun")
+[ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
+stream 1920 1080
+off no session yet
+end" ] && ok "aa layouts: the run folder made after aapd's start, no session: its off state written once it is there" || bad "aa layouts late folder off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+areset
 aplan "$W/pab" 10
 out=$(arun "$W/pab" 600 "100:ready" "300:req=select 2 1")
 [ "$out" = "listener end 0 ready 1 ui 0
 inside 0
 releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan names" "$W/err" \
-    && ok "aa layouts: listeners that are not the plan's: off, aapd's own still called" || bad "aa layouts listeners: '$out' $(cat "$W/err")"
+    && grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" \
+    && ok "aa layouts: listeners that are not the plan's: off, the session file says so, aapd's own still called" || bad "aa layouts listeners: '$out' $(cat "$W/err" "$AW/run/aa.session")"
 areset
 aplan "$W/pal" "" 0000000000000000000000000000000000000000
 out=$(arun "$W/pal" 600 "100:ready" "300:req=select 2 1")

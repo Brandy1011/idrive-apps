@@ -327,21 +327,21 @@ int main()
         /* Android Auto's: a stream line, areas inside it, the crop of a
          * picture of its size. */
         LayoutSession s;
-        expect(parse_session("woclayoutsession 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
+        expect(parse_session("woclayoutsession 1\npid 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
                              "area 1 1920 720 0 0 1920 720 0 0 woc/panel\narea 2 1632 1080 0 0 1000 560 316 80 a/tall\nend\n",
                              &s) == nullptr &&
                    s.stream_w == 1920 && s.stream_h == 1080 && s.areas.size() == 3 && s.asks,
                "a session with its stream parses, an area as tall as the stream");
-        expect(parse_session("woclayoutsession 1\nstream 1920 1080\narea 0 1280 1082 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
+        expect(parse_session("woclayoutsession 1\npid 1\nstream 1920 1080\narea 0 1280 1082 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
                "an area taller than the stream refused");
-        expect(parse_session("woclayoutsession 1\narea 0 1920 722 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
+        expect(parse_session("woclayoutsession 1\npid 1\narea 0 1920 722 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
                "without a stream line, 1920x720");
-        expect(parse_session("woclayoutsession 1\narea 0 1280 564 0 0 8 16 0 0 woc/map\nstream 1920 1080\nend\n", &s) != nullptr,
+        expect(parse_session("woclayoutsession 1\npid 1\narea 0 1280 564 0 0 8 16 0 0 woc/map\nstream 1920 1080\nend\n", &s) != nullptr,
                "a stream line after an area refused");
-        expect(parse_session("woclayoutsession 1\nstream 1921 1080\narea 0 1280 564 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
+        expect(parse_session("woclayoutsession 1\npid 1\nstream 1921 1080\narea 0 1280 564 0 0 8 16 0 0 woc/map\nend\n", &s) != nullptr,
                "an odd stream refused");
         LayoutState st(1088, 480);
-        st.set_session(session("woclayoutsession 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
+        st.set_session(session("woclayoutsession 1\npid 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
                                "area 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n"),
                        10);
         const LayoutCrop &c = st.serve().crop;
@@ -356,7 +356,7 @@ int main()
         /* a notice that came after the next session's table was written,
          * before the table was read: that session's */
         LayoutState rc(1088, 480);
-        const char *aa = "woclayoutsession 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
+        const char *aa = "woclayoutsession 1\npid 1\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n"
                          "area 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n";
         rc.set_session(session(aa), 100);
         expect(rc.notice(notice(1920, 720, 500)) == nullptr, "the panel noticed on the old table");

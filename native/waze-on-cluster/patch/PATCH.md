@@ -1672,7 +1672,8 @@ change plans a new copy; the edits stay the same. The env file names the
 plan and copy it was armed with (`WOC_PATCH_ID`), and `patchd` reads it
 from the running aapd's `/proc/<pid>/environ`: aapd runs the patch while its
 memory holds the plan's bytes and it was started with the record's copy.
-Disarming removes the env file only; the copy stays in `/run` until the
+Disarming removes the env file and the plan's copy in `/run` (an aapd
+started then runs stock); the aapd.conf copy stays in `/run` until the
 next head-unit start, for an aapd that still reads it.
 
 **The receive buffer.** On iDrive 7, aapd's Cinemo Android Auto library
@@ -2277,7 +2278,8 @@ the line names.
   <seq> <index>` written to `layouts/aa.request` calls `GetDisplay(1)`,
   then `SetMargins`, `SetContentInsets` and `SetStableContentInsets` with
   the parts that differ from the phone's (none, or the area the phone's
-  last answer took, whose values it may round: nothing is sent), then
+  last answer took, whose values it may round: nothing is sent; an answer
+  of other margins or insets the phone gives on its own ends that), then
   `Release`, and writes `active <seq> <index> <result>` to
   `layouts/aa.active` (`-1` no such area, `0xd` no session, `-2`
   refused). One change is in flight at a time; a request meanwhile waits
@@ -2290,9 +2292,12 @@ the line names.
   3 s. The session is sent all of `woc/map`'s margins and insets once and
   takes no other area; after two such sessions the layouts are off for the
   rest of aapd's run. Nothing is retried in a loop.
-- `aa.session` says `off <why>` from aapd's start until a session's areas
-  are written, and whenever the hook is off: the stream is the plan's, and
-  the render serves it as `woc/map`. Without the file (a stock aapd, whose
+- `aa.session` names aapd's process (`pid <pid>`, its second line), and
+  says `off <why>` from aapd's start until a session's areas are written,
+  and whenever the hook is off: the stream is the plan's, and the render
+  serves it as `woc/map`. aapd writes it again when the `layouts` folder
+  appears after it could not be written, and the render takes it only
+  while that process runs as `aapd`. Without the file (a stock aapd, whose
   `HIGH_1080P` stream is 1920x1080 too, or a plan without the line) the
   render takes no layout.
 

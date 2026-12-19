@@ -367,8 +367,9 @@ daemons-target:
 
 # The in-memory carplay/aapd patch (preload/wocpatch.c, PATCH.md "In memory"):
 # C, no C++ runtime, libc, libdl and libpthread only; exports only the open
-# functions its redirects take, setsockopt, the two its guidance hooks take
-# and CinemoCreateCarPlay, which its cluster view hooks take.
+# functions its redirects take, setsockopt, the two its guidance hooks take,
+# CinemoCreateCarPlay (its keyframe request's, CarPlay layouts' and cluster
+# view's hooks) and CinemoCreateAndroidAuto (its Android Auto layouts').
 PRELOAD_FLAGS = -std=gnu99 -Os -msse4.2 -mpopcnt -mtune=intel -Wall -Wextra -Werror -fPIC -fvisibility=hidden -D_FORTIFY_SOURCE=2 -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables
 PRELOAD_LINK = -shared -Wl,-z,now -Wl,-z,relro -Wl,--no-undefined -Wl,--gc-sections
 # dlsym (the redirects' next open functions) is in libdl on glibc 2.27, the

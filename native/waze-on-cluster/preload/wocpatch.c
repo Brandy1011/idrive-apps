@@ -3083,13 +3083,42 @@ static void aal_write(const char *name, const char *text, size_t len) {
     errno = saved;
 }
 
-/* Off for the rest of aapd's run, said in the session file too (the main
- * loop's): the render serves the stream as woc/map alone. */
+/* aa.session written whole, its text kept (aal_said) to write again when
+ * the run folder appears after it could not be written. */
+static char *aal_said;
+static int aal_said_lock;
+static void aal_session_write(const char *text, size_t len) {
+    char *copy = malloc(len + 1);
+    if (copy) { memcpy(copy, text, len); copy[len] = 0; }
+    lock(&aal_said_lock);
+    char *was = aal_said;
+    aal_said = copy;
+    unlock(&aal_said_lock);
+    free(was);
+    aal_write("aa.session", text, len);
+}
+/* aa.session as written last, again (the main loop's). */
+static void aal_session_again(void) {
+    lock(&aal_said_lock);
+    char *t = aal_said ? strdup(aal_said) : NULL;
+    unlock(&aal_said_lock);
+    if (t) aal_write("aa.session", t, strlen(t));
+    free(t);
+}
+
+/* aa.session saying off and why (from aapd's start until a session's areas
+ * are written, and whenever the hook is off). */
+static void aal_session_said_off(const char *why) {
+    char t[340];
+    int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\nstream %u %u\noff %s\nend\n", (long)getpid(), aal.n[AG_SW], aal.n[AG_SH], why);
+    if (l > 0) aal_session_write(t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
+}
+
+/* Off for the rest of aapd's run, said in the session file too: the render
+ * serves the stream as woc/map alone. */
 static void aal_session_off(const char *why) {
-    char t[300];
     aal_off(why);
-    int l = snprintf(t, sizeof t, "woclayoutsession 1\nstream %u %u\noff %s\nend\n", aal.n[AG_SW], aal.n[AG_SH], why);
-    if (l > 0) aal_write("aa.session", t, (size_t)(l < (int)sizeof t ? l : (int)sizeof t - 1));
+    aal_session_said_off(why);
 }
 
 static void aal_active(unsigned long seq, unsigned index, int r) {
@@ -3184,13 +3213,13 @@ static void aal_session_file(const struct aal_area *t, int n, const char *gen) {
     for (int i = 0; i < n; i++) cap += 96 + strlen(t[i].ids);
     char *s = malloc(cap);
     if (!s) return;
-    len = appendf(s, cap, len, "woclayoutsession 1\nstream %u %u\ngen %s\n", aal.n[AG_SW], aal.n[AG_SH], gen);
+    len = appendf(s, cap, len, "woclayoutsession 1\npid %ld\nstream %u %u\ngen %s\n", (long)getpid(), aal.n[AG_SW], aal.n[AG_SH], gen);
     for (int i = 0; i < n; i++) {
         const struct aal_area *a = &t[i];
         len = appendf(s, cap, len, "area %d %u %u %u %u %u %u %u %u %s\n", i, a->w, a->h, a->x, a->y, a->sw, a->sh, a->sx, a->sy, a->ids);
     }
     len = appendf(s, cap, len, "end\n");
-    aal_write("aa.session", s, len);
+    aal_session_write(s, len);
     free(s);
 }
 
@@ -3327,8 +3356,11 @@ static void aal_refused(const char *why) {
 static void aal_answered(void) {
     struct aal_ins pm, pc, ps;
     unsigned long answers;
-    if (!aal_flight) return;
     aal_phone(&pm, &pc, &ps, &answers);
+    /* settled only while the phone stays at that area's margins and insets
+     * (it may change them on its own) */
+    if (aal_settled >= 0 && aal_settled < aal_n && (!ins_eq(&pm, &aal_tab[aal_settled].m) || !ins_eq(&pc, &aal_tab[aal_settled].c))) aal_settled = -1;
+    if (!aal_flight) return;
     if (answers - aal_flight_base < (unsigned long)aal_flight) return;
     aal_flight = 0;
     const struct aal_area *a = &aal_tab[aal_target];
@@ -3407,7 +3439,7 @@ static void aal_request(void) {
 static void aal_ready(void) {
     if (aal_session) return;
     int n = 0;
-    char gen[48];
+    char gen[48] = "";
     if (aal_fails >= AAL_FAILS) { aal_session_off("the phone refused a layout in two sessions"); return; }
     struct aal_area *t = aal_build(&n, gen, sizeof gen);
     if (!t) { aal_say("no memory for the areas"); aal_session_off("no memory for the areas"); return; }
@@ -3460,7 +3492,7 @@ static int aal_on_main(void) {
     if (tid != (long)getpid()) {
         aal_main_bad = 1;
         aal_say("glib's main context runs on thread %ld, not aapd's main thread", tid);
-        aal_off("no main loop on aapd's main thread");
+        aal_session_off("no main loop on aapd's main thread");
         return 0;
     }
     return aal_main = 1;
@@ -3481,6 +3513,8 @@ static int aal_retry(void *data) {
     if (aal_add() < 0) return 1;
     aal_retrying = 0;
     aal_say("watching %s", aal.run);
+    /* the folder there (again): the session's state, written again */
+    aal_session_again();
     aal_request();
     return 0;
 }
@@ -3519,10 +3553,10 @@ static void aal_watch_start(void) {
     aal_ino = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     void *ino = aal_ino >= 0 ? kf_g_chan(aal_ino) : NULL;
     if (!ev || !ino || !kf_g_watch(ev, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_ev_io, NULL) || !kf_g_watch(ino, KF_IO_IN | KF_IO_ERR | KF_IO_HUP, aal_io, NULL)) {
-        aal_off("glib took no watch");
+        aal_session_off("glib took no watch");
         return;
     }
-    if (aal_add() >= 0) { aal_say("on: watching %s", aal.run); return; }
+    if (aal_add() >= 0) { aal_say("on: watching %s", aal.run); aal_session_again(); return; }
     aal_say("on: %s is not there (%s), looked for every %d s", aal.run, strerror(errno), AAL_RETRY_MS / 1000);
     aal_retrying = 1;
     if (!kf_g_timeout(AAL_RETRY_MS, aal_retry, NULL)) aal_retrying = 0;
@@ -3631,7 +3665,7 @@ static int aal_cb_call(void *self, void *a, void *b, void *c) {
             else if (!video && aal_hook(l[i], aal_base + aal.n[AF_VIDEO], vs, vf, 2) == 0) video = 1;
         }
         if (!core || !video) {
-            if (!__atomic_exchange_n(&said_aal_cb, 1, __ATOMIC_ACQ_REL)) aal_off("aapd's listeners are not the vtables the plan names");
+            if (!__atomic_exchange_n(&said_aal_cb, 1, __ATOMIC_ACQ_REL)) aal_session_off("aapd's listeners are not the vtables the plan names");
         } else {
             if (!__atomic_exchange_n(&said_aal_cb, 1, __ATOMIC_ACQ_REL)) aal_say("aapd's core and video listeners hooked");
             aal_watch_start();
@@ -3648,14 +3682,14 @@ int woc_create_aa(void **out) {
     void *obj = *out, **vt;
     if (((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0 || !vt || ((uintptr_t)vt & 7) || orig_of(vt)) return r;
     if (!checked(&aal_types, vt, obj, aal_obj_ok)) {
-        if (!__atomic_exchange_n(&said_aal_obj, 1, __ATOMIC_ACQ_REL)) aal_off(aal_why);
+        if (!__atomic_exchange_n(&said_aal_obj, 1, __ATOMIC_ACQ_REL)) aal_session_off(aal_why);
         return r;
     }
     int n = slots_of(vt, VT_MAX);
     const int repl[] = { (int)aal.n[AF_CALLBACKS] };
     void *const fns[] = { (void *)aal_cb_call };
     void **copy = n > 0 && n <= VT_MAX ? copy_of(vt, n, repl, fns, 1) : NULL;
-    if (!copy) { aal_off("no copy of aapd's ICinemoAndroidAuto vtable"); return r; }
+    if (!copy) { aal_session_off("no copy of aapd's ICinemoAndroidAuto vtable"); return r; }
     __atomic_store_n((void ***)obj, copy, __ATOMIC_RELEASE);
     __atomic_store_n(&aal_obj, obj, __ATOMIC_RELEASE);
     aal_say("aapd's ICinemoAndroidAuto hooked: SetCallbacks slot %u, GetDisplay slot %u", aal.n[AF_CALLBACKS], aal.n[AF_GETDISPLAY]);
@@ -3694,9 +3728,7 @@ static void aal_init(const struct aal_plan *v, uintptr_t base) {
     if (off) { aal_session_off(off); return; }
     aal_say("stream %ux%u, the cluster display %u; waiting for aapd's Android Auto object", aal.n[AG_SW], aal.n[AG_SH], aal.n[AF_DISPLAY]);
     __atomic_store_n(&aal_on, 1, __ATOMIC_RELEASE);
-    char t[160];
-    int l = snprintf(t, sizeof t, "woclayoutsession 1\nstream %u %u\noff no session yet\nend\n", aal.n[AG_SW], aal.n[AG_SH]);
-    if (l > 0 && l < (int)sizeof t) aal_write("aa.session", t, (size_t)l);
+    aal_session_said_off("no session yet");
 }
 
 /* ---- The cluster's map colours and view ---------------------------------- *

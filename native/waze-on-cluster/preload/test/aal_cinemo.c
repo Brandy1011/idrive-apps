@@ -34,7 +34,9 @@
  * phone or library that misbehaves: "silent" answers nothing, "other"
  * answers with margins of its own, "stable" with stable insets of its own
  * (a value it rounds), "busy" has the setters return 0xd with
- * the display ready (its session ending meanwhile). test_aal_log reads what was called. */
+ * the display ready (its session ending meanwhile). test_aal_phone plays
+ * the phone changing its config on its own and answering with it.
+ * test_aal_log reads what was called. */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -197,6 +199,15 @@ EXPORT void test_aal_registered(const uint32_t m[4], const uint32_t c[4]) {
     pc = ps = (struct cins){ 1, c[0], 1, c[1], 1, c[2], 1, c[3] };
 }
 EXPORT void test_aal_ready(void) { run(do_ready); }
+/* The phone's own change: its margins and insets m, c, then its answer. */
+EXPORT void test_aal_phone(const uint32_t m[4], const uint32_t c[4]) {
+    pthread_mutex_lock(&lk);
+    pm = (struct cins){ 1, m[0], 1, m[1], 1, m[2], 1, m[3] };
+    pc = ps = (struct cins){ 1, c[0], 1, c[1], 1, c[2], 1, c[3] };
+    pthread_mutex_unlock(&lk);
+    pthread_t t;
+    if (pthread_create(&t, NULL, answer, NULL) == 0) pthread_join(t, NULL);
+}
 EXPORT void test_aal_end(void) { run(do_end); }
 EXPORT const char *test_aal_log(int *in, int *rel) {
     *in = __atomic_load_n(&inside, __ATOMIC_ACQUIRE);
