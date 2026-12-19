@@ -11,7 +11,8 @@
  * one longer than a layout-set line may be is answered with why, and a
  * command line too long (its spaces counted) is answered and skipped on a
  * connection that stays, each limit in UTF-8 bytes; a registration whose
- * layouts nest deeply is answered and patchd stays up; the 33rd connection
+ * layouts nest deeply is answered and patchd stays up; a line that is not
+ * JSON is refused with why; the 33rd connection
  * is told why it is closed, and the helper, in another process than
  * patchd, says so each of 100 times. */
 'use strict';
@@ -171,6 +172,9 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     var deepReply = await ask(deep, function (m) { return /^layout-(claim|set-reply)$/.test(m.ev) || m.ev === 'refused'; });
     var after = await ask({ cmd: 'layouts' }, function (m) { return m.ev === 'layouts-reply'; });
     ok('a registration nesting 200000 lists deep: answered, patchd still up', !!deepReply && after.ev === 'layouts-reply', JSON.stringify(deepReply).slice(0, 200));
+    var broken = await ask('{"cmd":"layout-set","owner":', function (m) { return m.ev === 'refused'; });
+    ok('a line that is not JSON: refused with why', broken.ev === 'refused' && broken.cmd === null && /not a JSON command/.test(broken.reason),
+       JSON.stringify(broken).slice(0, 200));
     var socks = [], told = [];
     function hold() {
         var s = net.connect(SOCK);

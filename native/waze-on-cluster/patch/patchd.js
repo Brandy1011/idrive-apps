@@ -202,7 +202,8 @@
  *                                   not taken (another operation runs, the
  *                                   spacing between changes, a bad value, an
  *                                   apply on a head unit that refuses it, a
- *                                   line too long); cmd null for a line
+ *                                   line too long, a line that is not
+ *                                   JSON); cmd null for a line
  *                                   without one and for a connection past
  *                                   patch.sock's MAX_CONNECTIONS, which is
  *                                   then closed
@@ -3188,6 +3189,10 @@ function handle(line, sock, bytes) {
     if (bytes > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
         reply(sock, { ev: 'refused', cmd: msg && typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null,
             reason: 'a command longer than ' + MAX_LINE + ' bytes' });
+        return;
+    }
+    if (!msg && line.trim()) {
+        reply(sock, { ev: 'refused', cmd: null, reason: 'not a JSON command' });
         return;
     }
     if (!msg || !msg.cmd) return;

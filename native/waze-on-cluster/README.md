@@ -437,7 +437,8 @@ previous runtime layouts stay, and `err` says why.
   `layout-set` at most 1048576 (the catalogue's 8192 layouts), whatever the
   order of its keys, spaces around it counted; a longer one is answered
   (`layout-set-reply`, or `refused`, with `reason`) and skipped, and the
-  connection stays. patch.sock takes 32 connections at once; one more gets
+  connection stays; so is a line that is not JSON (`refused`, `cmd` null,
+  `not a JSON command`). patch.sock takes 32 connections at once; one more gets
   `{"ev":"refused","cmd":null,"reason":"too many connections to Maps on cluster: try again"}`
   and is closed, and the helper's error says so.
 
