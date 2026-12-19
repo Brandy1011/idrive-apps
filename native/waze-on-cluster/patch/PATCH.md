@@ -1042,6 +1042,10 @@ edit selfstart 18176c e8effdffff e89f000000
 end 10
 ```
 
+With the map's geometry and Cinemo's CarPlay library located, one more line
+comes before `end`, `cp-layouts …`, and the record is v 5 ("CarPlay's
+cluster map layouts" below).
+
 `patchd` keeps the plan in `/var/opt/waze-on-cluster/inmem-carplay.plan`
 and its record in `inmem-carplay.json` (`inmem.js`): enabled or not, by
 whom it was turned off (`user`, `recovery`), `proven` or `trial`, the
@@ -1061,8 +1065,8 @@ for the file it turned off, and the next install plans another build
 again, on trial.
 
 **The library.** `libwocpatch.so` (C, libc and libdl only, exporting only
-the open functions its redirects take, `setsockopt`, and the two its guidance
-hooks take, below) runs as
+the open functions its redirects take, `setsockopt`, the two its guidance
+hooks take and `CinemoCreateCarPlay`, below) runs as
 a constructor of a preloaded library, after the libraries' own
 constructors and before carplay's: its static initialisers (Edit 5's site
 is one) and `main` have not run. It reads the plan and applies every edit
@@ -1312,7 +1316,8 @@ line names:
 
 `carplay_patch.js plan` adds the line when `cinemo_view_locate.js` locates
 the library on disk (the facts' order is its `FACTS`); the record of such a
-plan is v 4, which earlier releases do not arm. Without the library, or
+plan is v 4 (v 5 with a `cp-layouts` line too), which earlier releases do
+not arm. Without the library, or
 with one it does not locate, the plan is made as before and the settings
 show greyed. The library is used only when the build loaded is the one the
 line names (GNU build-id).
@@ -1390,6 +1395,229 @@ afresh.
   or `hooks off <why>`, `panels-info 0|1|-` (what the last `/info` had),
   `panels-dropped 0|1`, `end`. `patchd` takes it only while that process
   runs, so a carplay started without the library shows the settings greyed.
+
+### CarPlay's cluster map layouts
+
+The cluster map has several layouts: `woc/map`, the map this tool shows
+(Edit 4's 1088x480 with its safe area), `woc/panel`, the whole 1920x720
+cluster, and those apps and tools register (the catalogue below). CarPlay
+carries them as view areas of one 1920x720 cluster stream: the phone learns
+them once, at its connection, and switches between them live, without a
+reconnect, when carplay calls `UpdateViewArea`. The render (`src/`) crops
+the active area out of the stream.
+
+**The plan's line.** Where the plan advertises the map's geometry (the high
+panel at 1088x480, any safe area) and Cinemo's CarPlay library is located,
+carplay's plan holds one more line before `end`:
+
+```
+cp-layouts /var/opt/waze-on-cluster/layouts /run/waze-on-cluster/layouts /run/waze-on-cluster/view.sock 7eaabb0fd9fdb8450394dea0a9367f46a2de9c59 440 1e0 8a 3d 8 170 216 48 38 40 70 28 18 20 40 48 20 10 18 50 58 60 c8 0 8 10 a8
+```
+
+The catalogue, the folder of the select request and of carplay's state,
+the render's view notice socket, the library's GNU build-id, the plan's
+geometry (pixel size, physical size, safe area) and the library's structs
+(hex). `carplay_patch.js plan` reads `/usr/lib/cinemo/libNmeCarPlay.so`
+(`WOC_CINEMO_CP`), and `cinemo_layouts_locate.js` reads each value from the
+code that copies the structs, no list of builds deciding it:
+
+| | in carplay 22.28.3's library |
+|---|---|
+| `SetInitialInfoResponse` (slot 22, `0x18fb0`) | its log text `[0x%p]->SetInitialInfoResponse()`; after `add rdi,0x48` it calls its implementation `0xaa630`, which copies the info with `0xaf9b0` and returns `0xd` while a session initialises |
+| the info | displays at `+0x38`, their count at `+0x40`, `0x70` bytes each (`add rbp,[r15+0x38]` `0xb035d`, `cmp [r15+0x40],rax` `0xb0b5b`) |
+| a display | uuid `+0x28`; features, maxFPS, pixel size (`+0x18`), physical size (`+0x20`), six dwords from `+0x10`, each size its height, then its width (carplay's 1088x480 cluster reads 480, 1088 there, which the library's log prints as `(1088, 480)`); areas `+0x40`, count `+0x48` (`shl rax,5 ; add rax,[rbp+0x40]` `0xb0464`); initial area `+0x50`; adjacent areas `+0x58`, count `+0x60` (`lea rdx,[rdx+r13*4]` `0xb051e`) |
+| an area | `0x20` bytes: w, h, x, y, its safe area pointer `+0x10` (w, h, x, y, drawUIOutsideSafeArea), the transition byte `+0x18` |
+| `SetCallbacks` (slot 21, `0x18940`) | its implementation `0xa5b70` copies `0xc8` bytes and the context; it logs fnInitialize `+0x0`, fnFinalize `+0x8`, fnSessionStarted `+0x10`, fnVideoSetViewArea `+0xa8` |
+| `UpdateViewArea` (slot 31, `0x1c180`) | `(uuid, durationMs, index, adjacent, count)`: it logs `uuid=%s, duration=%u, area=%u` with the first three and calls its implementation `0xa8950` with `(uuid, durationMs, index, count, adjacent)`; under its lock that calls the session's `0xa2b30`, which calls `0x93080`, which reads the `count` dwords of `adjacent`; `0` done, `0xd` no session |
+
+The library of carplay 23.12.3 (`92b581bb…`) has the same structs; carplay
+23.12.3 itself has no plan. `cinemo_layouts_locate_test.js` locates both
+libraries and shows copies of 22.28.3's changed where a fact is read
+refused. Without the line (another size, the mid panel, the library missing
+or not located: why in the plan's summary, `layouts`) the plan has no
+`cp-layouts` line, and the cluster keeps its one area. A plan with the line
+is record v 5 (with or without a `cp-view` line), which releases before
+0.18.0 do not read: their library would refuse the line, and with it the
+whole plan. The library is not one of the record's inputs:
+a firmware update that replaced it but not carplay leaves a line naming the
+old build, which the hook then leaves alone.
+
+**The hook** (`preload/wocpatch.c`, "CarPlay's cluster map layouts"). The
+library hooks carplay's `ICinemoCarPlay` with the keyframe request: one copy
+of its vtable, the slots found by their log texts, in which the cluster
+view sets its `SetNightMode` slot; none of the line's facts
+is used unless the library loaded is the build the line names.
+
+- `SetInitialInfoResponse`: carplay hands Cinemo its displays at its start
+  and when it reconfigures, and keeps that info; the phone reads Cinemo's
+  copy at each connection (`GET /info`). When the layouts are on, the
+  session callbacks below are hooked, and the render's view notice socket
+  takes a datagram (`probe <ms>`; an older render has none, and gets
+  today's one area), the hook finds the cluster display: the one display
+  with exactly the plan's geometry (one area of its pixel size at (0,0)
+  with the plan's safe area, no adjacent areas), the uuid carplay last
+  started the cluster stream with where it has. Cinemo gets a copy of the
+  displays whose cluster entry has the layouts' areas, area 0 initial,
+  every other area adjacent, the pixel size 1920x720 and a physical size
+  at the same pitch (244x92 mm). The info's displays pointer points at the
+  copy for the call, as Cinemo copies everything during it, and is put
+  back. When Cinemo returns an error for the catalogue's areas, the
+  built-ins go to it at once, until the catalogue changes; for the
+  built-ins, carplay's info goes to it again as it is, and carplay gets
+  that result; the areas stay off for the rest of carplay's run. Each call
+  writes `/run/waze-on-cluster/layouts/carplay.session`.
+- `SetCallbacks`: Cinemo gets a copy of carplay's callbacks whose
+  fnInitialize, fnFinalize and fnSessionStarted also write one byte to a
+  pipe carplay's main loop reads, and whose fnVideoSetViewArea (BMW leaves
+  it NULL) sends the render `view <w> <h> <x> <y> <monotonic ms>` for the
+  cluster's uuid. Nothing else runs on Cinemo's threads.
+- From glib's main context, on carplay's main thread: each `select <seq>
+  <index>` written to `layouts/request` calls `UpdateViewArea(<cluster
+  uuid>, 0, index, <every other index>)` and writes `active <seq> <index>
+  <result>` to `layouts/carplay.active` (`-1`: no such area declared). The
+  other indices come from one array per table size, `[0..n-1, 0..n-1]`,
+  from `index + 1`, `n - 1` of them, which the hook never frees (at most
+  16 KB each, and a table's size changes only with the catalogue): Cinemo
+  may copy the list or keep it, the list stays valid either way. `0xd`
+  is tried once more when the next session starts, unless other areas were
+  declared since; otherwise the last select Cinemo took (other than area
+  0) is made again when the next session starts with the same areas, as
+  each connection starts at area 0. With no session, the
+  areas go to Cinemo again (carplay's last info) when what is wanted
+  changes: the catalogue, the render's socket, a refusal. Cinemo calls
+  fnFinalize before it sets the session's state back, so a `0xd` then is
+  tried again every 250 ms, 20 times at most. carplay handing Cinemo its
+  info while a session runs keeps that session's areas.
+- A refusal: two sessions in a row of the areas declared each end within
+  30 s before any cluster view notice. Refused with the catalogue's
+  layouts, the next sessions get the built-ins until the catalogue
+  changes; refused with the built-ins, carplay's one area for the rest of
+  its run. Nothing is retried in a loop.
+
+**carplay's info** (carplay 22.28.3, `ddb33e33…`): the info carplay hands
+`SetInitialInfoResponse` is its info wrapper itself
+(`getCinemoCarPlayInfoPtr` `0x2263c0` refreshes one array of it with
+`0x226300` and returns the wrapper). The wrapper is made once, by
+`ApplicationPrivate::execute`'s lambda (`0x87590`, run once behind the flag
+at `0x5524f0`: `make_shared` at `0x876c2`, kept in the application at
+`+0x118`, its control block at `+0x120`), and freed only with the
+application. `reconfigureCarplay` (`0x85d80`) fills the same wrapper in
+place (`0x207ca0`) and hands it to `SetInitialInfoResponse` (`0x85e00`), on
+the thread that runs it; `reconfigureIfPossible` (`0x85f30`, its only
+caller) runs it from four lambdas `start()` connects, each on carplay's
+main thread:
+- the mode change (`0x86000`), connected `Qt::AutoConnection` to the
+  application at `0x87cb6`;
+- the reconfiguration update (`0x86160`), connected
+  `Qt::DirectConnection` at `0x88847` to
+  `carplay::Service::reconfigurationPossibleUpdate(bool)`. ServicePrivate's
+  lambda `0x92d60` ("Reconfiguration update:") emits it, connected Direct
+  at `0x95793` to `ConnectivityFsm::reconfigurationPossibleUpdate(bool)`,
+  which the FSM's lambdas `0x155090` and `0x156360` emit, connected Direct
+  at `0x158eb8` and `0x158f58` to a state's `StateNotifier::entered` and
+  `aboutToExit`. Those are emitted only in the states' `onEntry` and
+  `onExit` overrides (`0x161b40`, `0x161850` and five pairs more, reached
+  only through their vtables), so by the FSM's one `QStateMachine`
+  (`fsm+0x60`, made without a parent at `0x156dc5`), which runs its
+  transitions on the thread it belongs to: the one that made it, carplay's
+  main thread (below), as it is never moved (the object moved, at
+  `0x155637`, is the FSM's separate worker `fsm+0x48`, to its thread
+  `fsm+0x38`). Events reach it only through `QStateMachine::postEvent`
+  (`0x176b13`, `0x176b45`, `0x17729e`, `0x177e2a`), which Qt hands to the
+  machine's thread;
+- the provisioning update (`0x86240`), connected Direct at `0x887cc` to
+  `base::config::ProvisioningProxy::provisioningDataUpdated()`, which
+  `processProvisioningData` (`0x2127b0`) emits from the provisioning
+  proxy's events. The proxy is made at `0x2137d8` with
+  `nare::NCommonApiManager::contextForThread` (libnarecore: a context
+  per calling thread, a QObject of that thread), so CommonAPI-SomeIP
+  delivers its events on the event loop of the thread that made it;
+- the language change (`0x86340`), connected Direct at `0x886f2` to
+  `Service::enhancedSiriLanguageChanged`, which lambda `0x92a00` emits
+  (Direct at `0x94abe`) on `EnhancedSiriService::currentLanguageChanged`,
+  from the voice proxy's language attribute (`0x1201f0`). That proxy is
+  made the same way at `0x124364`, in `initEnhancedSiriService`
+  (`0x944e0`), which the ServicePrivate constructor runs (`0x95594`).
+
+`start()` runs inside `execute`'s lambda (`0x87590`): it makes the
+Service (`0x88229`), and with it the FSM (`0x94d9b`) and the voice
+proxy, and the provisioning proxy (`0x88447`). The lambda's slot
+(`0x89230`) is connected Direct at `0x86b27` to
+`ConfigCollector::configInitialized`, emitted (`0x205250`) only by the
+collector's slots `0x207ff0` and `0x2052f0`, connected
+`Qt::AutoConnection` to the collector (`0x206e43`, `0x206ee6`), which
+`ApplicationPrivate::execute` (`0x86850`) makes;
+`main` (`0x567f0`) runs `execute` (`0x86cc7`) just before
+`QCoreApplication::exec()` (`0x86ccc`). None of these objects is moved
+to another thread (carplay's `moveToThread` calls move the FSM's worker
+at `0x155637`, the iAP session's worker at `0x22b25b` and new helper
+objects at `0x1f6c7b` and its five copies), every
+`CommonAPI::Runtime::createProxy` takes a `contextForThread` context
+(`0xe1613` uses `ProxyManager::createProxy`, with its manager's context),
+and carplay calls neither
+`QMetaObject::invokeMethod` nor a string `connect`, so no slot runs
+through another path. Every `SetInitialInfoResponse` carplay makes and
+every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
+`0x2263c0` from `0x85df5` and `0x87948`) therefore runs on carplay's main
+thread, as do the hook's own calls from glib's main context, one at a
+time. The hook hands Cinemo the areas again with the wrapper it kept;
+should carplay ever call off its main thread, that call goes to Cinemo
+untouched and the hook stops: it never hands Cinemo carplay's info itself
+again in that run and calls no `UpdateViewArea` (`carplay.active` answers
+`-1`). carplay's own table stands; `carplay.session` keeps the areas it
+listed until carplay's next call on its main thread, which writes `off`,
+and the render's `woc/map` is area 0's rect, the one the phone then has.
+carplay's info is a heap object (the wrapper above), read and written
+through the displays pointer field by field.
+
+`woc/panel`'s safe area is the whole panel on every build. With the map
+alone (Edit 6) the safe area only places the car arrow, which a whole-frame
+safe area puts in the frame's middle in Apple Maps, Google Maps and Waze,
+where an app showing the whole cluster wants it; without Edit 6 the phone
+keeps its cluster page's UI inside the safe area, which such an app shows
+uncovered. `woc/map` keeps Edit 4's safe area ("Safe area" above), fitted
+to the part of the map the cluster leaves visible.
+
+**The catalogue** (`/var/opt/waze-on-cluster/layouts`, patchd's):
+`woclayouts 1`, `gen <16 hex>`, lines `layout <owner>/<name> <w> <h>
+<safe w> <safe h> <safe x> <safe y>`, `end`; an id
+`^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9_-]{0,31}$`, `w` 64–1920 and a
+multiple of 4, `h` an even 32–720 (the cluster renderer's video layer
+sizes), the safe area at least 8x16 inside; at most 8192 layouts and
+1 MiB, which patchd never exceeds. A file missing or not whole: the
+built-ins alone. Areas are ordered by the id of each one's first
+layout; layouts of one geometry share an area, `woc/map`'s and
+`woc/panel`'s included; at most 2000 areas (iOS connects with 2000 at the
+first try), the rest left out and said.
+
+**The session file**: `woclayoutsession 1`, `pid <carplay's>`, `gen <the catalogue's, or
+builtin>` (`gen builtin fallback <gen>` when the built-ins stand in for a
+catalogue the phone or Cinemo refused or one that does not check, `-` for
+one without a gen), lines `area <index> <w> <h> <x> <y> <safe w> <safe h> <safe x>
+<safe y> <id>[,<id>...]`, `end`; or `off <why>` in place of the areas.
+carplay writes it (and `carplay.active`) by rename in the render's
+`layouts` folder, `hmi_5000:video` mode `2775`, writable by carplay's
+user (`cia_13002`, group `video`). The boot step
+(`waze-on-cluster-boot.service`) makes it and sets its owner and mode before
+carplay starts, the render
+at its start when it is missing. A folder carplay cannot watch or write is
+said once, and carplay keeps its one area. The render takes the file only
+while the process it names runs as `carplay`.
+
+**The size of `/info`.** Cinemo's reply to `GET /info` has no size limit:
+`AirPlayCopyServerInfo` (`0x7f670`) builds the dictionary, `0x7e5f0`
+serialises it as a binary plist into a buffer of its own size (`0x44740`,
+`malloc`) and `HTTPMessageSetBody` (`0x54b00`) keeps that buffer and its
+length (`Content-Length` printed with `%zu`). The 2000 areas the phone
+connects with stay the limit.
+
+Each line on stderr (carplay's journal) starts `wocpatch: layouts:`: `on:`
+with the three slots, the areas declared and for which cluster uuid, each
+`UpdateViewArea` (its first three, a change of result, then every 20th),
+refusals, why the layouts are off and, when no display has the plan's
+geometry, each display carplay describes. `make test-preload` runs the hook
+against stand-ins of carplay, Cinemo's CarPlay library (22.28.3's structs,
+its session callbacks in Cinemo's order) and glib's main loop.
 
 ### Android Auto in memory
 

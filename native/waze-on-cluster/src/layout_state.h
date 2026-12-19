@@ -76,14 +76,16 @@ struct LayoutArea {
 
 struct LayoutSession {
     bool declared = false;   /* areas declared; else off (why) */
+    long pid = 0;            /* the process that wrote it */
     std::string gen, off;
     std::vector<LayoutArea> areas;
 };
 
 /* carplay.session's text into *out:
- *   woclayoutsession 1 / gen <gen> / area <index> <w> <h> <x> <y> <safe w>
- *   <safe h> <safe x> <safe y> <id>[,<id>...] ... / end
- * or woclayoutsession 1 / off <why> / end. Null, or why it is garbled (then
+ *   woclayoutsession 1 / pid <pid> / gen <gen> / area <index> <w> <h> <x>
+ *   <y> <safe w> <safe h> <safe x> <safe y> <id>[,<id>...] ... / end
+ * or woclayoutsession 1 / pid <pid> / off <why> / end. Null, or why it is
+ * garbled or names no process (then
  * *out declares nothing). Every area of the stream (x + w at most 1920, y + h
  * at most 720), its numbers even, at least 64x32, its index its own; an
  * area other than woc/map's (made at its own size) a multiple of 4 wide. */
@@ -182,6 +184,10 @@ struct FileStamp {
 /* path's stamp now; with text, its contents when it exists (empty when it
  * cannot be read). */
 FileStamp stamp_file(const std::string &path, std::string *text = nullptr);
+
+/* Whether process pid runs and is name (its <proc>/<pid>/comm): a session
+ * file is its writer's only while it runs. */
+bool runs_as(long pid, const std::string &name, const std::string &proc = "/proc");
 
 /* kLayoutDir (or dir), made when missing, carplay's group and writable by it
  * (02775). false with *err when it cannot be made. */
