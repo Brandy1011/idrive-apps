@@ -147,6 +147,21 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     });
     ok('a command line too long: answered, skipped, the connection kept',
        raw.length === 2 && raw[0].ev === 'refused' && raw[0].cmd === 'status' && /longer than 65536/.test(raw[0].reason), JSON.stringify(raw).slice(0, 300));
+    var late = { owner: 'com.ex.me', layouts: many.slice(0, 2000), cmd: 'layout-set' };
+    var lateReply = await ask(late, function (m) { return m.ev === 'layout-claim' || m.ev === 'refused' || m.ev === 'layout-set-reply'; });
+    ok('a layout-set longer than 65536 characters with its "cmd" last: taken as a layout-set',
+       JSON.stringify(late).length > 65536 && lateReply.ev === 'layout-claim', JSON.stringify(lateReply).slice(0, 200));
+    var longStatus = await ask({ x: 'y'.repeat(70000), cmd: 'layouts' }, function (m) { return m.ev === 'refused' || m.ev === 'layouts-reply'; });
+    ok('another command longer than 65536 characters with its "cmd" last: refused', longStatus.ev === 'refused' && longStatus.cmd === 'layouts',
+       JSON.stringify(longStatus).slice(0, 200));
+    var socks = [];
+    for (k = 0; k < 40; k++) socks.push(net.connect(SOCK));
+    await sleep(500);
+    var closedCount = socks.filter(function (s) { return s.destroyed; }).length;
+    socks.forEach(function (s) { s.destroy(); });
+    /* an earlier connection of this test may not have closed yet */
+    ok('patch.sock: at most 32 connections at once', closedCount >= 8 && closedCount <= 12, closedCount);
+    await sleep(200);
     e = await clear('com.ex.me');
     ok('cleared: gone from the catalogue', e === null && !/com.ex.me\//.test(catalogue()), e && e.message);
     p.kill('SIGTERM');

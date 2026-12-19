@@ -682,6 +682,7 @@ var MAX_LINE = 64 * 1024;    /* a command line at most */
 /* A layout-set line at most: the catalogue's 8192 layouts, each at most 104
  * characters in the helper's JSON (a 32-character name, 4-digit numbers). */
 var LAYOUT_SET_MAX = 1024 * 1024;
+var MAX_CONNECTIONS = 32;    /* patch.sock's at once */
 
 /* A ring of recent carplay log lines (carplay.service's journal and, by marker,
  * DLT), so the remote diagnostic endpoint can say why "no map" happened without
@@ -3150,6 +3151,7 @@ function layoutCmd(msg, sock) {
         }
         if (!Array.isArray(what.layouts)) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: 'layouts must be a list' }); return; }
         var c = claims.ask(msg.owner, what, peerOf(sock));
+        if (c.reason) { reply(sock, { ev: msg.cmd + '-reply', ok: false, reason: c.reason }); return; }
         reply(sock, { ev: 'layout-claim', cmd: msg.cmd, owner: msg.owner, code: c.code, path: c.path });
         return;
     }
@@ -3165,8 +3167,14 @@ function layoutCmd(msg, sock) {
 }
 
 function handle(line, sock) {
-    var msg;
-    try { msg = JSON.parse(line); } catch (e) { return; }
+    var msg = null;
+    try { msg = JSON.parse(line); } catch (e) {}
+    /* a line past MAX_LINE: a layout-set's only */
+    if (line.length > MAX_LINE && !(msg && msg.cmd === 'layout-set')) {
+        reply(sock, { ev: 'refused', cmd: msg && typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null,
+            reason: 'a command longer than ' + MAX_LINE + ' characters' });
+        return;
+    }
     if (!msg || !msg.cmd) return;
     if (msg.cmd === 'status') {
         if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
@@ -3314,18 +3322,15 @@ function broadcastCapture(state) {
     });
 }
 
-/* The longest line a command may be (a layout-set's is longer), and the
- * answer to one that is longer: it is skipped, the connection kept. */
-function lineCap(text) {
-    return /"cmd"\s*:\s*"layout-set"/.test(text.slice(0, MAX_LINE)) ? LAYOUT_SET_MAX : MAX_LINE;
-}
+/* The answer to a line longer than any command may be (LAYOUT_SET_MAX):
+ * it is skipped, the connection kept. Its command, for the answer, is the
+ * first "cmd" in its first MAX_LINE characters. */
 function lineTooLong(sock, text) {
-    var cap = lineCap(text);
-    if (cap === LAYOUT_SET_MAX) {
+    var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(text.slice(0, MAX_LINE));
+    if (m && m[1] === 'layout-set') {
         reply(sock, { ev: 'layout-set-reply', ok: false, reason: 'the registration is longer than ' + LAYOUT_SET_MAX +
             ' characters (the catalogue holds at most ' + layoutsMod.MAX_LINES + ' layouts)' });
     } else {
-        var m = /"cmd"\s*:\s*"([a-z-]{1,40})"/.exec(text.slice(0, MAX_LINE));
         reply(sock, { ev: 'refused', cmd: m ? m[1] : null, reason: 'a command longer than ' + MAX_LINE + ' characters' });
     }
 }
@@ -3346,10 +3351,10 @@ function accept(sock) {
         while ((i = buf.indexOf('\n')) >= 0) {
             var line = buf.slice(0, i);
             buf = buf.slice(i + 1);
-            if (line.length > lineCap(line)) lineTooLong(sock, line);
+            if (line.length > LAYOUT_SET_MAX) lineTooLong(sock, line);
             else if (line.trim()) handle(line.trim(), sock);
         }
-        if (buf.length > lineCap(buf)) {
+        if (buf.length > LAYOUT_SET_MAX) {
             lineTooLong(sock, buf);
             buf = '';
             skipping = true;
@@ -3550,6 +3555,8 @@ function main() {
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);
+    /* each connection may hold a line of LAYOUT_SET_MAX */
+    server.maxConnections = MAX_CONNECTIONS;
     /* Links left from before the last head-unit start go before the socket
      * opens. */
     dropUnusedRunning(function () { server.listen(SOCK, function () {

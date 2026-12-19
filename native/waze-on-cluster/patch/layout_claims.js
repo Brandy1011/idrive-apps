@@ -20,9 +20,13 @@
  * next ask(). Each patch.sock connection (peer) has at most MAX_OPEN codes
  * open (its own oldest goes; Node 8 cannot read a peer's uid, and one
  * connection is one peer process), so no app can push out another's claim;
- * a connection's codes go when it closes (forgetPeer). Whatever the sender
- * made under a code's name goes with the code (a folder too, what it holds
- * with it, links never followed).
+ * a connection's codes go when it closes (forgetPeer). All connections
+ * together hold at most MAX_ALL codes and MAX_BYTES of the changes they
+ * wait to make: past that, the asking connection's own oldest go, and when
+ * it has none left the ask is refused. What the sender made under a code's
+ * name goes with the code: a file or link removed, an empty folder too;
+ * nothing in it is ever followed or entered (the folder is the sender's, in
+ * tmpfs, until it empties it).
  *
  * Node 8. No dependencies. */
 var fs = require('fs');
@@ -32,6 +36,8 @@ var crypto = require('crypto');
 var DIR = '/dev/shm/waze-on-cluster/claims';
 var TTL_MS = 60000;
 var MAX_OPEN = 4;
+var MAX_ALL = 32;
+var MAX_BYTES = 4 * 1024 * 1024;
 
 /* o.dir, o.now (ms), o.owner(owner) -> { kind, uid } while installed, else
  * null; o.prepare(dir): makes DIR as the header says. */
@@ -39,22 +45,30 @@ function Claims(o) {
     this.dir = o.dir || DIR;
     this.now = o.now;
     this.owner = o.owner;
-    this.open = {};   /* code: { owner, what, at, peer } */
+    this.open = Object.create(null);   /* code: { owner, what, at, peer, bytes } */
     this.last = null;  /* the last outcome, for Save logs */
     if (o.prepare) o.prepare(this.dir);
 }
 
-/* A code for owner's change `what`, asked over the connection `peer`. */
+/* A code for owner's change `what`, asked over the connection `peer`:
+ * { code, path }, or { reason } when every code open is another
+ * connection's and no more fit. */
 Claims.prototype.ask = function (owner, what, peer) {
-    var self = this, now = this.now();
+    var self = this, now = this.now(), bytes = JSON.stringify(what === undefined ? null : what).length;
     Object.keys(this.open).forEach(function (c) { if (now - self.open[c].at >= TTL_MS) self.forget(c); });
     var mine = Object.keys(this.open).filter(function (c) { return self.open[c].peer === peer; });
-    if (mine.length >= MAX_OPEN) {
-        mine.sort(function (a, b) { return self.open[a].at - self.open[b].at; });
-        this.forget(mine[0]);
+    mine.sort(function (a, b) { return self.open[a].at - self.open[b].at; });
+    function full() {
+        var codes = Object.keys(self.open), held = 0;
+        codes.forEach(function (c) { held += self.open[c].bytes; });
+        return codes.length >= MAX_ALL || held + bytes > MAX_BYTES;
     }
+    while (mine.length && (mine.length >= MAX_OPEN || full())) this.forget(mine.shift());
+    if (full())
+        return { reason: 'too many runtime registrations wait for their claim (at most ' + MAX_ALL + ', ' + (MAX_BYTES >> 20) +
+            ' MiB): try again within a minute' };
     var code = crypto.randomBytes(16).toString('hex');
-    this.open[code] = { owner: owner, what: what, at: now, peer: peer };
+    this.open[code] = { owner: owner, what: what, at: now, peer: peer, bytes: bytes };
     return { code: code, path: path.join(this.dir, code) };
 };
 
@@ -67,17 +81,17 @@ Claims.prototype.forgetPeer = function (peer) {
 /* A code no longer open, what was made under its name gone with it. */
 Claims.prototype.forget = function (code) {
     delete this.open[code];
-    remove(path.join(this.dir, code), 0);
+    remove(path.join(this.dir, code));
 };
 
-/* p and, for a folder, what it holds (links themselves, never followed;
- * at most 4 levels down); quiet. */
-function remove(p, depth) {
-    var st;
-    try { st = fs.lstatSync(p); } catch (e) { return; }
-    if (!st.isDirectory()) { try { fs.unlinkSync(p); } catch (e) {} return; }
-    if (depth < 4) { try { fs.readdirSync(p).forEach(function (n) { remove(path.join(p, n), depth + 1); }); } catch (e) {} }
-    try { fs.rmdirSync(p); } catch (e) {}
+/* The entry p itself, quiet: a file or link unlinked, an empty folder
+ * removed. Neither call follows a link at p, and nothing below p is
+ * touched (the sender may swap p for a link at any moment), so a folder
+ * that holds something stays, the sender's, in tmpfs. */
+function remove(p) {
+    try { fs.unlinkSync(p); } catch (e) {
+        if (e.code === 'EISDIR' || e.code === 'EPERM') { try { fs.rmdirSync(p); } catch (e2) {} }
+    }
 }
 
 /* { owner, kind, what } when the claim holds, else { reason }. */
@@ -86,7 +100,7 @@ Claims.prototype.redeem = function (code) {
     var file = c ? path.join(this.dir, code) : null;
     var st = null;
     if (file) { try { st = fs.lstatSync(file); } catch (e) {} }
-    if (file) remove(file, 0);
+    if (file) remove(file);
     if (c) delete this.open[code];
     var out = this.decide(c, st);
     this.last = { owner: c ? c.owner : null, ok: !out.reason, reason: out.reason || null };
@@ -105,4 +119,4 @@ Claims.prototype.decide = function (c, st) {
     return { owner: c.owner, kind: o.kind, what: c.what };
 };
 
-module.exports = { Claims: Claims, DIR: DIR, TTL_MS: TTL_MS };
+module.exports = { Claims: Claims, DIR: DIR, TTL_MS: TTL_MS, MAX_ALL: MAX_ALL, MAX_BYTES: MAX_BYTES };

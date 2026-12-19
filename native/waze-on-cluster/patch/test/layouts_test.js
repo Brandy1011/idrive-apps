@@ -397,8 +397,52 @@ var dirc = cl.ask('my.app', {}, 'peer-e');
 fs.mkdirSync(dirc.path);
 fs.writeFileSync(path.join(dirc.path, 'inside'), '');
 fs.symlinkSync(cdir, path.join(dirc.path, 'link'));
-ok('a folder made under a code: refused, removed with what it holds, a link not followed',
-   /plain file of its own/.test(cl.redeem(dirc.code).reason) && !fs.existsSync(dirc.path) && fs.existsSync(cdir));
+ok('a folder made under a code, holding something: refused, nothing in it touched',
+   /plain file of its own/.test(cl.redeem(dirc.code).reason) && fs.existsSync(path.join(dirc.path, 'inside')) && fs.existsSync(cdir));
+var empty = cl.ask('my.app', {}, 'peer-e');
+fs.mkdirSync(empty.path);
+ok('an empty folder made under a code: refused, removed', /plain file of its own/.test(cl.redeem(empty.code).reason) && !fs.existsSync(empty.path));
+var linkc = cl.ask('my.app', {}, 'peer-e'), outside = tmp.dir();
+fs.writeFileSync(path.join(outside, 'keep'), 'x');
+fs.symlinkSync(outside, linkc.path);
+ok('a link made under a code: refused, the link removed, what it points at kept',
+   /plain file of its own/.test(cl.redeem(linkc.code).reason) && !fs.existsSync(linkc.path) && fs.existsSync(path.join(outside, 'keep')));
+/* the folder swapped for a link to another folder right after it is looked
+ * at: what that folder holds is never touched */
+['redeem', 'forget'].forEach(function (how) {
+    var sw = cl.ask('my.app', {}, 'peer-g'), away = tmp.dir(), lstat = fs.lstatSync, swapped = false;
+    fs.mkdirSync(sw.path);
+    fs.writeFileSync(path.join(away, 'keep'), 'x');
+    fs.lstatSync = function (p) {
+        var r = lstat.apply(fs, arguments);
+        if (p === sw.path && !swapped) { swapped = true; fs.rmdirSync(sw.path); fs.symlinkSync(away, sw.path); }
+        return r;
+    };
+    try {
+        if (how === 'redeem') cl.redeem(sw.code);
+        else cl.forget(sw.code);
+    } finally { fs.lstatSync = lstat; }
+    ok('a folder swapped for a link to another (' + how + '): that folder\'s files kept, the link removed',
+       (swapped || how === 'forget') && fs.existsSync(path.join(away, 'keep')) && !fs.existsSync(sw.path));
+});
+/* every connection together: at most MAX_ALL codes and MAX_BYTES waiting */
+t += C.TTL_MS + 1;
+var many = [];
+for (k = 0; k < C.MAX_ALL; k++) many.push(cl.ask('my.app', {}, 'peer-h' + k));
+var refusedAsk = cl.ask('my.app', {}, 'peer-new');
+ok('codes in all: past ' + C.MAX_ALL + ', a new connection\'s ask refused with why, none of the others\' pushed out',
+   /too many runtime registrations/.test(refusedAsk.reason) && !refusedAsk.code && many.every(function (m) { return cl.open[m.code]; }));
+var own = cl.ask('my.app', {}, 'peer-h0');
+ok('codes in all: a connection with codes open: its own oldest goes', own.code && !cl.open[many[0].code] && cl.open[many[1].code]);
+t += C.TTL_MS + 1;
+var big = { cmd: 'layout-set', layouts: [], pad: new Array(1024 * 1024 - 64).join('x') }, bigs = [];
+for (k = 0; k < 3; k++) bigs.push(cl.ask('my.app', big, 'peer-i' + k));
+var big4 = cl.ask('my.app', big, 'peer-j'), big5 = cl.ask('my.app', big, 'peer-k');
+ok('bytes in all: ' + (C.MAX_BYTES >> 20) + ' MiB of changes wait at most, the next refused',
+   bigs.every(function (b) { return b.code; }) && big4.code && /too many runtime registrations/.test(big5.reason));
+/* codes and owners that are an object's own names */
+ok('a code named like an object\'s property: no such code', /no such code/.test(cl.redeem('constructor').reason) &&
+   /no such code/.test(cl.redeem('__proto__').reason));
 var dstale = cl.ask('my.app', {}, 'peer-f');
 fs.mkdirSync(dstale.path);
 t += C.TTL_MS + 1;
