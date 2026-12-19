@@ -365,7 +365,7 @@ struct TargetSpec {
     uint32_t alt_width = 0, alt_height = 0;
     std::vector<uint64_t> alt_yield_slots;
     /* Its layers write from the HUD's share of the upload budget, and its
-     * evidence never moves the upload cap (compositor.h). The HUD's. */
+     * own failures do not move the upload cap (compositor.h). */
     bool share = false;
 };
 
@@ -625,6 +625,11 @@ public:
      * kept target released (Kept through a lock), every loaded one released
      * and loaded again on the ladder (Preload). */
     void drop_kept(const char *why, int64_t now_ms);
+    /* Link loss uses drawing on the target that actually went away. */
+    void written(int target, bool frame, int64_t now_ms);
+    void heartbeat_silent(int64_t now_ms);
+    void slept();
+    Drawing lost_drawing() const { return lost_drawing_; }
 
     void tick(int64_t now_ms);
 
@@ -756,6 +761,10 @@ private:
         int64_t scene_ms = 0;        /* when it was published */
         int fresh_retries = 0;       /* fetch failures since, asked again after kFreshRetryMs */
         bool fresh_retry = false;    /* the next request may go kFreshRetryMs after the last */
+        struct Writes {
+            int64_t last_ms = -1, frame_ms = -1, moving_ms = -1;
+            Drawing at_stall = Drawing::None;
+        } writes;
         int64_t shown_ms = 0;        /* the display showed it */
         int64_t check_ms = 0;        /* Checking since */
         /* Its renderer's subscription is read from then on if the console is
@@ -1029,6 +1038,7 @@ private:
     std::string loss_hint_;
     /* An incident logged as the display service gone (on_display_gone). */
     bool gone_logged_ = false;
+    Drawing lost_drawing_ = Drawing::None;
     uint64_t status_gen_ = 0;
 };
 

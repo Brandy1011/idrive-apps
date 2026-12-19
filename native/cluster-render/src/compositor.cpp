@@ -2848,8 +2848,13 @@ void Compositor::render_target(int ti, Target &t, int64_t now_ms)
         a->committed(ok);
     for (Canvas *c : staged_canvases)
         c->committed(ok);
-    for (Layer *l : staged)
+    for (Layer *l : staged) {
+        if (ok && l->staged_bytes()) {
+            const bool frame = l->layer_kind() == LayerKind::Video && static_cast<VideoLayer *>(l)->staged_frame();
+            slots_->written(ti, frame, now_ms);
+        }
         l->committed(ok, now_ms);
+    }
     if (edits && went)
         t.file_flush_ms = now_ms;
     /* What the layers undid for a flush that did not go goes with the

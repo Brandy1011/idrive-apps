@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+If the cluster stops responding while the map is moving, later drives use
+a lower upload limit even when the map was only on the HUD or had just
+stopped updating.
+
 ## 0.9.12
 
 `/run/cluster-render/stages.txt`, collected with the saved logs, shows in

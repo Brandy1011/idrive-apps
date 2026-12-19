@@ -94,6 +94,7 @@ public:
     /* Takes everything off the display and unpublishes the scenes, for a
      * clean exit. */
     void shutdown(int64_t now_ms);
+    void heartbeat(bool silent, int64_t now_ms);
 
     /* The slowest heartbeat reply since the last call, in ms; -1: none.
      * Unset: not read. */

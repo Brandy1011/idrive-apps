@@ -42,7 +42,7 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
     };
     slots_.on_display_gone = [this, gov](int64_t now_ms) {
         log_info("%s", trace_.recent_text().c_str());
-        gov->display_gone(now_ms);
+        gov->display_gone(now_ms, slots_.lost_drawing());
     };
     /* A target moved to its alternate slot and size (the F Series HUD): its
      * clients connect again, with that size in their hello. */
@@ -79,6 +79,19 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
 #ifdef __GLIBC__
     release_memory = [] { malloc_trim(0); };
 #endif
+}
+
+void Service::heartbeat(bool silent, int64_t now_ms)
+{
+    Governor &gov = comp_->governor();
+    if (!silent) {
+        gov.heartbeat_resumed();
+        return;
+    }
+    slots_.heartbeat_silent(now_ms);
+    gov.evidence(Evidence::LinkStall, now_ms);
+    /* The KOMBI drops a silent client's content: nothing stays kept. */
+    slots_.drop_kept("heartbeat replies stopped", now_ms);
 }
 
 bool Service::start(std::string *err)
@@ -288,8 +301,10 @@ void Service::sample(int64_t now_ms)
         write_beside("stages.txt", comp_->stage_times().text());
     /* CLOCK_BOOTTIME went on further than the loop's clock: a suspend. */
     const int64_t boot = server_->boot_clock ? server_->boot_clock() : -1;
-    if (boot >= 0 && second_boot_ms_ >= 0 && (boot - second_boot_ms_) - (now_ms - second_ms_) > 1000)
+    if (boot >= 0 && second_boot_ms_ >= 0 && (boot - second_boot_ms_) - (now_ms - second_ms_) > 1000) {
+        slots_.slept();
         comp_->governor().slept();
+    }
     second_boot_ms_ = boot;
     memory_->update(shown ? now_ms - second_ms_ : 0, comp_->governor().removal_level() / 1024);
     memory_->lost(comp_->governor().lost_level() / 1024);

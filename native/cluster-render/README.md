@@ -230,17 +230,18 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   to the ceiling. A shown scene the KOMBI removes while the cap is above
   4000 KB/s lowers the ceiling for the rest of the drive. Clients get a
   `budget` event when the cap changes.
-- **Link loss.** The display service gone with a target shown, within 5 s
-  of heartbeat replies going silent while writes went, and not back within
-  2 min of the head unit awake, counts as a removal at the cap (the cap
-  before a step down with no removal in the 30 s before the loss: the
-  link slowing as the KOMBI stops is the same loss). On the car
-  the KOMBI then stopped answering the head unit until the next drive. A
-  switch-off (heartbeats silent with nothing being written, or the head
-  unit asleep) and a KOMBI that restarts (back within 2 min) are not
-  counted. A loss still waiting when the service stops (the head unit
-  restarted by hand) is kept in `upload-ceiling.lost` beside the remembered
-  ceiling and counted at the next start within 10 min.
+- **Link loss.** The renderer watches for the display service to disappear
+  within 5 s of a heartbeat silence while a target is shown. That target
+  must have written during active upload in the last second or shown two
+  video updates at most a second apart, the last within 3 s of the silence
+  report. The report itself takes at least 2 s. This includes video on the
+  HUD even when the cluster map is off. HUD writes give no congestion points.
+  If the display stays away for 2 min with the head unit awake, the loss
+  counts as a removal. Sleep or a return within 2 min cancels the wait.
+  A step down without a removal in the 30 s before the loss counts toward
+  the same loss, so the cap falls just once. A pending loss is kept in
+  `upload-ceiling.lost` beside the remembered ceiling and counted at the
+  next start within 10 min if the head unit restarts during the wait.
 - **Remembered ceiling.** A removal also lowers the ceiling for later
   drives to one step below the level it came at, kept in
   `/var/opt/cluster-render/state/upload-ceiling`. After 3 clean drives at

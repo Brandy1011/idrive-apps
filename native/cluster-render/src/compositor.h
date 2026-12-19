@@ -48,9 +48,9 @@
  * other targets at once, and the whole refill while the other targets'
  * budget sits full. The two together never hold more than one burst. The
  * other targets never get less than the rest, and with no such layer they
- * go exactly as they would without it. Evidence from such a target is
- * logged, never counted towards the cap, and its bytes are not the link's
- * load for the governor, so it never moves the cap.
+ * go exactly as they would without it. The HUD's writes and failures do
+ * not score congestion. Its video can establish recent drawing for the
+ * loss of the whole display link (governor.h).
  *
  * Videos: each video layer keeps buffers on the display (video_layer.h),
  * whose memory nobody has measured, so the display holds at most
