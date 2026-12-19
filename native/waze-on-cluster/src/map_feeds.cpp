@@ -10,7 +10,8 @@
 namespace woc {
 
 MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps)
-    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud)
+    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud), frame_w_(base.video.w),
+      frame_h_(base.video.h)
 {
     base_.target = "map";
     if (base_.hud_width_pct > kHudMaxPct)
@@ -22,7 +23,8 @@ void MapFeeds::follow()
 {
     /* A feed made while the other is there starts from its newest picture:
      * the HUD's is made first, so it can still take the cluster's. */
-    if (hud_on_ && !hud_) {
+    const bool cluster_on = cluster_on_ && !bmw_route_, hud_on = hud_on_ && !bmw_route_;
+    if (hud_on && !hud_) {
         FeedConfig fc = base_;
         fc.target = "hud";
         fc.rect = MapRect();   /* map_rect is the cluster's */
@@ -34,15 +36,17 @@ void MapFeeds::follow()
         fc.vpp_scale = false;   /* the HUD scales whole frames */
         fc.always_packed = false;   /* cluster map only */
         hud_.reset(new MapFeed(fc));
+        hud_->set_frame_size(frame_w_, frame_h_, hud_part_);
         hud_->set_stream(live_, frozen_, picture_);
         hud_->changed(id_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
     }
-    if (cluster_on_ != !!cluster_) {
+    if (cluster_on != !!cluster_) {
         /* off, its connection closes: the renderer drops its layer and the
          * KOMBI shows its own content again */
-        if (cluster_on_) {
+        if (cluster_on) {
             cluster_.reset(new MapFeed(base_));
+            cluster_->set_frame_size(frame_w_, frame_h_);
             cluster_->set_stream(live_, frozen_, picture_);
             send_card();
             if (hud_ && hud_->latest(&copy_))
@@ -52,9 +56,9 @@ void MapFeeds::follow()
                 hud_->hold(&copy_, id_);
             cluster_.reset();
         }
-        log_info("cluster: %s", cluster_on_ ? "on" : "off");
+        log_info("cluster: %s", cluster_on ? "on" : "off");
     }
-    if (!hud_on_ && hud_) {
+    if (!hud_on && hud_) {
         /* its connection closes: the renderer drops its layer and lets the
          * HUD's slot go */
         hud_.reset();
@@ -72,6 +76,16 @@ void MapFeeds::set_cluster(bool on)
 void MapFeeds::set_hud(bool on)
 {
     hud_on_ = on;
+    follow();
+}
+
+void MapFeeds::set_bmw_route(bool on)
+{
+    if (on == bmw_route_)
+        return;
+    bmw_route_ = on;
+    log_info(on ? "BMW's route guides: the map steps aside on the cluster and the HUD"
+                : "BMW's route ends: the map back where Show on puts it");
     follow();
 }
 
@@ -225,6 +239,16 @@ int64_t MapFeeds::wake_in_ms(int64_t now_ms) const
     return c < 0 ? h : h < 0 ? c : std::min(c, h);
 }
 
+void MapFeeds::set_frame_size(uint32_t w, uint32_t h, const HudPart &hud)
+{
+    frame_w_ = w;
+    frame_h_ = h;
+    hud_part_ = hud;
+    for (MapFeed *f : {cluster_.get(), hud_.get()})
+        if (f)
+            f->set_frame_size(w, h, hud);
+}
+
 /* The cluster's without a copy. The HUD's copy of a new picture is made
  * only when its scale is due (feed_hud), so a still map, and pictures
  * between two of its frames, cost the HUD nothing. The HUD alone takes the
@@ -287,6 +311,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.cluster = cluster_on_;
     s.hud = hud_on_;
+    s.bmw_route = bmw_route_;
     if (!hud_) {
         s.hud_state = "off";
     } else {
