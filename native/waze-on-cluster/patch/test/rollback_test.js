@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* make test compares with the latest release; make test-history and a
- * direct invocation cover the complete matrix described below.
+/* The default is the latest release. Use make test-history or set
+ * HISTORY=all for the complete matrix described below.
  * Every released carplay and aapd patcher against this version (PATCH.md
  * "Rollback"): each release's own patchers and boot recovery, taken from its
  * release tag, acting on carplay and aapd as this version leaves them (stock

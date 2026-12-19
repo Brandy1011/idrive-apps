@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert Nisipeanu
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const { Worker, MessageChannel, parentPort, workerData } = require('worker_threads');
+const patch = path.dirname(__dirname);
+const commands = new Map();
+
+// The CLI entry points are synchronous. Give each call fresh argument,
+// output and exit state. Reuse only compiled code and its dependencies.
+function run(argv, env = process.env) {
+    const file = argv[0];
+    if (!commands.has(file)) {
+        const locator = require('./reuse_scan.js').cached(file, !!parentPort);
+        const local = require('module').createRequire(file);
+        const name = './' + path.basename(file, '_patch.js') + '_locate.js';
+        const load = id => id === name ? locator : local(id);
+        const source = fs.readFileSync(file, 'utf8').replace(/^#!.*/, '');
+        const invoke = require('vm').compileFunction(source,
+            ['process', 'require', 'module', '__dirname', '__filename'], { filename: file });
+        commands.set(file, cli => {
+            load.main = { exports: {} };
+            invoke(cli, load, load.main, path.dirname(file), file);
+        });
+    }
+    const result = { stdout: '', stderr: '', code: 0 };
+    const cli = {
+        env, argv: [process.execPath, ...argv],
+        stdout: { write(s) { result.stdout += s; return true; } },
+        stderr: { write(s) { result.stderr += s; return true; } },
+        exit(code) { result.code = code; throw result; }
+    };
+    try { commands.get(file)(cli); }
+    catch (e) { if (e !== result) throw e; }
+    return result;
+}
+
+// A worker per daemon keeps its socket responsive. Custom NODE_OPTIONS
+// fixtures replace this preload so delayed and truncated reads still use
+// real processes. Leave low-priority reads and every other command alone.
+function install() {
+    const cp = require('child_process');
+    const execFile = cp.execFile;
+    const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(patch, name));
+    let worker;
+    cp.execFile = function (file, args, opts, cb) {
+        if (file !== process.execPath || !Array.isArray(args) || !files.includes(args[0]) ||
+            !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function') {
+            return execFile.apply(this, arguments);
+        }
+        if (!worker) {
+            worker = new Worker(__filename, { workerData: __filename });
+            worker.unref();
+        }
+        const { port1, port2 } = new MessageChannel();
+        const timer = setTimeout(() => { throw Error('Timed out running ' + args[0] + ' ' + args[1]); }, opts.timeout);
+        port1.once('message', ({ code, stdout, stderr }) => {
+            clearTimeout(timer);
+            port1.close();
+            const error = code ? Object.assign(new Error(stderr), { code }) : null;
+            cb(error, stdout, stderr);
+        });
+        worker.postMessage({ args, port: port2 }, [port2]);
+    };
+}
+
+if (workerData === __filename) {
+    parentPort.on('message', ({ args, port }) => port.postMessage(run(args)));
+} else if (process.argv[1] === path.join(patch, 'patchd.js')) {
+    install();
+}
+module.exports = { run };

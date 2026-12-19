@@ -848,8 +848,11 @@ Use `make test-fast` between edits. It always runs native tests and Clippy.
 Node targets that passed with matching inputs can be reused across worktrees
 of this clone. The keys include the patch code and helpers, individual test,
 unit files, configuration, release tags, Node version, platform, host daemons
-and supplied firmware contents. It also reuses identical firmware scans in
-the current patcher CLI within that run. CI and filtered runs bypass reuse.
+and supplied firmware contents. Within a run, identical firmware scans
+are shared separately for each patcher. Android Auto tests reuse compiled
+CLI code and give each test daemon a worker for status, plan and overlay
+commands. Tests that inject process failures and delayed reads keep their
+own subprocesses. CI and filtered runs bypass reuse.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
 the named target always runs. Use `make test` for fresh verification.
 
@@ -857,6 +860,11 @@ Routine rollback checks compare this checkout with the newest release tag.
 Fetch tags when updating the checkout. Two earlier patchers still create
 on-disk fixtures for recovery tests because current versions only plan in
 memory. The configuration checks read shipped defaults in a batch.
+A single Make target such as `make node-rollback.4` also uses the latest
+release. Use `make node-rollback.4 HISTORY=all` for the whole history of
+that group. Direct Node runs also default to the latest release. Use
+`HISTORY=all node patch/test/rollback_test.js` for the complete matrix.
+
 Use `make test-rollback HISTORY=all` for all tags, older release pairs and
 the transition from a separate capture service to capture inside patchd.
 The weekly and manual Historical rollback compatibility workflow runs that
