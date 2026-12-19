@@ -23,7 +23,8 @@ const MAIN = {
         choices: [
             { label: 'Off', image: 'card-off', text: "Hide the app's turn card. Directions drawn by your phone can still appear." },
             { label: 'Below the arrow', image: 'card-bottom', text: 'Place directions on one line below your position, leaving the route ahead clear.' },
-            { label: 'At the top', image: 'card-top', text: 'Use two lines at the top of the map for the next turn and trip details.' }
+            { label: 'At the top', image: 'card-top', text: 'Use two lines at the top of the map for the next turn and trip details.' },
+            { label: 'From map app (CarPlay)', image: 'card-carplay', text: 'Let the iPhone app draw directions on a wider map. Some apps show no turn card.' }
         ]
     },
     wocTurnCardShow: { image: 'example', text: 'Preview a turn on the cluster for 10 seconds to check the card position.' },

@@ -12,6 +12,7 @@
  *
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
+ *                   {"cmd":"turn_card","mode":"off"|"bottom"|"top"|"phone"}
  *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"}
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
@@ -24,6 +25,8 @@
  *                    renderer keeps BMW's turn box shown whatever the switch)
  *                   (bmw_route 1: only while BMW's own route guides and the map is off
  *                    on the cluster and the HUD for it)
+ *                   (turn_card: the overlay's position or "off". carplay_card 0|1:
+ *                    the phone's own card, only with a CarPlay layout that supports it)
  *                   (turn_card_blocked "off"|"assisted_driving_view": only while the
  *                    turn card is on, its map shows on the cluster, the navigation guides and the cluster's
  *                    Central display area setting keeps its manoeuvres away)
@@ -122,10 +125,8 @@ const RETRY_MS = 1000;
 /* How long the Zoom slider rests after a turn before its density goes to
  * patchd: a turn of several steps sends one. */
 const ZOOM_SETTLE_MS = 500;
-/* The turn card over the map: where the render draws it (Off, Below the
- * arrow, At the top), the choices in their order on the page, and how long
- * the example stays. */
-const TURN_CARD_MODES = ['off', 'bottom', 'top'];
+/* The last choice is present only while CarPlay can show its full page. */
+const TURN_CARD_MODES = ['off', 'bottom', 'top', 'phone'];
 /* The colours of CarPlay's cluster map (Auto, Light, Dark), the choices in their order on the page. */
 const MAP_COLOURS = ['auto', 'day', 'night'];
 const TURN_CARD_EXAMPLE_MS = 10000;
@@ -956,16 +957,21 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* ---- the turn card over the map ---- */
-    /* Where the render draws the turn card: 'off', 'bottom' or 'top', the
-     * one asked until the render's status has it, else as the render last
-     * said; null while it has not (not connected, or a tool without the
-     * card). */
-    turnCard() {
-        if (this._turnCardAsked) {
-            return this._turnCardAsked;
-        }
+    hasPhoneCard() {
+        const v = this.renderStatus && this.renderStatus.carplay_card;
+        return v === 0 || v === 1;
+    }
+
+    /* A tool that gives the card to CarPlay reports the overlay off, so
+     * clients that only know the overlay can still choose a position. */
+    _reportedTurnCard() {
         const v = this.renderStatus && this.renderStatus.turn_card;
-        return TURN_CARD_MODES.indexOf(v) >= 0 ? v : null;
+        if (v !== 'off' && v !== 'bottom' && v !== 'top') return null;
+        return this.renderStatus.carplay_card === 1 ? 'phone' : v;
+    }
+
+    turnCard() {
+        return this._turnCardAsked || this._reportedTurnCard();
     }
 
     /* The line under the turn card's rows: the setting to change while one
@@ -973,6 +979,7 @@ class WazeClusterControl extends EventEmitter {
      * or "assisted_driving_view"); '' otherwise, and with a tool that does
      * not report it. */
     turnCardHint() {
+        if (this.turnCard() === 'phone') return '';
         const v = this.renderStatus && this.renderStatus.turn_card_blocked;
         return v === 'off' || v === 'assisted_driving_view'
             ? t('Instrument cluster › Central display area: Map view or Route preview') : '';
@@ -983,9 +990,8 @@ class WazeClusterControl extends EventEmitter {
         return this.turnCard() !== null && this.clusterOn() !== false;
     }
 
-    /* Sets it to 'off', 'bottom' or 'top'; the asked one shows until the
-     * render's status has it. */
     setTurnCard(mode) {
+        if (mode === 'phone' && !this.hasPhoneCard()) return;
         if (this.canSetTurnCard() && TURN_CARD_MODES.includes(mode) && mode !== this.turnCard()) {
             this._turnCardAsked = mode;
             this.render.send({ cmd: 'turn_card', mode });
@@ -994,7 +1000,7 @@ class WazeClusterControl extends EventEmitter {
     }
 
     canShowTurnCardExample() {
-        return this.canSetTurnCard() && this.turnCard() !== 'off';
+        return this.canSetTurnCard() && ['bottom', 'top'].includes(this.turnCard());
     }
 
     /* An example manoeuvre on the card for TURN_CARD_EXAMPLE_MS, to see
@@ -1519,8 +1525,9 @@ class WazeClusterControl extends EventEmitter {
 
     _onRender(msg) {
         if (msg.ev === 'status') {
+            const hadPhoneCard = this.hasPhoneCard();
             this.renderStatus = msg;
-            if (this._turnCardAsked && this._turnCardAsked === msg.turn_card) {
+            if (this._turnCardAsked && (this._turnCardAsked === this._reportedTurnCard() || hadPhoneCard !== this.hasPhoneCard())) {
                 this._turnCardAsked = null;
             }
             if (this._askedShownOn && this._askedShownOn === shownOnOf(msg)) {

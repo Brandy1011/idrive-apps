@@ -495,12 +495,40 @@ class WazeClusterApp extends OnlineApp {
     _writeValueList(name, header, index) {
         this._selectedRows[name] = index;
         this._writeCell(name, 'HeaderText', header, 'Text');
-        MAIN[name].choices.forEach((choice, row) => {
+        const count = this._components[name].getRowCount();
+        for (let row = 0; row < count; row++) {
+            const choice = MAIN[name].choices[row];
             const item = row === 0 && index < 0 ? '—' : t(choice.label);
             this._writeCell(name, 'ItemText', item, 'Text', row);
             this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
-        });
+        }
         this._writeCell(name, 'SelectedItem', Math.max(index, 0), 'UInt');
+    }
+
+    /* iDrive clears every item when the row count changes. Repopulate
+     * the menu once the SDK is ready, using the current phone's choice. */
+    _writeTurnCard() {
+        const c = this._control, menu = this._components[TURN_CARD_NAME];
+        if (this._resizingCard) return;
+        const count = TURN_CARD_MODES.length - (c.hasPhoneCard() ? 0 : 1);
+        if (menu.getRowCount() === count) {
+            this._writeValueList(TURN_CARD_NAME, t('Turn card'), TURN_CARD_MODES.indexOf(c.turnCard()));
+            return;
+        }
+        this._resizingCard = true;
+        menu.setRowCount(count).then(() => {
+            this._resizingCard = false;
+            for (const key of Object.keys(this._written)) {
+                if (key.startsWith(`cell:${TURN_CARD_NAME}:`)) delete this._written[key];
+            }
+            if (this._focus.name === TURN_CARD_NAME && this._focus.row >= count) {
+                this._focus = { name: TURN_CARD_NAME };
+            }
+            this._render();
+        }).catch((err) => {
+            this._resizingCard = false;
+            logger.warn(`Turn card menu failed: ${err && err.message}`);
+        });
     }
 
     /* Enables a component unless it already holds that state (the
@@ -601,9 +629,10 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        this._writeValueList(TURN_CARD_NAME, t('Turn card'), TURN_CARD_MODES.indexOf(c.turnCard()));
+        this._writeTurnCard();
         this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
+        this._setVisibleComp(TURN_CARD_SHOW_NAME, c.turnCard() !== 'phone');
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
         const cardHint = c.turnCardHint();
         this._write(TURN_CARD_HINT_NAME, cardHint);
@@ -660,7 +689,8 @@ class WazeClusterApp extends OnlineApp {
         const choice = item.choices && item.choices[row];
         const selected = item.choices && item.choices[this._selectedRows[name]];
         const image = (choice || selected || item).image;
-        const text = this._hint(name) || (choice || item).text;
+        const phoneCard = name === TURN_CARD_NAME && this._control.turnCard() === 'phone';
+        const text = this._hint(name) || (choice || (phoneCard && selected) || item).text;
         this._writeCell(PREVIEW_NAME, 'Description', t(text), 'Text', 0);
         this._writeCell(PREVIEW_NAME, 'Illustration', 'preview-' + image + '.png', 'ResourceId', 0);
     }

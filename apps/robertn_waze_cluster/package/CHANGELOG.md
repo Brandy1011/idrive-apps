@@ -6,6 +6,9 @@ Highlight a setting to see an illustration and a short explanation beside it.
 **Show on**, **Turn card** and **Cluster map colours** open in place so you
 can preview each choice before applying it.
 
+On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
+to give your iPhone more room and let the map app show its own directions.
+
 ## 0.9.0
 
 While a map layout an app installed waits for your phone to connect again,

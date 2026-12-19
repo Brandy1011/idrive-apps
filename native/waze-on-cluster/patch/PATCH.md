@@ -517,8 +517,8 @@ provides what carplay's preload needs for that, at its start:
 A render beside an older preload (no session file, no notices) decodes the
 1088x480 stream exactly as without view areas.
 
-The layouts carplay declares beside the two built-ins come from patchd's
-catalogue, `/var/opt/waze-on-cluster/layouts` (mode 0644, so carplay's and
+The layouts apps and tools register come from patchd's catalogue,
+`/var/opt/waze-on-cluster/layouts` (mode 0644, so carplay's and
 aapd's users read it; README "Map layouts", "The catalogue"). patchd writes
 it, atomically, only when the installed apps' and tools' layouts change;
 carplay takes it at the phone's next connection.
@@ -1407,7 +1407,8 @@ afresh.
 
 The cluster map has several layouts: `woc/map`, the map this tool shows
 (Edit 4's 1088x480 with its safe area), `woc/panel`, the whole 1920x720
-cluster, and those apps and tools register (the catalogue below). CarPlay
+cluster, `woc/phone` for the map app's own turn card where supported, and
+those apps and tools register (the catalogue below). CarPlay
 carries them as view areas of one 1920x720 cluster stream: the phone learns
 them once, at its connection, and switches between them live, without a
 reconnect, when carplay calls `UpdateViewArea`. The render (`src/`) crops
@@ -1468,7 +1469,8 @@ is used unless the library loaded is the build the line names.
   every other area adjacent, the pixel size 1920x720 and a physical size
   at the same pitch (244x92 mm). The info's displays pointer points at the
   copy for the call, as Cinemo copies everything during it, and is put
-  back. When Cinemo returns an error for the catalogue's areas, the
+  back. If Cinemo refuses a table with `woc/phone`, it gets the same
+  layouts without that area. When Cinemo refuses the catalogue's areas, the
   built-ins go to it at once, until the catalogue changes; for the
   built-ins, carplay's info goes to it again as it is, and carplay gets
   that result; the areas stay off for the rest of carplay's run. Each call
@@ -1496,9 +1498,10 @@ is used unless the library loaded is the build the line names.
   tried again every 250 ms, 20 times at most. carplay handing Cinemo its
   info while a session runs keeps that session's areas.
 - A refusal: two sessions in a row of the areas declared each end within
-  30 s before any cluster view notice. Refused with the catalogue's
-  layouts, the next sessions get the built-ins until the catalogue
-  changes; refused with the built-ins, carplay's one area for the rest of
+  30 s before any cluster view notice. The next connection gets the map
+  and panel alone. This leaves out `woc/phone` for the rest of carplay's
+  run and the catalogue's layouts until the catalogue changes. A refusal
+  with only the map and panel leaves carplay's own area for the rest of
   its run. Nothing is retried in a loop.
 
 **carplay's info** (carplay 22.28.3, `ddb33e33…`): the info carplay hands
@@ -1585,6 +1588,18 @@ keeps its cluster page's UI inside the safe area, which such an app shows
 uncovered. `woc/map` keeps Edit 4's safe area ("Safe area" above), fitted
 to the part of the map the cluster leaves visible.
 
+**From map app (CarPlay)** uses `woc/phone`. With the standard 8x368 safe
+area and ShowUI available on the same display controller, a free slot
+after the catalogue gets a 1088x480 area with a 504x368 safe area at
+(286,72). It has a separate index even if a host asks for the same geometry.
+Once the phone accepts that area, its cluster page is
+`maps:/car/instrumentcluster?showETA=yes`. Returning to any other area
+restores `maps:/car/instrumentcluster/map`. The selection applies to a
+live map, the cluster's first ShowUI and a replay for stream recovery.
+Other displays and other URLs pass through. If Cinemo refuses the page
+the map URL is tried immediately. A refusal of the area or the page
+other than no session withdraws the choice for the rest of carplay's run.
+
 **The catalogue** (`/var/opt/waze-on-cluster/layouts`, patchd's):
 `woclayouts 1`, `gen <16 hex>`, lines `layout <owner>/<name> <w> <h>
 <safe w> <safe h> <safe x> <safe y>`, `end`; an id
@@ -1592,8 +1607,8 @@ to the part of the map the cluster leaves visible.
 multiple of 4, `h` an even 32–720 (the cluster renderer's video layer
 sizes), the safe area at least 8x16 inside; at most 8192 layouts and
 1 MiB, which patchd never exceeds. A file missing or not whole: the
-built-ins alone. Areas are ordered by the id of each one's first
-layout; layouts of one geometry share an area, `woc/map`'s and
+built-ins alone. Catalogue areas are ordered by the id of each one's first
+layout; catalogue layouts of one geometry share an area, `woc/map`'s and
 `woc/panel`'s included; at most 2000 areas (iOS connects with 2000 at the
 first try), the rest left out and said.
 

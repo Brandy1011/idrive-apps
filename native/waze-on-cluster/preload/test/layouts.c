@@ -17,7 +17,10 @@
  * at its time: `ev=<c>` a session event of the stand-in's, `req=<text>`
  * the request (written whole, renamed), `cat=<text>` the catalogue (`\n`
  * for newlines; `cat=-` removes it), `sir` carplay's info again (`sirt`:
- * from another thread), `bind` and `unbind` the view socket. It prints
+ * from another thread), `bind` and `unbind` the view socket, `map` the
+ * cluster stream's start, `app` another URL on the cluster, `main`
+ * a ShowUI on the other display and
+ * `recover` the render's request to replay the cluster URL. It prints
  *
  *   ret <SetInitialInfoResponse's result> cb <i> <s> <f> <stand-in's line>
  *   view <each datagram received, `|` between>
@@ -71,6 +74,16 @@ static int run_step(void *data) {
     const struct step *s = data;
     char path[600], tmp[620];
     if (strncmp(s->text, "ev=", 3) == 0) test_lay_event(s->text[3]);
+    else if (!strcmp(s->text, "map") || !strcmp(s->text, "main") || !strcmp(s->text, "app")) {
+        const char *url = !strcmp(s->text, "app") ? "app:/cluster" : "maps:/car/instrumentcluster/map";
+        const char *uuid = !strcmp(s->text, "main") ? MAIN_UUID : UUID;
+        ((int (*)(void *, const char *, const char *))(*(void ***)obj)[11])(obj, url, uuid);
+        if (!strcmp(s->text, "map")) ((int (*)(void *, const char *))(*(void ***)obj)[7])(obj, UUID);
+    } else if (!strcmp(s->text, "recover")) {
+        snprintf(path, sizeof path, "%s/request", getenv("WOC_KEYFRAME_DIR"));
+        FILE *f = fopen(path, "w");
+        if (f) { fputs("showui 1\n", f); fclose(f); }
+    }
     else if (strcmp(s->text, "sir") == 0) sir();
     else if (strcmp(s->text, "sirt") == 0) {
         pthread_t t;

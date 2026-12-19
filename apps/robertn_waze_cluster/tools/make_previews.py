@@ -127,6 +127,13 @@ def draw_preview(name):
             line(453, 280, 453, 182, 539, 182, width=12)
             line(503, 146, 539, 182, 503, 218, width=12)
             line(325, 360, 631, 60, colour=RED, width=12)
+    elif name == 'card-carplay':
+        rect(139, 73, 139, 274, 18, WHITE, PANEL, 7)
+        line(184, 96, 235, 96, colour=DIM)
+        car(209, 210, 71)
+        arrow(309, 210, 63, 0)
+        route(617, 210, 416, 274)
+        card(592, 121, colour=WHITE)
     elif name.startswith('card-') or name == 'phone-card':
         route(478, 210, 386, 314)
         if name in ('card-bottom', 'phone-card'):
@@ -169,7 +176,7 @@ def draw_preview(name):
 
 
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.
-for name in ('both cluster hud off profile turn-box card-off card-bottom card-top example logs '
+for name in ('both cluster hud off profile turn-box card-off card-bottom card-top card-carplay example logs '
              'hud-keep hud-size hud-left hud-right hud-up hud-down hud-centre phone-patch phone-unpatch '
              'day night auto same-view zoom phone-card restart').split():
     layer = Image.new('RGBA', (W*S, H*S))

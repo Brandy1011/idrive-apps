@@ -1264,7 +1264,7 @@ test('the turn card: a pick shown at once, then as the render says; the one show
     c.setTurnCard('off');
     assert.strictEqual(c.turnCard(), 'off', 'at once');
     await until('the render has it', () => render.turnCard === 'off' && c.renderStatus.turn_card === 'off' && c.turnCard() === 'off');
-    ['off', 'left', undefined].forEach((mode) => c.setTurnCard(mode));
+    ['off', 'left', 'phone', undefined].forEach((mode) => c.setTurnCard(mode));
     c.setTurnCard('bottom');
     await until('below the arrow', () => render.turnCard === 'bottom' && c.turnCard() === 'bottom');
     assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'turn_card'), [{ cmd: 'turn_card', mode: 'off' }, { cmd: 'turn_card', mode: 'bottom' }],
@@ -1279,6 +1279,31 @@ test('the turn card: a pick shown at once, then as the render says; the one show
     render.cluster = 1;
     render.announce(render.state, render.reason);
     await until('a render without the card: none, greyed', () => c.turnCard() === null && !c.canSetTurnCard());
+    c.close();
+});
+
+test('a CarPlay card has no overlay, example or manoeuvre hint; a phone switch clears an outstanding choice', async (render) => {
+    const c = control();
+    render.carplayCard = 0;
+    render.turnCardBlocked = 'off';
+    c.open();
+    await until('CarPlay ready', () => c.hasPhoneCard() && c.turnCard() === 'top');
+    c.setTurnCard('phone');
+    assert.strictEqual(c.turnCard(), 'phone');
+    await until('the phone in charge', () => c.renderStatus.carplay_card === 1);
+    assert.strictEqual(c.turnCard(), 'phone');
+    assert.strictEqual(c.turnCardHint(), '');
+    assert(!c.canShowTurnCardExample());
+    c.showTurnCardExample();
+    c.setTurnCard('phone');
+    c.setTurnCard('off');
+    await until('off, including the phone', () => c.renderStatus.carplay_card === 0 && c.turnCard() === 'off');
+    assert.strictEqual(render.count('maneuver'), 0);
+    assert.strictEqual(render.count('turn_card'), 2);
+    c.setTurnCard('phone');
+    c._onRender({ ev: 'status', turn_card: 'bottom', cluster: 1 });
+    assert(!c.hasPhoneCard());
+    assert.strictEqual(c.turnCard(), 'bottom');
     c.close();
 });
 

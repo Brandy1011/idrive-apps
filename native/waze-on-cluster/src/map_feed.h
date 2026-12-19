@@ -257,6 +257,8 @@ public:
     /* The layout the map's host wants there (cluster-render's host event
      * layout), while hosted and shown; else empty. */
     std::string host_layout() const { return hosted() && host_.shown ? host_.layout : std::string(); }
+    /* A host owns the layout even when it uses the default map. */
+    bool hosted() const { return !host_.into.empty() && !host_unusable_; }
     /* The newest decoded frame (the whole atlas), taken without a copy;
      * replaces one not yet sent. *atlas comes back as a buffer to fill next
      * (its size and contents undefined). A layer that scales keeps it and
@@ -323,9 +325,6 @@ private:
     /* The host of the feed's target from now on (into empty: none): the
      * layer made again where it goes, or none while hidden. */
     void set_host(const cr::Host &h);
-    /* Hosted, and the host's place can be drawn (else on the feed's own
-     * target until the host changes: the map is never nowhere). */
-    bool hosted() const { return !host_.into.empty() && !host_unusable_; }
     /* The target the layer is on: the host's, or the feed's own. */
     const std::string &drawn_target() const { return hosted() ? host_.into : cfg_.target; }
     /* A layer that scales: the scaled frame to the renderer, and the newest
