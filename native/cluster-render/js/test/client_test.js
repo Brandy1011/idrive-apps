@@ -33,7 +33,9 @@
  * that takes them; a shared value a layer's uniform follows, set and
  * animated; a pivot, a part following it and an eased animation; a font
  * and text layers drawn by the service, a line of 64 glyphs one message of
- * its string; close() and connect() in one tick making one connection. */
+ * its string; a quarantine told in place of the hello, nothing sent while it
+ * holds, ended by close() with connect() saying hello again; close() and
+ * connect() in one tick making one connection. */
 'use strict';
 
 const assert = require('assert');
@@ -344,6 +346,31 @@ async function main() {
     ok('layer host: hosted again after unhost: told it is live again', await until(() =>
         hosted[hosted.length - 1] === 'map:panel:1:560' && hostingThm.length > liveBefore &&
         hostingThm[hostingThm.length - 1] === 'map:live', 2000));
+    /* The host's layout: carried to every client, replaced with the host, refused when malformed. */
+    const layouts = [];
+    waze.on('host', (t, ev) => layouts.push(ev.into ? ev.layout : '-'));
+    thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400, layout: 'my_app.v2/wide-1' });
+    ok('layer host: a layout: the hello says the service takes it, kept with the host, the other client told',
+        thm.hostLayout === true && thm.layerHosts.get('map').msg.layout === 'my_app.v2/wide-1' &&
+        await until(() => layouts[layouts.length - 1] === 'my_app.v2/wide-1', 2000));
+    thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400, layout: 'my_app/tall' });
+    ok('layer host: another layout replaces it', await until(() => layouts[layouts.length - 1] === 'my_app/tall', 2000));
+    thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400 });
+    ok('layer host: none: the event says none', !('layout' in thm.layerHosts.get('map').msg) &&
+        await until(() => layouts[layouts.length - 1] === '', 2000));
+    for (const bad of ['wide', 'My_app/wide', 'my_app/wi.de', 'my_app/', '/wide', '_app/wide', 'a/' + 'n'.repeat(33),
+        'o'.repeat(65) + '/wide']) {
+        const before = et.refused.length;
+        thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400, layout: bad });
+        ok('layer host: layout ' + bad + ' refused, the host ended', await until(() => et.refused.length > before &&
+            et.refused[et.refused.length - 1].indexOf('host: layout must be <owner>/<name>') === 0 &&
+            hosted[hosted.length - 1] === 'map:-', 2000));
+    }
+    thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400, layout: 'o'.repeat(64) + '/' + 'n'.repeat(32) });
+    ok('layer host: the longest layout taken', await until(() => hosted[hosted.length - 1] === 'map:panel:1:560' &&
+        layouts[layouts.length - 1] === 'o'.repeat(64) + '/' + 'n'.repeat(32), 2000));
+    thm.host('panel', { target: 'map', x: 700, y: 160, w: 560, h: 400 });
+    await until(() => layouts[layouts.length - 1] === '', 2000);
     /* An older service (its hello without host_layers): kept, nothing sent. */
     const n = sentByThm.length;
     thm._event({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720' });
@@ -674,7 +701,7 @@ async function main() {
     rc.connect();
     const rcv = rc.canvas({ target: 'panel', w: 32, h: 32 });
     const rin = rc.effect({ target: 'panel', canvas: rcv, w: 32, h: 32, fs: 'void main(){}' });
-    const rout = rc.effect({ target: 'panel', w: 32, h: 32, fs: 'void main(){}' });
+    const rout = rc.effect({ target: 'panel', remember: true, w: 32, h: 32, fs: 'void main(){}' });
     rc.bind(rout, 'u_cv', rcv);
     const rgrid = Buffer.alloc(16 * 16, 255);
     const rfont = Font.fromGrid({ pixels: rgrid, w: 16, h: 16, cols: 2, rows: 1, chars: '12' });
@@ -687,6 +714,10 @@ async function main() {
     await sleep(100);
     hello({});
     await until(() => rc.ready, 2000);
+    rc.set(rout, { remember: false });
+    ok('remember is sent as 1 on layer and 0 on set',
+        await until(() => got.some((m) => m.op === 'set' && m.ref === rout && m.remember === 0), 2000) &&
+        got.some((m) => m.op === 'layer' && m.ref === rout && m.remember === 1));
     rc.uniform(rin, 'u_level', [0.5]);
     rc.set(rin, { x: 4 });
     const rmesh = rc.mesh({ target: 'panel', canvas: rcv, w: 32, h: 32 });
@@ -711,6 +742,8 @@ async function main() {
         got.some((m) => m.op === 'canvas' && m.ref === rcv) && got.some((m) => m.op === 'layer' && m.ref === rin &&
         m.canvas === rcv && m.x === 4) && got.some((m) => m.op === 'part' && m.ref === rmesh) &&
         got.some((m) => m.binary) && got.some((m) => m.op === 'uniform' && m.ref === rin));
+    ok('reconnect replays the latest remember option',
+        got.some((m) => m.op === 'layer' && m.ref === rout && m.remember === 0));
     const at = (pred) => got.findIndex(pred);
     ok('a service that takes text: the atlas, then the font, then the text layer with its last string taken',
         at((m) => m.op === 'asset' && m.ref === ratlas) >= 0 &&
@@ -750,6 +783,53 @@ async function main() {
         show.close();
         ok('showcase: the geometry page draws 16 instances where the hello says the service draws them',
             asked && seen.some((m) => m.op === 'part' && m.instances === 16));
+    }
+
+    {
+        /* Quarantined (the loss guard): told why in place of the hello,
+         * nothing sent while it holds; close() ends it and connect() says
+         * hello again. */
+        const qgot = [];
+        let qpeer = null;
+        const q = net.createServer((s) => {
+            qpeer = s;
+            let buf = Buffer.alloc(0);
+            s.on('data', (d) => {
+                buf = Buffer.concat([buf, d]);
+                while (buf.length >= 5 && buf.length >= 4 + buf.readUInt32LE(0)) {
+                    const len = buf.readUInt32LE(0);
+                    if (buf[4] === 0x4a) qgot.push(JSON.parse(buf.slice(5, 4 + len).toString('utf8')));
+                    buf = buf.slice(4 + len);
+                }
+            });
+            s.on('error', () => {});
+        });
+        const qSock = sock + '.q';
+        await new Promise((r) => q.listen(qSock, r));
+        const qc = new ClusterRender('heavy', qSock);
+        const told = [];
+        qc.on('quarantine', (why) => told.push(why));
+        qc.connect();
+        const ql = qc.effect({ target: 'panel', w: 32, h: 32, fs: 'void main(){}' });
+        await until(() => qpeer !== null && qgot.some((m) => m.op === 'hello'), 2000);
+        const body = Buffer.from(JSON.stringify({ ev: 'quarantine', reason: 'the display service went away' }));
+        const head = Buffer.alloc(5);
+        head.writeUInt32LE(body.length + 1, 0);
+        head[4] = 0x4a;
+        qpeer.write(Buffer.concat([head, body]));
+        await until(() => told.length === 1, 2000);
+        const sent = qgot.length;
+        qc.set(ql, { x: 4 });
+        await sleep(100);
+        ok('quarantine: told why, and nothing sent while it holds',
+            qc.quarantine === 'the display service went away' && told[0] === qc.quarantine && qgot.length === sent);
+        qc.close();
+        ok('quarantine: close() ends it', qc.quarantine === '' && told[1] === '');
+        qc.connect();
+        const hellos = await until(() => qgot.filter((m) => m.op === 'hello').length === 2, 2000);
+        ok('quarantine: connect() after close() says hello again', hellos);
+        qc.close();
+        q.close();
     }
 
     clearInterval(feed);

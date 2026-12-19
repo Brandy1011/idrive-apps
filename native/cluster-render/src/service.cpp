@@ -3,12 +3,14 @@
 #include "service.h"
 
 #include <fcntl.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
 
 #include <algorithm>
+#include <cstdio>
 
 #include "log.h"
 
@@ -38,7 +40,10 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
             log_info("%s", trace_.recent_text().c_str());
         gov->evidence(e, now_ms, detail);
     };
-    slots_.on_display_gone = [this](int64_t) { log_info("%s", trace_.recent_text().c_str()); };
+    slots_.on_display_gone = [this, gov](int64_t now_ms) {
+        log_info("%s", trace_.recent_text().c_str());
+        gov->display_gone(now_ms, slots_.lost_drawing());
+    };
     /* A target moved to its alternate slot and size (the F Series HUD): its
      * clients connect again, with that size in their hello. */
     slots_.on_retarget = [this](int target, int64_t) { server_->close_clients_on(target); };
@@ -51,9 +56,47 @@ Service::Service(Gpu *gpu, Port *port, const ServiceConfig &cfg) : cfg_(cfg), sl
     server_->ceiling_text = [memory]() { return memory->status_text(); };
     server_->set_scene_files(cfg_.scene_files);
     server_->set_drop_ins(cfg_.drop_ins);
+    server_->set_loss_guard(cfg_.loss_guard);
+    Server *server = server_.get();
+    comp_->set_shader_pace_ms(cfg_.shader_pace_ms, cfg_.shader_burst);
+    /* The display service gone, its display compiles every shader again:
+     * the scenes go too, so each is published again with its new shaders
+     * paced. */
+    Compositor *comp = comp_.get();
+    SlotManager *slots = &slots_;
+    comp_->on_admitted = [server](uint64_t owner, int target, int64_t now_ms) {
+        server->admitted(owner, target, now_ms);
+    };
+    slots_.on_display = [server, comp, slots, gov, memory](bool up, int64_t now_ms) {
+        server->on_display(up, now_ms);
+        if (up) {
+            /* A restart can precede the next one-second sample. */
+            if (gov->lost_level())
+                memory->lost(0);
+            gov->display_back(now_ms);
+        }
+        if (!up && comp->paces_shaders()) {
+            comp->forget_shaders();
+            slots->unpublish_all();
+        }
+    };
 #ifdef __GLIBC__
     release_memory = [] { malloc_trim(0); };
 #endif
+}
+
+void Service::heartbeat(bool silent, int64_t now_ms)
+{
+    Governor &gov = comp_->governor();
+    if (!silent) {
+        gov.heartbeat_resumed();
+        return;
+    }
+    check_sleep(now_ms);
+    slots_.heartbeat_silent(now_ms);
+    gov.evidence(Evidence::LinkStall, now_ms);
+    /* The KOMBI drops a silent client's content: nothing stays kept. */
+    slots_.drop_kept("heartbeat replies stopped", now_ms);
 }
 
 bool Service::start(std::string *err)
@@ -89,20 +132,42 @@ int Service::timeout_ms(int64_t now_ms) const
     int64_t t = active ? 1000 / std::max(1, cfg_.fps) : at_rest() ? kRestMs : 250;
     if (released_ms_ >= 0)
         t = std::min(t, std::max<int64_t>(1, released_ms_ + kTrimMs - now_ms));
-    for (int64_t w : {comp_->wake_in_ms(now_ms), slots_.wake_in_ms(now_ms)})
+    for (int64_t w : {comp_->wake_in_ms(now_ms), slots_.wake_in_ms(now_ms), server_->wake_in_ms(now_ms)})
         if (w > 0 && w < t)
             t = w;
     return (int)t;
 }
 
+/* CLOCK_BOOTTIME counts time asleep, the loop clock does not. Cancel
+ * before the governor can confirm a loss on the first tick after wake. */
+void Service::check_sleep(int64_t now_ms)
+{
+    const int64_t boot = server_->boot_clock ? server_->boot_clock() : -1;
+    if (boot < 0)
+        return;
+    if (sleep_ms_ >= 0 && boot - now_ms - sleep_ms_ > 1000) {
+        slots_.slept();
+        Governor &gov = comp_->governor();
+        if (gov.lost_level())
+            memory_->lost(0);
+        gov.slept();
+    }
+    sleep_ms_ = boot - now_ms;
+}
+
 void Service::after_poll(const std::vector<pollfd> &fds, size_t first, int64_t now_ms)
 {
+    if (second_ms_ < 0 || now_ms - second_ms_ >= 1000 || comp_->governor().lost_level())
+        check_sleep(now_ms);
     server_->handle(fds, first, now_ms);
     comp_->arrange(now_ms);
     slots_.follow(now_ms);
     slots_.tick(now_ms);
+    server_->tick(now_ms);
     comp_->render(now_ms);
     server_->report(now_ms);
+    if (cfg_.link_probe && now_ms - probe_ms_ >= kProbeMs && comp_->governor().active(now_ms))
+        probe(now_ms);
     if (second_ms_ < 0)
         second_ms_ = now_ms;
     else if (now_ms - second_ms_ >= 1000)
@@ -189,6 +254,15 @@ std::string read_table(const std::string &path)
 
 }  // namespace
 
+void Service::probe(int64_t now_ms)
+{
+    probe_ms_ = now_ms;
+    std::vector<TcpRow> rows;
+    for (const std::string &path : cfg_.tcp_tables)
+        parse_tcp_rows(read_table(path), &rows);
+    probe_.read(rows, now_ms, &probe_second_);
+}
+
 void Service::sample(int64_t now_ms)
 {
     /* A layer gone since takes its counts with it: that second counts 0. */
@@ -220,10 +294,69 @@ void Service::sample(int64_t now_ms)
                 s.peer = peer;
             }
         }
+    if (cfg_.link_probe)
+        probe_.second(since(w.bytes, written_.bytes));
+    s.low_kb = probe_second_.low_kb;
+    s.undrained_ms = probe_second_.undrained_ms;
+    s.timeouts = probe_second_.timeouts;
+    s.probe_ms = probe_second_.probe_ms;
+    s.cwnd = probe_second_.cwnd;
+    probe_second_ = LinkTrace::Second();
+    if (!cfg_.snmp_path.empty()) {
+        const int64_t segs = retrans_segs(read_table(cfg_.snmp_path));
+        if (segs >= 0 && retrans_segs_ >= 0 && segs >= retrans_segs_)
+            s.retrans = segs - retrans_segs_;
+        retrans_segs_ = segs;
+    }
+    if (heartbeat_reply_ms)
+        s.heartbeat_ms = heartbeat_reply_ms();
+    const std::string slow = link_slow(s);
+    if (!slow.empty())
+        comp_->governor().evidence(Evidence::LinkSlow, now_ms, slow);
     trace_.add(s);
+    const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
+    uploaded_.bytes += since(w.bytes, written_.bytes);
+    uploaded_.frames += since(w.frames, written_.frames);
+    uploaded_.holds += since(w.holds, written_.holds);
     written_ = w;
+    if (more || !counters_written_)
+        write_counters();
+    if (comp_->stage_times().tick(now_ms, StageTimes::thread_cpu_ns(), (int64_t)time(nullptr)))
+        write_beside("stages.txt", comp_->stage_times().text());
     memory_->update(shown ? now_ms - second_ms_ : 0, comp_->governor().removal_level() / 1024);
+    memory_->lost(comp_->governor().lost_level() / 1024);
     second_ms_ = now_ms;
+}
+
+/* A file beside status.txt, replaced whole. */
+bool Service::write_beside(const char *name, const std::string &text)
+{
+    const size_t slash = cfg_.status_path.rfind('/');
+    if (slash == std::string::npos)
+        return false;
+    const std::string path = cfg_.status_path.substr(0, slash + 1) + name, tmp = path + ".tmp";
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    const bool whole = write(fd, text.data(), text.size()) == (ssize_t)text.size();
+    close(fd);
+    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
+        return true;
+    unlink(tmp.c_str());
+    return false;
+}
+
+/* counters.txt beside status.txt, rewritten each second something was
+ * written: every layer's bytes, frames and budget holds since the start,
+ * for a reader to take the rates from. */
+void Service::write_counters()
+{
+    char text[160];
+    std::snprintf(text, sizeof text, "upload: bytes=%llu frames=%llu holds=%llu\n",
+                  (unsigned long long)uploaded_.bytes, (unsigned long long)uploaded_.frames,
+                  (unsigned long long)uploaded_.holds);
+    if (write_beside("counters.txt", text))
+        counters_written_ = true;
 }
 
 void Service::log_minute(int64_t now_ms)
@@ -258,6 +391,7 @@ void Service::log_minute(int64_t now_ms)
 
 void Service::shutdown(int64_t now_ms)
 {
+    check_sleep(now_ms);
     for (size_t i = 0; i < slots_.targets().size(); i++)
         slots_.want((int)i, false, false);
     slots_.end_alts("the service stops");

@@ -133,50 +133,6 @@
             }
           ]
         },
-        "25": {
-          "type": "button",
-          "name": "wocAaZoomOut",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Zoom out",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "26": {
-          "type": "button",
-          "name": "wocAaZoomIn",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Zoom in",
-                "type": "Text"
-              }
-            }
-          ]
-        },
         "27": {
           "type": "checkBox",
           "name": "wocAaCard",
@@ -204,7 +160,7 @@
           ]
         },
         "28": {
-          "type": "label",
+          "type": "slider",
           "name": "wocAaZoom",
           "properties": {
             "Visible": {
@@ -212,15 +168,35 @@
               "type": "UInt"
             },
             "Focusable": {
-              "value": 0,
+              "value": 3,
               "type": "UInt"
             }
           },
           "rows": [
             {
-              "Text": {
+              "TextDescription": {
                 "value": "Zoom: —",
                 "type": "Text"
+              },
+              "TextDescriptionVisible": {
+                "value": true,
+                "type": "Bool"
+              },
+              "MiddleIndicatorVisible": {
+                "value": false,
+                "type": "Bool"
+              },
+              "MinValue": {
+                "value": 0,
+                "type": "SInt"
+              },
+              "MaxValue": {
+                "value": 25,
+                "type": "SInt"
+              },
+              "NumberOfSteps": {
+                "value": 25,
+                "type": "SInt"
               }
             }
           ]
@@ -400,6 +376,72 @@
             {
               "Text": {
                 "value": "Logs",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "40": {
+          "type": "dropDownMenu",
+          "name": "wocTurnCard",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Turn card",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Off",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Below the arrow",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "At the top",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "41": {
+          "type": "button",
+          "name": "wocTurnCardShow",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Show an example",
                 "type": "Text"
               }
             }
@@ -796,6 +838,142 @@
             {
               "Text": {
                 "value": "HUD",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "94": {
+          "type": "label",
+          "name": "wocTurnCardHint",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "95": {
+          "type": "dropDownMenu",
+          "name": "wocCpColours",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Cluster map colours",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Auto",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Light",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Dark",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "96": {
+          "type": "checkBox",
+          "name": "wocCpSameView",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Same Apple Maps view on both screens",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "97": {
+          "type": "label",
+          "name": "wocCpSameViewOff",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "98": {
+          "type": "label",
+          "name": "wocLayoutsPending",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
                 "type": "Text"
               }
             }

@@ -4,9 +4,8 @@ Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7, or iDrive 8 with CarPlay. It can also show it on the head-up
 display (experimental).
 
-- **CarPlay:** Waze, Apple Maps or Google Maps. During a route, Apple Maps
-  and Google Maps also show their arrival-time card on the cluster.
-- **Android Auto:** Google Maps, on iDrive 7.
+- **CarPlay:** Waze, Apple Maps, Google Maps or Yandex Maps.
+- **Android Auto:** Google Maps.
 
 Whether your car and its software are supported can differ for CarPlay and
 Android Auto. The app's **Status** for each tells you.
@@ -70,8 +69,26 @@ The app is in the head unit's display language.
   also greyed for a moment after a driver change and while this checkbox's
   change is saved, and if the driver profile can't be read, they stay
   greyed and the page says `Driver profile can't be read`.
+- **Map layouts: Applies at next phone connection:** an app you installed
+  brought a map layout of its own; reconnect your phone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
-  the cluster is hidden while the map shows. Unavailable on iDrive 8.
+  the cluster is hidden while the map shows.
+- **Turn card** puts the next manoeuvre, arrival time and time left **At
+  the top** (the CarPlay default) or **Below the arrow**. Choose **Off**
+  to hide this card. Android Auto draws its own, so ours shows over it
+  only once you choose a place.
+- On supported CarPlay setups, **From map app (CarPlay)** gives the phone
+  a wider area and lets the app draw its own directions. Each app decides
+  what to show. The card can cover more of the map, Waze may omit it and
+  Yandex may put the arrow to the left. Pick any of the other three choices
+  to return to the centred layout. The Android Auto setting is preserved.
+- **Show an example** previews our card on the cluster for 10 seconds.
+  This button is hidden when the map app draws the card.
+- While our turn card is on and the navigation guides with the map on the
+  cluster, the cluster's central display area set to Off or Assisted
+  Driving View leaves the card without manoeuvres; a line under these then
+  says what to set: `Instrument cluster › Central display area: Map view or
+  Route preview`.
 - **Logs:** opens the Logs page (see below).
 
 **HUD**
@@ -90,9 +107,17 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
+- **Cluster map colours** (CarPlay only): **Dark** (the default) keeps the
+  cluster map dark, as BMW has it; **Light** keeps it light; **Auto**
+  follows the car's day and night.
+- **Same Apple Maps view on both screens** (CarPlay only): the cluster
+  shows Apple Maps as the head unit's screen does. It takes effect when the
+  iPhone next connects; until then the row says **(from next connection)**.
+  If CarPlay keeps disconnecting with it, it turns itself off and says so
+  under the row.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
-- **Zoom out / Zoom in** (Android Auto only): out shows more map, in shows
-  bigger text.
+- **Zoom** (Android Auto only): a slider; to the left shows more map, to
+  the right bigger text.
 - **Hide phone's turn card** (Android Auto only): hides Google Maps' own
   turn card at the top of the map.
 
@@ -198,7 +223,10 @@ the same `{n}`, and every HMI language its text file.
 | Keep HUD map over BMW's pop-ups: unticked (the default) and ticked | ![](docs/main-hud-keep-off.png) ![](docs/main-hud-keep-on.png) |
 | HUD disabled after errors | ![](docs/main-hud-disabled.png) |
 | CarPlay | ![](docs/main-carplay.png) |
+| Turn card, and open | ![](docs/main-turn-card.png) ![](docs/main-turn-card-open.png) |
+| From map app (CarPlay) | ![](docs/main-turn-card-carplay-open.png) ![](docs/main-turn-card-carplay.png) |
 | Android Auto | ![](docs/main-aa-on.png) |
+| Android Auto's Zoom | ![](docs/main-aa-zoom.png) |
 | Android Auto alone patched, the cluster map showing | ![](docs/main-aa-only.png) ![](docs/main-aa-only-map.png) |
 | Android Auto not supported | ![](docs/main-aa-unsupported.png) |
 | A change waiting for a restart | ![](docs/main-restart-pending-aa.png) ![](docs/main-restart-pending.png) |

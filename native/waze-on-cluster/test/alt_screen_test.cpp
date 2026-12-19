@@ -70,6 +70,19 @@ int main()
                                         !l.live(AltScreen::Unknown, 400000, 407000));
     ok("no frame ever and no connection: not live", !StreamLiveness(6000).live(AltScreen::Absent, -1, 1000));
 
+    woc::NativeSession session;
+    ok("native: no HUD from a connection alone", !session.live(AltScreen::Connected, -1, 1000, 6000));
+    ok("native: first picture without a route", session.live(AltScreen::Connected, 1200, 1200, 6000));
+    ok("native: disconnect and reconnect cannot restore the last picture",
+       !session.live(AltScreen::Absent, 1200, 1300, 6000) && !session.live(AltScreen::Connected, 1200, 1400, 6000));
+    ok("native: a new frame restores the map", session.live(AltScreen::Connected, 1500, 1500, 6000));
+    ok("native: wake invalidates the picture even with a surviving connection",
+       !session.resumed(1500, 1800) && session.resumed(1600, 8000) &&
+       !session.live(AltScreen::Connected, 1500, 1600, 6000) && !session.resumed(1700, 8100));
+    ok("native: fresh data on another port, then a stalled stream",
+       session.live(AltScreen::Unknown, 1800, 1900, 6000) && session.live(AltScreen::Connected, 1800, 12000, 6000) &&
+       !session.live(AltScreen::Connected, 1800, 18000, 6000));
+
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }

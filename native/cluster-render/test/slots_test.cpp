@@ -9,7 +9,10 @@
  * no answer retry on the ladder; requests are spaced; the display service
  * going away takes every target down and its return maps the wanted ones
  * again after the settle time; two targets sharing a scene id are never up
- * together. With tables of one row per mapping, as the car reports them:
+ * together. A shown target whose slot lists a content not ours that is
+ * unmapped within kHiddenWindowMs of its failed fetch is unmapped and
+ * mapped again once the table reports it unmapped, once per failed fetch
+ * (Hidden slot). With tables of one row per mapping, as the car reports them:
  * the holder is the row shown; a parked target stays mapped with no
  * timeout until shown; a contending target parked behind the stock HMI's
  * content unmaps it as the HMI, 1.5 s apart four times, then 10 s, then
@@ -888,6 +891,82 @@ static void parked_then_shown()
     u.rows(kMapSlot, 2, {{kHmiMap, 1}, {kMapScene, 3}});
     ok("the table names it: parked behind stock", u.m.status(0).holder == Holder::Stock &&
                                                      u.m.status(0).reason == "parked behind stock");
+}
+
+/* Hidden slot: on the car after a head-unit boot, ours shown in 0x100 first,
+ * then the HMI's map fetch failed and the KOMBI unmapped it, which hid the
+ * slot (slots.h). Ours goes out and back in once, mapped again only after
+ * the table reports it unmapped; anything else leaves it alone. */
+static void hidden_slot()
+{
+    auto shown = [](Rig &r) {
+        r.m.want(0, true, true);
+        r.m.tick(r.now);
+        r.rows(kMapSlot, 2, {{kMapScene, 1}});
+        r.m.on_shown(kMapScene, r.now);
+        joined();
+    };
+    Rig r;
+    shown(r);
+    r.m.on_other_fetch_failed(kHmiMap, r.now);
+    r.now += 1130;
+    r.rows(kMapSlot, 2, {{kHmiMap, 3}, {kMapScene, 1}});
+    r.now += 2530;
+    r.m.on_other_unmapped(kHmiMap, r.now);
+    ok("the HMI's map unmapped 3.7 s after its fetch failed: ours unmapped, kept fetched",
+       calls_are("unmap map") && r.state(0) == TargetState::Loaded);
+    r.run(900);
+    ok("not mapped again before a table reports it unmapped", joined().find("remap") == std::string::npos);
+    r.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 3}});
+    r.run(1200);
+    ok("nor while a table reports it invisible (map status 3)", joined().find("remap") == std::string::npos);
+    r.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 0}});
+    r.run(1200);
+    ok("reported unmapped: mapped again, no fetch, no release",
+       calls_are("remap map") && r.state(0) == TargetState::Acquiring);
+    r.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 1}});
+    r.m.on_shown(kMapScene, r.now);
+    r.m.on_other_unmapped(kHmiMap, r.now);
+    ok("shown again; the same failed fetch makes no second reshow",
+       r.state(0) == TargetState::Shown && joined().find("unmap") == std::string::npos);
+
+    Rig u;
+    shown(u);
+    u.rows(kMapSlot, 2, {{kHmiMap, 3}, {kMapScene, 1}});
+    u.m.on_other_unmapped(kHmiMap, u.now);
+    ok("the HMI's parked map unmapped with no failed fetch: ours left alone",
+       calls_are("") && u.state(0) == TargetState::Shown);
+    u.m.on_other_fetch_failed(kHmiMap, u.now);
+    u.now += SlotManager::kHiddenWindowMs + 1;
+    u.m.on_other_unmapped(kHmiMap, u.now);
+    ok("unmapped longer than kHiddenWindowMs after its failed fetch: ours left alone",
+       calls_are("") && u.state(0) == TargetState::Shown);
+    u.m.on_other_fetch_failed(kStockMap, u.now);
+    u.m.on_other_unmapped(kStockMap, u.now);
+    ok("a content our slot does not list: ours left alone", calls_are("") && u.state(0) == TargetState::Shown);
+    u.m.on_other_fetch_failed(kHmiMap, u.now);
+    u.m.on_other_fetched(kHmiMap);
+    u.m.on_other_unmapped(kHmiMap, u.now);
+    ok("fetched after its failed fetch, then unmapped: ours left alone",
+       calls_are("") && u.state(0) == TargetState::Shown);
+
+    Rig d;
+    shown(d);
+    d.m.on_other_fetch_failed(kHmiMap, d.now);
+    d.rows(kMapSlot, 2, {{kHmiMap, 3}, {kMapScene, 1}});
+    d.m.on_other_unmapped(kHmiMap, d.now);
+    joined();
+    d.run(SlotManager::kNotMappedMs + 100);
+    ok("no table reports it unmapped within kNotMappedMs: released, asked for in full",
+       joined().find("release map") != std::string::npos && d.state(0) != TargetState::Loaded);
+
+    Rig p;
+    park(p, true);
+    joined();
+    p.m.on_other_fetch_failed(kHmiMap, p.now);
+    p.m.on_other_unmapped(kHmiMap, p.now);
+    ok("ours parked, not shown: no reshow", joined().find("unmap") == std::string::npos &&
+                                              p.state(0) == TargetState::Parked);
 }
 
 static void take_over()
@@ -2390,37 +2469,78 @@ static void guide_gives_up()
         l.rows(kGuideSlot, 2, {{kBox, 1}});
     }
     ok("losses to a lock do not count", asked == 6);
-
-    /* The seat-belt panel shown over the hold: parked again and yielded to,
-     * one loss each time. */
-    GuideRig y;
-    y.rows(kGuideSlot, 2, {{kBox, 1}});
-    y.show_map();
-    logged();
-    int held = 0;
-    for (int k = 0; k < 4; k++) {
-        bool asked = false;
-        for (int64_t w = 0; w < 30000 && !asked; w += 100) {
-            y.pass(100);
-            asked = joined().find("request guide") != std::string::npos;
-        }
-        if (!asked)
-            break;
-        y.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}});
-        y.m.on_shown(kGuideScene, y.now);
-        held++;
-        y.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});
-        y.m.on_parked(kGuideScene, y.now);
-        y.pass();
-        y.rows(kGuideSlot, 2, {{kBox, 1}});   /* the seat belt fastened */
-        if (k == 2)
-            ok("three seat-belt events within 60 s: three losses, not given up",
-               logged().find("given up") == std::string::npos);
-    }
-    ok("a fourth: given up", held == 4 && logged().find("hold given up") != std::string::npos);
 }
 
-/* Losses until the hold gives up: yields, the seat-belt panel shown over
+/* The G20 in #281: our scene parks before the table names the warning.
+ * On later requests the warning arrives while the hold is still acquiring. */
+static void guide_warning_cycles()
+{
+    GuideRig r(true);
+    const uint64_t slot = 0x103;
+    r.show_map();
+    joined();
+    logged();
+    for (int k = 0; k < 8; k++) {
+        r.rows(slot, 1, {{kBox, 3}, {kBelt, 0}});
+        r.pass();
+        ok("box mapped before the warning: hold requested", joined().find("request guide") != std::string::npos);
+        const bool shown = k == 0 || k >= 5;
+        if (shown) {
+            r.rows(slot, 2, {{kGuideScene, 1}, {kBox, 3}, {kBelt, 3}});
+            r.m.on_shown(kGuideScene, r.now);
+            r.m.on_parked(kGuideScene, r.now);
+            r.pass(60);
+            r.rows(slot, 1, {{kGuideScene, 3}, {kBox, 3}, {kBelt, 3}});
+            r.pass(80);
+            ok("no take-over before the slot shows its next content", joined().find("take over") == std::string::npos);
+        }
+        r.rows(slot, 2, {{kBelt, 1}, {kBox, 3}, {kGuideScene, shown ? 3u : 0u}});
+        r.pass();
+        ok("warning shown: released immediately",
+           calls_are("release guide") && r.state(GuideRig::kGuide) == TargetState::Idle);
+        r.pass(2000);
+        ok("warning still shown: no request or take-over", calls_are(""));
+        r.rows(slot, 1, {{kBox, 0}, {kBelt, 0}});
+        r.pass(3000);
+    }
+    r.rows(slot, 2, {{kBox, 1}, {kBelt, 3}});
+    r.pass();
+    ok("centre box back after repeated warnings: requested again", calls_are("request guide"));
+    r.rows(slot, 2, {{kBox, 1}, {kBelt, 3}, {kGuideScene, 3}});
+    r.m.on_parked(kGuideScene, r.now);
+    r.pass();
+    ok("only the centre box taken over",
+       calls_are("slots?; take over guide 0x1000310; slots?") && logged().find("hold given up") == std::string::npos);
+}
+
+static void guide_box_contention()
+{
+    GuideRig r;
+    r.rows(kGuideSlot, 2, {{kBox, 1}});
+    r.show_map();
+    r.pass();
+    logged();
+    for (int k = 0; k < 5; k++) {
+        r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}});
+        r.m.on_shown(kGuideScene, r.now);
+        r.m.on_parked(kGuideScene, r.now);
+        r.pass(150);
+        if (k == 3) {
+            r.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});
+            r.pass(2000);
+            r.rows(kGuideSlot, 2, {{kBox, 1}});
+            r.pass();
+            ok("a warning after three losses: held again", r.m.requested(GuideRig::kGuide));
+        } else {
+            r.rows(kGuideSlot, 2, {{kBox, 1}, {kGuideScene, 3}, {kBelt, 3}});
+            r.pass(2000);
+            ok("box displaces the hold: stop on the fourth loss", r.m.requested(GuideRig::kGuide) == (k < 3));
+        }
+    }
+    ok("repeated contention with the box still counts", logged().find("hold given up") != std::string::npos);
+}
+
+/* Losses until the hold gives up: yields, other HMI content shown over
  * the hold (BMW's own content), or else faults, our scene unmapped with
  * only the box (on the take-over list) in the slot, Dcsm2 staying up (the
  * KOMBI's renderer restarting). Returns the requests. */
@@ -2441,10 +2561,10 @@ static int lose_until_given_up(GuideRig &r, bool yields)
         r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}});
         r.m.on_shown(kGuideScene, r.now);
         if (yields) {
-            r.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});
+            r.rows(kGuideSlot, 2, {{0x01000330, 1}, {kGuideScene, 3}, {kBox, 3}});
             r.m.on_parked(kGuideScene, r.now);
             r.pass();
-            r.rows(kGuideSlot, 2, {{kBox, 1}});   /* the seat belt fastened */
+            r.rows(kGuideSlot, 2, {{kBox, 1}});
         } else {
             r.rows(kGuideSlot, 2, {{kBox, 1}});
             r.m.on_lost(kGuideScene, "unmapped", r.now);
@@ -2454,7 +2574,7 @@ static int lose_until_given_up(GuideRig &r, bool yields)
     return requests;
 }
 
-/* Give-ups in two starts, of unmaps or of yields to the seat-belt panel:
+/* Give-ups in two starts, of unmaps or of yields to other content:
  * given up in each, held again at the next start. */
 static void guide_gives_up_twice()
 {
@@ -5067,6 +5187,7 @@ int main()
     slot_comes_back();
     multi_row_holder();
     parked_then_shown();
+    hidden_slot();
     take_over();
     lock_then_take_overs();
     brief_shows_back_off();
@@ -5095,6 +5216,8 @@ int main()
     guide_door_lock();
     guide_take_over_settle();
     guide_gives_up();
+    guide_warning_cycles();
+    guide_box_contention();
     guide_slot_disabled();
     guide_drops();
     guide_gives_up_twice();

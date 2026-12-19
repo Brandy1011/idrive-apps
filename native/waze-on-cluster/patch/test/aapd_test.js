@@ -43,6 +43,11 @@ var locator = require('../aapd_locate.js');
 var earlier = require('./earlier_patcher.js');
 var proc = require('./carplay_proc.js');
 var SRC = fs.readFileSync(BIN), SRCCONF = fs.readFileSync(CONF);
+/* Cinemo's Android Auto library the plan's aa-layouts line is located in:
+ * none (the plan as without it) but where a test names one (CINEMO_AA_LIB,
+ * libNmeAndroidAuto.so 523deb44). */
+var AA_LIB = process.env.CINEMO_AA_LIB || '';
+process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
 var LOC = locator.locate(SRC);
 if (!LOC.ok) { process.stdout.write('FAIL AAPD_BIN is not located: ' + LOC.reason + '\n'); process.exit(1); }
 var REGIONS = locator.EDITS.map(function (e) { return [LOC[e].offset, LOC[e].len]; });
@@ -336,9 +341,44 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     ok('plan: the copy asks for the geometry at 180 dpi; 10.25" and MID left stock', c.CODEC_WIDTH === g.codec.w && c.CODEC_HEIGHT === g.codec.h &&
         c.REPORTED_SCREEN_DENSITY === 180 && c.WIDTH_TARGET_VIEWPORT === g.ui.w && c.HEIGHT_TARGET_VIEWPORT === g.ui.h && sa.SA_WIDTHPIXELS === g.safe.w &&
         sa.SA_OFFSET_TOPPIXELS === g.safe.y && JSON.stringify(k.CODEC_DEFINITION.MID_1080P) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.MID_1080P));
+    ok('plan: the copy asks for 30 frames a second on the cluster (60 as it ships), the main display as it ships',
+        JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 30 && conf.CLUSTER_FPS === 30 &&
+        JSON.stringify(JSON.parse(fs.readFileSync(p.copy, 'utf8')).SCREENS.MAIN_DISPLAY) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.MAIN_DISPLAY));
+    ok('plan: without Cinemo\'s Android Auto library, no aa-layouts line, record 3, and why', p.sum.record === 3 && !/\naa-layouts /.test(lines) &&
+        /libNmeAndroidAuto\.so: ENOENT$/.test(p.sum.layouts), JSON.stringify(p.sum));
+    if (fs.existsSync(AA_LIB)) {
+        /* The cluster map's layouts: the line, the wide copy, record 6. */
+        process.env.WOC_CINEMO_AA = AA_LIB;
+        var pl = plan(unit()), ll = fs.readFileSync(pl.plan, 'utf8');
+        ok('layouts: the plan has the aa-layouts line: the files, the library, the map in the 1920x1080 stream, the facts', pl.code === 0 &&
+            ll === lines.replace('\nend 5\n', '\naa-layouts /var/opt/waze-on-cluster/layouts /run/waze-on-cluster/layouts /run/waze-on-cluster/view.sock ' +
+                '523deb44ffc333af0ee3cdd15f741548cc3bd0eb 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 9011c8 5 9012a0 4 5\nend 5\n'), ll);
+        ok('layouts: record 6, located', pl.sum.record === 6 && pl.sum.layouts === 'located' && pl.sum.planSha256 === sha(pl.plan), JSON.stringify(pl.sum));
+        var wk = JSON.parse(fs.readFileSync(pl.copy, 'utf8')).SCREENS.KOMBI_DISPLAY, wc = wk.CODEC_DEFINITION.HIGH_1080P, ws = wk.DIMENSIONS['12.3'];
+        ok('layouts: the copy asks for a 1920x1080 stream with the map\'s UI, safe area and density where the 1280x720 one has them',
+            wc.CODEC_WIDTH === 1920 && wc.CODEC_HEIGHT === 1080 && wc.HORIZONTAL_MARGIN_SIZE === 640 && wc.VERTICAL_MARGIN_SIZE === 516 &&
+            wc.OFFSET_LEFT_TARGET_VIEWPORT === 0 && wc.OFFSET_TOP_TARGET_VIEWPORT === 0 && wc.WIDTH_TARGET_VIEWPORT === 1280 && wc.HEIGHT_TARGET_VIEWPORT === 564 &&
+            wc.REPORTED_SCREEN_DENSITY === 180 && wc.FRAME_RATE === 30 && ws.SA_OFFSET_LEFTPIXELS === 336 && ws.SA_OFFSET_TOPPIXELS === 84 &&
+            ws.SA_WIDTHPIXELS === 592 && ws.SA_HEIGHTPIXELS === 432, JSON.stringify(wc));
+        var lo = patcher(t, ['overlay', '--plan', pl.plan, '--conf-copy', pl.copy]).out;
+        ok('layouts: the overlay reads the plan patched and the copy as ours, in the wide stream', /^overlay:\s+ok$/m.test(lo) &&
+            /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps, in a 1920x1080 stream\)$/m.test(lo), lo);
+        var ph = plan(unit(), ['--card', 'hidden', '--dpi', '240']), lh = fs.readFileSync(ph.plan, 'utf8');
+        ok('layouts: the card hidden: the whole 1280x720 UI, the safe area from its top, the crop under the card',
+            / 780 438 0 0 500 2d0 150 0 250 2a0 4 a0 4f6 230 6 /.test(lh) && ph.sum.writes.crop === '1280x720:4,160,1270,560', lh);
+        var id8 = (process.env.CINEMO_AA_LIBS || '').split(':').filter(function (f) { return f && fs.existsSync(f) && !require('../cinemo_aa_layouts_locate.js').lib(fs.readFileSync(f)).ok; })[0];
+        if (id8) {
+            process.env.WOC_CINEMO_AA = id8;
+            var pn = plan(unit());
+            ok('layouts: a library the locator refuses: the plan and copy as without it, record 3, and why', pn.code === 0 && pn.sum.record === 3 &&
+                fs.readFileSync(pn.plan, 'utf8') === lines && JSON.parse(fs.readFileSync(pn.copy, 'utf8')).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.CODEC_HEIGHT === 720 &&
+                /^\/.*: SetMargins: /.test(pn.sum.layouts), JSON.stringify(pn.sum));
+        }
+        process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
+    } else process.stdout.write('skip the layouts\' plan: set CINEMO_AA_LIB to a copy of the unit\'s /usr/lib/cinemo/libNmeAndroidAuto.so\n');
     var o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out;
     ok('overlay: every site patched, aapd.conf redirected, the copy\'s geometry, ok', ['gate', 'selfstart-call', 'selfstart-guard', 'screen', 'readystart'].every(function (e) {
-        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
+        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
     s = status(t);
     ok('status after a plan: the files as they ship', /^gate:\s+ORIGINAL$/m.test(s) && /^geometry:\s+ORIGINAL$/m.test(s) && /restorable:\s+no/.test(s), s);
     o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', t.conf]).out;
@@ -358,7 +398,7 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     ok('card hidden: 1280x720 drawn whole, safe area 592x672 at 336,0, 240 dpi', p.code === 0 && c.VERTICAL_MARGIN_SIZE === 0 && c.HEIGHT_TARGET_VIEWPORT === 720 &&
         [sa.SA_OFFSET_LEFTPIXELS, sa.SA_OFFSET_TOPPIXELS, sa.SA_WIDTHPIXELS, sa.SA_HEIGHTPIXELS].join() === '336,0,592,672' && c.REPORTED_SCREEN_DENSITY === 240, p.out);
     ok('card hidden: the summary and the overlay name the crop', p.sum.writes.crop === '1280x720:4,160,1270,560' &&
-        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
+        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560, 30 fps\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
     [[180, '1280x720:0,156,1280,564'], [200, '1280x720:0,156,1280,564'], [240, '1280x720:4,160,1270,560'], [300, '1280x720:46,196,1188,524'],
      [400, '1280x720:116,258,1048,462']].forEach(function (x) {
         var n = x[1].split(':')[1].split(',').map(Number);
@@ -371,11 +411,35 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     every = true;
     conf.DENSITIES.forEach(function (d) {
         conf.CARDS.forEach(function (cd) {
-            var e = conf.edited(origText, conf.transform(origText, d, cd));
-            if (!e || e.dpi !== d || e.card !== cd || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
+            var e = conf.edited(origText, conf.transform(origText, d, cd)), old = conf.edited(origText, conf.transform(origText, d, cd, true));
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
+            if (!old || old.dpi !== d || old.card !== cd || old.fps !== null) every = false;
         });
     });
-    ok('every density and card is recognised and is the original\'s file', every);
+    ok('every density and card is recognised and is the original\'s file, at 30 fps and as earlier releases wrote it (the frame rate as shipped)', every);
+    var noRate = origText.replace(/("HIGH_1080P": \{[^}]*?)"FRAME_RATE": 60,\s*/, '$1');
+    var nr = conf.check(noRate) === null && JSON.parse(noRate).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined ? conf.transform(noRate, 180, 'shown') : null;
+    ok('a codec definition without FRAME_RATE: patched without one, recognised', nr !== null && JSON.parse(nr).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined &&
+        JSON.stringify(conf.edited(noRate, nr)) === JSON.stringify({ dpi: 180, card: 'shown', fps: null, wide: false }), nr);
+    every = true;
+    conf.DENSITIES.forEach(function (d) {
+        conf.CARDS.forEach(function (cd) {
+            var w = conf.transform(origText, d, cd, false, true), e = conf.edited(origText, w);
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || e.wide !== true || conf.otherFile(w, origText) || conf.stockOriginal(w) !== origText) every = false;
+        });
+    });
+    ok('every density and card in the 1920x1080 stream is recognised as such, the original\'s file, put back from the shipped values', every);
+    /* The frame rate is optional: an aapd.conf whose cluster codec has no
+     * FRAME_RATE plans every edit and the geometry, and leaves the rate out. */
+    var nu = unit();
+    fs.writeFileSync(nu.conf, noRate);
+    var np = plan(nu), no = np.code === 0 ? patcher(nu, ['overlay', '--plan', np.plan, '--conf-copy', np.copy]).out : np.out;
+    ok('a codec definition without FRAME_RATE: every edit planned, the copy without a frame rate, the overlay ok', np.code === 0 && !!np.sum &&
+        np.sum.edits.join() === 'gate,selfstart-call,selfstart-guard,screen,readystart' &&
+        JSON.parse(fs.readFileSync(np.copy, 'utf8')).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined &&
+        /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, frame rate as shipped\)$/m.test(no) && /^overlay:\s+ok$/m.test(no), np.out + no);
+    ok('the shipped aapd.conf rebuilt from a copy earlier releases wrote and from this version\'s', conf.stockOriginal(conf.transform(origText, 200, 'hidden', true)) === origText &&
+        conf.stockOriginal(conf.transform(origText, 200, 'hidden')) === origText);
 
     /* A build no list names: planned as any other. */
     var u = unit(UNPROVEN);
@@ -1713,17 +1777,17 @@ async function recoveryTests() {
     fs.chmodSync(path.join(md, 'systemctl'), 0o755);
     fs.mkdirSync(path.join(md, 'state'));
     var mr = cp.spawnSync('sh', [path.join(PATCH, 'shutdown_mark.sh')], { env: Object.assign({}, process.env, { WOC_STATE_DIR: path.join(md, 'state'),
-        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2' }), stdio: 'ignore' });
+        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2', WOC_RUN_DIR: md }), stdio: 'ignore' });
     ok('shutdown mark: a SIGKILLed aapd is stopped, a SIGKILLed carplay (no drop-in) failed', mr.status === 0 &&
         /^B stopped up \d+\n$/.test(fs.readFileSync(path.join(md, 'state', 'shutdown-aapd'), 'utf8')) && /^B failed up \d+\n$/.test(fs.readFileSync(path.join(md, 'state', 'shutdown'), 'utf8')));
     fs.writeFileSync(path.join(md, 'systemctl'), '#!/bin/sh\nprintf "ActiveState=failed\\nResult=signal\\nExecMainCode=2\\nExecMainStatus=90\\n"\n');
     cp.spawnSync('sh', [path.join(PATCH, 'shutdown_mark.sh')], { env: Object.assign({}, process.env, { WOC_STATE_DIR: path.join(md, 'state'),
-        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2' }), stdio: 'ignore' });
+        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2', WOC_RUN_DIR: md }), stdio: 'ignore' });
     ok('shutdown mark: another signal end of aapd is failed', /^B failed up \d+\n$/.test(fs.readFileSync(path.join(md, 'state', 'shutdown-aapd'), 'utf8')));
     fs.writeFileSync(path.join(md, 'state', 'shutdown-aapd'), 'B stopped\n');
     fs.writeFileSync(path.join(md, 'systemctl'), '#!/bin/sh\nprintf "ActiveState=failed\\nResult=oom-kill\\nExecMainCode=2\\nExecMainStatus=9\\n"\n');
     cp.spawnSync('sh', [path.join(PATCH, 'shutdown_mark.sh')], { env: Object.assign({}, process.env, { WOC_STATE_DIR: path.join(md, 'state'),
-        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2' }), stdio: 'ignore' });
+        WOC_BOOT_ID: path.join(md, 'boot_id'), WOC_SYSTEMCTL: path.join(md, 'systemctl'), WOC_MARK_WAIT: '2', WOC_RUN_DIR: md }), stdio: 'ignore' });
     ok('shutdown mark: an oom-killed aapd (status 9) is failed', /^B failed up \d+\n$/.test(fs.readFileSync(path.join(md, 'state', 'shutdown-aapd'), 'utf8')));
 
     ok('the units\' timeouts cover the restore bound', [/TimeoutStartSec=(\d+)/, /TimeoutStopSec=(\d+)/].every(function (re) {

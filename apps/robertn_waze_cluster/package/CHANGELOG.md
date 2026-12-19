@@ -2,7 +2,58 @@
 
 ## Unreleased
 
-Installs on iDrive 8 too, with CarPlay: the cluster shows the map itself and Cluster map reads Shown by the cluster, also on a cluster coded for it where CarPlay's Status reads Built in. Show on chooses Cluster, or Cluster and HUD for the head-up display map, with its Size and Position; Hide BMW's turn box and Keep HUD map over BMW's pop-ups are unavailable there.
+On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and
+position apply to the experimental HUD map. BMW controls the cluster.
+
+## 0.9.1
+
+On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
+to give your iPhone more room and let the map app show its own directions.
+
+## 0.9.0
+
+While a map layout an app installed waits for your phone to connect again,
+the General section shows **Map layouts: Applies at next phone connection**.
+
+## 0.8.0
+
+**Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
+top**.
+
+Android Auto's **Zoom** is a slider: to the left shows more map, to the
+right bigger text.
+
+CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
+keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
+**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
+row is greyed.
+
+CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
+next connection. If CarPlay keeps disconnecting with it, it turns itself off
+and the row under it says so.
+
+## 0.7.2
+
+While BMW's navigation guides a route of its own, the cluster and HUD maps
+are hidden and the status says **Hidden while BMW navigation guides**; they
+come back once the route ends. Needs the waze-on-cluster released with it.
+
+## 0.7.1
+
+While the turn card is on and the navigation guides with the map on the
+cluster, the cluster's central display area set to Off or Assisted Driving
+View leaves the card without manoeuvres; a line under **Show an example**
+then says what to set instead. Needs the waze-on-cluster released with
+it to show; with an older one there is no line.
+
+## 0.7.0
+
+**Turn card** (At the top, the default, Below the arrow or Off) draws the
+next manoeuvre, the arrival time and the time left over the cluster map,
+over Android Auto's only once you choose a place; **Show an example** shows
+one for 10 seconds. With CarPlay, Apple Maps, Google Maps, Waze and Yandex
+Maps put the car's arrow in the middle of the cluster map.
+Requires the waze-on-cluster released with it.
 
 ## 0.6.21
 
