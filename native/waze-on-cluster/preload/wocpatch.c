@@ -2073,14 +2073,18 @@ static void lay_session_file_locked(const char *why) {
     free(t);
 }
 
-/* The session file as written last, again (the run folder there again). */
+/* The session file as written last, again (the run folder there again):
+ * what it says read under lay_file_lock, so an lay_off_once that writes
+ * meanwhile is never followed by an older reason. */
 static void lay_session_again(void) {
     char why[sizeof lay_off_said];
+    lock(&lay_file_lock);
     lock(&lay_said_lock);
     int once = lay_said_once;
     memcpy(why, lay_off_said, sizeof why);
     unlock(&lay_said_lock);
-    if (once) lay_session_file(why);
+    if (once) lay_session_file_locked(why);
+    unlock(&lay_file_lock);
 }
 
 static void lay_free(struct lay_area *t, int n) {
