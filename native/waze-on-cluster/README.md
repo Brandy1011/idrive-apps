@@ -412,7 +412,8 @@ previous runtime layouts stay, and `err` says why.
 **`patch.sock` commands** (newline-delimited JSON):
 
 - `{"cmd":"layouts"}` → `layouts-reply`: `catalogue` (`gen`, `layouts`),
-  `session` (carplay's: `gen`, `fallback`, `declared`, `off`, `layouts`), `active`
+  `session` (carplay's: `gen`, `fallback`, `declared`, `off`, `layouts`,
+  `stale`: a file whose `pid` is not a running carplay, taken as none), `active`
   (`carplay.active`), `pending`, `waiting_for_connection`, `refusals`
   (`id`, `reason`), `waiting` (why owners are not being checked now) and
   `owners`.
@@ -486,7 +487,8 @@ size or safe area, the status has `layouts_pending` true and the app shows
 `Map layouts: Applies at next phone connection`; not when the session's
 built-ins stand in for that catalogue (the phone or Cinemo refused it, or
 it did not check: `carplay.session` says `gen builtin fallback <gen>`), as
-it would not apply then either.
+it would not apply then either, and not while the file's `pid` is not a
+running carplay.
 
 **The render's side.** When carplay's preload declares view areas, the
 phone's cluster stream is one 1920x720 picture and the phone draws its map

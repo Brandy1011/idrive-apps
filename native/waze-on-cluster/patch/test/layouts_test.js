@@ -48,6 +48,8 @@ function Unit() {
     this.bootId = path.join(root, 'boot_id');
     this.run = path.join(root, 'run');
     this.wocRoot = path.join(root, 'woc');
+    this.proc = path.join(root, 'proc');
+    write(path.join(this.proc, '4242', 'comm'), 'carplay\n');
     mkdirp(this.reg);
     mkdirp(this.deploy);
     mkdirp(this.run);
@@ -84,12 +86,14 @@ Unit.prototype.layouts = function (extra) {
     var self = this;
     return new L.Layouts(Object.assign({
         paths: { varopt: this.varopt, public: this.pub, deploy: this.deploy, mounts: this.mounts, bootId: this.bootId,
-            root: this.wocRoot, run: this.run },
+            root: this.wocRoot, run: this.run, proc: this.proc },
         log: function (l) { self.lines.push(l); },
         now: function () { return self.t; },
         alive: function (pid) { return !!self.alivePids[pid]; }
     }, extra || {}));
 };
+/* carplay.session, written by carplay's fake pid 4242 */
+Unit.prototype.session = function (body) { write(path.join(this.run, 'carplay.session'), 'woclayoutsession 1\npid 4242\n' + body); };
 Unit.prototype.catalogue = function () { try { return fs.readFileSync(path.join(this.wocRoot, 'layouts'), 'utf8'); } catch (e) { return null; } };
 Unit.prototype.ids = function () { return L.readCatalogue(this.catalogue()).ids; };
 
@@ -304,7 +308,7 @@ ok('a file declaring constructor: taken', protoFile.layouts.length === 1 && !pro
 
 /* pending */
 lay.setRuntime('com.ex.rt', 'app', [WIDE]);
-write(path.join(u.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+u.session('gen builtin\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
 var li = lay.list(true);
 ok('pending: a CarPlay session without a layout of the catalogue', li.pending && li.waiting_for_connection.indexOf('com.ex.rt/wide') >= 0);
 ok('not pending with no phone', !lay.list(false).pending);
@@ -312,10 +316,20 @@ var gen = L.readCatalogue(u.catalogue()).gen;
 var areas = 'area 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\n';
 var n = 2;
 L.readCatalogue(u.catalogue()).ids.forEach(function (id) { areas += 'area ' + (n++) + ' 64 32 0 0 8 16 0 0 ' + id + '\n'; });
-write(path.join(u.run, 'carplay.session'), 'woclayoutsession 1\ngen ' + gen + '\n' + areas + 'end\n');
+u.session('gen ' + gen + '\n' + areas + 'end\n');
 ok('not pending once the session has the catalogue', !lay.list(true).pending);
-write(path.join(u.run, 'carplay.session'), 'woclayoutsession 1\noff gate closed\nend\n');
+u.session('off gate closed\nend\n');
 ok('not pending when the session declares no areas (an older render)', !lay.list(true).pending);
+u.session('gen builtin\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+ok('pending again with a session of carplay\'s lacking the catalogue', lay.list(true).pending);
+write(path.join(u.proc, '4242', 'comm'), 'other\n');
+var stale = lay.list(true);
+ok('not pending while the session\'s writer is another process (a stale file)', !stale.pending && stale.session.stale && !stale.session.exists);
+rmrf(path.join(u.proc, '4242'));
+ok('not pending while the session\'s writer is gone', !lay.list(true).pending);
+write(path.join(u.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin\narea 0 1088 480 0 0 8 368 534 72 woc/map\nend\n');
+ok('not pending for a session file without its writer\'s pid', !lay.list(true).pending);
+write(path.join(u.proc, '4242', 'comm'), 'carplay\n');
 lay.stop();
 again.stop();
 
@@ -370,14 +384,14 @@ ok('runtime: one the catalogue refuses reported, the previous runtime layouts ke
 var wgen = L.readCatalogue(w.catalogue()).gen;
 var sameIds = 'area 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\n' +
     'area 2 1632 720 0 0 1000 560 316 80 com.ex.w/round\narea 3 800 600 0 0 600 500 100 50 com.ex.w/wide\n';
-write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen 0123456789abcdef\n' + sameIds + 'end\n');
+w.session('gen 0123456789abcdef\n' + sameIds + 'end\n');
 var lsw = lw.list(true);
 ok('pending: the same ids at another geometry', lsw.pending && lsw.waiting_for_connection.length === 2, JSON.stringify(lsw.waiting_for_connection));
-write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin fallback ' + wgen +
+w.session('gen builtin fallback ' + wgen +
     '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
 ok('not pending when the built-ins stand in for the catalogue (refused or not read)', !lw.list(true).pending &&
    lw.list(true).session.fallback === wgen);
-write(path.join(w.run, 'carplay.session'), 'woclayoutsession 1\ngen builtin fallback 0123456789abcdef' +
+w.session('gen builtin fallback 0123456789abcdef' +
     '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
 ok('pending when they stood in for another catalogue', lw.list(true).pending);
 lw.stop();

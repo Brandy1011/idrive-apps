@@ -247,16 +247,17 @@ function readCatalogue(text) {
     return out;
 }
 
-/* carplay.session's text: { declared, gen, fallback, off, ids, geom }
+/* carplay.session's text: { declared, gen, fallback, off, ids, geom, pid }
  * (the preload writes it; PATCH.md "CarPlay's cluster map layouts"):
  * fallback, the catalogue gen the built-ins stand in for ("gen builtin
  * fallback <gen>"); geom, each id's geometry key as compile() makes it. */
 function readSession(text) {
-    var s = { exists: text !== null, declared: false, gen: null, fallback: null, off: null, ids: [], geom: dict() };
+    var s = { exists: text !== null, declared: false, gen: null, fallback: null, off: null, ids: [], geom: dict(), pid: null };
     if (!text || text.split('\n')[0] !== 'woclayoutsession 1') return s;
     text.split('\n').forEach(function (line) {
         var p = line.split(' ');
-        if (p[0] === 'gen') {
+        if (p[0] === 'pid' && /^[1-9][0-9]{0,9}$/.test(p[1] || '')) s.pid = Number(p[1]);
+        else if (p[0] === 'gen') {
             s.gen = p[1] || null;
             if (p[1] === 'builtin' && p[2] === 'fallback') s.fallback = p[3] || '-';
         } else if (p[0] === 'off') s.off = p.slice(1).join(' ') || 'off';
@@ -290,7 +291,7 @@ function paths(o) {
     return {
         varopt: varopt, public: pub, registry: path.join(pub, REGISTRY), deploy: deploy,
         lock: path.join(deploy, 'lock'), state: path.join(deploy, 'state.json'),
-        mounts: o.mounts || '/proc/mounts', bootId: o.bootId || '/proc/sys/kernel/random/boot_id',
+        mounts: o.mounts || '/proc/mounts', bootId: o.bootId || '/proc/sys/kernel/random/boot_id', proc: o.proc || '/proc',
         catalogue: o.catalogue || path.join(root, 'layouts'), store: o.store || path.join(root, 'layout-owners.json'),
         session: o.session || path.join(run, 'carplay.session'), active: o.active || path.join(run, 'carplay.active')
     };
@@ -318,6 +319,22 @@ function lockLive(p, alive) {
     var f = t.trim().split(/\s+/), pid = Number(f[0]), boot = (readText(p.bootId) || '').trim();
     if (!(pid > 0) || f[1] !== boot) return false;
     return alive(pid);
+}
+
+/* Whether process pid runs as name (its <proc>/<pid>/comm). */
+function runsAs(proc, pid, name) {
+    var t = readText(path.join(proc, String(pid), 'comm'));
+    return t !== null && t.replace(/\n$/, '') === name;
+}
+
+/* The session file at file, its writer's only while that process runs as
+ * name (as the render takes it); otherwise none (a stale file: stale). */
+function liveSession(file, proc, name) {
+    var s = readSession(readText(file));
+    if (!s.exists || (s.pid && runsAs(proc, s.pid, name))) return s;
+    var gone = readSession(null);
+    gone.stale = true;
+    return gone;
 }
 
 function processAlive(pid) {
@@ -563,12 +580,13 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
 
 /* What the app shows and Save logs keeps. sessionUp: a CarPlay session runs. */
 Layouts.prototype.list = function (sessionUp) {
-    var sess = readSession(readText(this.p.session));
+    var sess = liveSession(this.p.session, this.p.proc, 'carplay');
     var cat = this.written;
     var waiting = waitingFor(cat, sess, !!sessionUp);
     return {
         catalogue: { gen: cat.gen, layouts: cat.ids },
-        session: { gen: sess.gen, fallback: sess.fallback, declared: sess.declared, off: sess.off, layouts: sess.ids, exists: sess.exists },
+        session: { gen: sess.gen, fallback: sess.fallback, declared: sess.declared, off: sess.off, layouts: sess.ids, exists: sess.exists,
+                   stale: !!sess.stale },
         active: (readText(this.p.active) || '').trim() || null,
         pending: waiting.length > 0,
         waiting_for_connection: waiting,
