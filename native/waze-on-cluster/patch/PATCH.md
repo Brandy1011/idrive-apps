@@ -1476,7 +1476,9 @@ is used unless the library loaded is the build the line names.
   uuid>, 0, index, <every other index>)` and writes `active <seq> <index>
   <result>` to `layouts/carplay.active` (`-1`: no such area declared). `0xd`
   is tried once more when the next session starts, unless other areas were
-  declared since. With no session, the
+  declared since; otherwise the last select Cinemo took (other than area
+  0) is made again when the next session starts with the same areas, as
+  each connection starts at area 0. With no session, the
   areas go to Cinemo again (carplay's last info) when what is wanted
   changes: the catalogue, the render's socket, a refusal. Cinemo calls
   fnFinalize before it sets the session's state back, so a `0xd` then is
@@ -1554,7 +1556,7 @@ every refill of the wrapper (`0x207ca0` from `0x85dcb` and `0x8791c`,
 thread, as do the hook's own calls from glib's main context, one at a
 time. The hook hands Cinemo the areas again with the wrapper it kept;
 should carplay ever call off its main thread, the hook stops declaring
-areas.
+areas and never hands Cinemo carplay's info itself again in that run.
 
 `woc/panel`'s safe area is the whole panel on every build. With the map
 alone (Edit 6) the safe area only places the car arrow, which a whole-frame

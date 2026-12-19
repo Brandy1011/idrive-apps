@@ -478,6 +478,19 @@ case "$out" in *"uva 2 index 1 others 1"*"active 9 1 0") grep -q 'select 9: Upda
 out=$(lrun "$W/pl" 800 "100:req=select 9 1" "200:cat=$CAT" "400:ev=i" "500:ev=s"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"sir 2 areas 4"*"uva 1 index 1"*"active 9 1 13") ok "layouts: a select of the table before (0xd) not tried again once the catalogue's areas are declared";;
     *) bad "layouts pending across tables: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 700 "0:cat=$CAT" "100:ev=i" "150:ev=s" "200:req=select 7 2" "300:ev=f" "400:ev=i" "450:ev=s"; echo; cat "$LW/run/carplay.active")
+case "$out" in *"uva 2 index 2 others 3"*"active 7 2 0") ok "layouts: the next session of the same table: the area last taken asked again at its start";;
+    *) bad "layouts replay: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 900 "100:ev=i" "150:ev=s" "200:req=select 7 1" "300:ev=f" "400:cat=$CAT" "600:ev=i" "650:ev=s")
+case "$out" in *"sir 2 areas 4"*"uva 1 index 1 "*) ok "layouts: another table declared: the area taken in the one before not asked again";;
+    *) bad "layouts replay other table: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 600 "100:sirt" "200:cat=$CAT" "300:ev=i" "350:ev=f")
+case "$out" in *"sir 2 areas 1 px 1088x480"*) grep -q 'off: carplay hands Cinemo its info off its main thread' "$W/err" \
+    && ok "layouts: carplay's info handed off its main thread: off, and never handed again by the preload" || bad "layouts off-main stderr: $(cat "$W/err")";;
+    *) bad "layouts off-main: '$out' $(cat "$W/err")";; esac
+out=$(lrun "$W/pl" 300 "0:cat="; cat "$LW/run/carplay.session")
+case "$out" in *"sir 1 areas 2"*"gen builtin fallback -"*) ok "layouts: an empty catalogue: the built-ins alone, in place of one not read";;
+    *) bad "layouts empty catalogue: '$out' $(cat "$W/err")";; esac
 out=$(lrun "$W/pl" 300 "100:req=select 3 5"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"uva 0 "*"active 3 5 -1") ok "layouts: an index not declared: nothing called, -1";; *) bad "layouts bad index: '$out' $(cat "$W/err")";; esac
 

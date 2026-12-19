@@ -16,13 +16,14 @@
  * 8x368 at 534,72), as Edit 4 has it; then runs the main loop, each step
  * at its time: `ev=<c>` a session event of the stand-in's, `req=<text>`
  * the request (written whole, renamed), `cat=<text>` the catalogue (`\n`
- * for newlines; `cat=-` removes it), `sir` carplay's info again, `bind` and
- * `unbind` the view socket. It prints
+ * for newlines; `cat=-` removes it), `sir` carplay's info again (`sirt`:
+ * from another thread), `bind` and `unbind` the view socket. It prints
  *
  *   ret <SetInitialInfoResponse's result> cb <i> <s> <f> <stand-in's line>
  *   view <each datagram received, `|` between>
  */
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +63,7 @@ static void bind_view(void) {
 }
 
 static int sir(void) { return ((int (*)(void *, void *))(*(void ***)obj)[22])(obj, info); }
+static void *sir_thread(void *arg) { (void)arg; sir(); return NULL; }
 
 struct step { char text[1024]; };
 static int run_step(void *data) {
@@ -69,6 +71,10 @@ static int run_step(void *data) {
     char path[600], tmp[620];
     if (strncmp(s->text, "ev=", 3) == 0) test_lay_event(s->text[3]);
     else if (strcmp(s->text, "sir") == 0) sir();
+    else if (strcmp(s->text, "sirt") == 0) {
+        pthread_t t;
+        if (pthread_create(&t, NULL, sir_thread, NULL) == 0) pthread_join(t, NULL);
+    }
     else if (strcmp(s->text, "bind") == 0) bind_view();
     else if (strcmp(s->text, "unbind") == 0) { close(vfd); vfd = -1; unlink(sock_path); }
     else if (strncmp(s->text, "req=", 4) == 0 || strncmp(s->text, "cat=", 4) == 0) {

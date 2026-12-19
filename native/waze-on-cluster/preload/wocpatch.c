@@ -1928,6 +1928,13 @@ static unsigned long lay_pend_seq;
 static unsigned lay_pend_index;
 static unsigned lay_calls;
 static int lay_last_r, said_lay_write;
+/* the last select UpdateViewArea took in the table declared, replayed at
+ * the next session's start (-1: none) */
+static long lay_took_index = -1;
+static unsigned long lay_took_seq;
+/* carplay handed Cinemo its info off its main thread once (atomic): the
+ * preload never hands it again itself */
+static int lay_sir_offmain;
 
 static void __attribute__((format(printf, 1, 2))) lay_say(const char *fmt, ...) {
     va_list ap;
@@ -2017,6 +2024,7 @@ static void lay_drop_table(void) {
     lay_n = lay_kind = 0;
     lay_gen[0] = 0;
     lay_pending = 0;
+    lay_took_index = -1;
     lay_set_uuid("");
 }
 
@@ -2104,6 +2112,7 @@ static int lay_catalogue(const char *path, struct lay_entry **out, int *n, char 
     struct stat st;
     *out = NULL;
     *n = 0;
+    gen[0] = 0;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) { snprintf(why, wcap, "no catalogue (%s)", strerror(errno)); return -1; }
     if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > LAY_FILE_MAX) { close(fd); snprintf(why, wcap, "the catalogue is empty or too large"); return -1; }
@@ -2120,7 +2129,6 @@ static int lay_catalogue(const char *path, struct lay_entry **out, int *n, char 
     struct lay_entry *e = calloc(LAY_LINES, sizeof *e);
     const char *at = text, *end = text + got;
     int line = 0, ended = 0, k = 0, bad = 0;
-    gen[0] = 0;
     while (e && at < end && !bad) {
         const char *nl = memchr(at, '\n', (size_t)(end - at)), *p = at;
         size_t l0 = 0, l1 = 0, lx = 0;
@@ -2464,6 +2472,7 @@ static int lay_declare(void *self, void *info, int ours) {
     lay_n = n;
     lay_kind = kind;
     lay_pending = 0;   /* a select of the table before is not one of this */
+    lay_took_index = -1;
     snprintf(lay_gen, sizeof lay_gen, "%s", gen);
     lay_set_uuid(uuid);
     lay_busy_tries = 0;
@@ -2476,6 +2485,7 @@ static int lay_declare(void *self, void *info, int ours) {
  * the main loop's work runs too). */
 static int lay_sir_call(void *self, void *info) {
     if (syscall(SYS_gettid) != (long)getpid()) {
+        __atomic_store_n(&lay_sir_offmain, 1, __ATOMIC_RELEASE);
         lay_off_once("carplay hands Cinemo its info off its main thread");
         return ((lay_sir_fn)orig_of(*(void ***)self)[lay_slot_sir])(self, info);
     }
@@ -2591,6 +2601,7 @@ static void lay_select(unsigned long seq, unsigned index) {
         lay_say("select %lu: UpdateViewArea(\"%s\", 0, %u, %u others) returned 0x%x (%u calls)", seq, uuid, index, k, (unsigned)r, lay_calls);
     lay_last_r = r;
     if (r == 0xd) { lay_pending = 1; lay_pend_seq = seq; lay_pend_index = index; }
+    if (r == 0) { lay_took_index = index; lay_took_seq = seq; }
 }
 
 static void lay_request(void) {
@@ -2611,9 +2622,11 @@ static void lay_request(void) {
     lay_select(seq, (unsigned)index);
 }
 
-/* With no session: the areas again where what is wanted changed. */
+/* With no session: the areas again where what is wanted changed. Never
+ * once carplay handed Cinemo its info off its main thread: the info kept
+ * is carplay's main thread's only while every call is made there. */
 static void lay_settle(void) {
-    if (lay_session || !lay_info || !lay_self || lay_main_bad) return;
+    if (lay_session || !lay_info || !lay_self || lay_main_bad || __atomic_load_n(&lay_sir_offmain, __ATOMIC_ACQUIRE)) return;
     lay_declare(lay_self, lay_info, 1);
 }
 
@@ -2627,7 +2640,11 @@ static void lay_events(const char *b, ssize_t n) {
         case 'i': lay_session = 1; lay_t0 = now; lay_saw = 0; lay_busy_tries = 0; break;
         case 's':
             if (!lay_session) { lay_session = 1; lay_t0 = now; lay_saw = 0; }
+            /* a new connection starts at the first area: the area last
+             * taken in this table asked again (an area of woc/map's rect
+             * gives the render no notice of another area to ask by) */
             if (lay_pending) lay_select(lay_pend_seq, lay_pend_index);
+            else if (lay_took_index > 0 && lay_took_index < lay_n) lay_select(lay_took_seq, (unsigned)lay_took_index);
             break;
         case 'v':
             lay_saw = 1;

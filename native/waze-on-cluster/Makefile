@@ -401,7 +401,7 @@ test-preload-in-docker: $(BUILD)/preload/libwocpatch.so $(BUILD)/preload/libwocp
 		-L$(BUILD)/preload -lkfcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIC -shared -Wl,--build-id -o $(BUILD)/preload/liblaycinemo.so preload/test/lay_cinemo.c -lpthread -lstdc++
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/layouts preload/test/layouts.c \
-		-L$(BUILD)/preload -llaycinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
+		-L$(BUILD)/preload -llaycinemo -lkfloop -lstdc++ -lpthread -Wl,-rpath,'$$ORIGIN'
 	g++ -std=c++14 -O2 -fPIC -shared -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/libvsomeip-standin.so preload/test/vsomeip.cpp
 	g++ -std=c++14 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/someip \
 		preload/test/someip.cpp -L$(BUILD)/preload -lvsomeip-standin -Wl,-rpath,'$$ORIGIN'
