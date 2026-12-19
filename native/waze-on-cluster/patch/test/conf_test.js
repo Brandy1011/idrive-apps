@@ -107,6 +107,21 @@ check('different builds use their own build-id and variant table, with only slot
         assert(fs.readFileSync(process.env.WOC_CARPLAY).equals(image.buf));
     });
 });
+check('an existing high or mid mapping on disk is never claimed as our in-memory patch', function () {
+    [9, 10].forEach(function (slot) {
+        var b = Buffer.from(s.buf);
+        b.writeUInt32LE(b.readUInt32LE(s.at.slot + (slot - 7) * 4), s.at.slot);
+        fs.writeFileSync(process.env.WOC_CARPLAY, b);
+        var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
+        assert(/^known:\s+NO .*slot 7 already maps/m.test(status), status);
+        assert.strictEqual(patchd.editState(status, false).ours, false);
+        assert(/^patchable: no .*slot 7 already maps/m.test(patcher(['probe', process.env.WOC_CARPLAY]).out));
+        var r = plan();
+        assert.strictEqual(r.code, 1, r.err);
+        assert(!fs.existsSync(r.plan));
+    });
+    fs.writeFileSync(process.env.WOC_CARPLAY, s.buf);
+});
 check('built-in, absent and incompatible clusters decline the plan before any edit', function () {
     [[9, /built in/], [10, /built in/], [0, /no cluster display/], [2, /not supported on this cluster/]].forEach(function (t) {
         env.coding(t[0]);

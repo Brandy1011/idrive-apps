@@ -455,6 +455,15 @@ function reportOf(buf, c) {
     }), c.ok && !refusal && !unrecognised(c).length);
 }
 
+/* On a carplay.conf build we only ever change the running image.
+ * An existing IC_HIGH or IC_MID mapping on disk cannot be ours. */
+function classifyInstalled(buf) {
+    var c = classify(buf);
+    if (c.ok && c.loc.config && c.variant.state === 'patched')
+        c.variant = { state: 'unknown', reason: 'variant: slot 7 already maps to IC_' + c.variant.panel.toUpperCase() + ' on disk' };
+    return c;
+}
+
 /* The IC box requests its own stream on MainApp-21. The preload needs
  * a GNU build-id of at most 64 bytes to bind the plan to this image. */
 function displayRefusal(c) {
@@ -465,7 +474,7 @@ function displayRefusal(c) {
 }
 
 function cmdStatus(target, kombiDir) {
-    var buf = readTarget(target), c = classify(buf), cd = coding.readSettled(kombiDir);
+    var buf = readTarget(target), c = classifyInstalled(buf), cd = coding.readSettled(kombiDir);
     header(target, buf, c);
     line('report', JSON.stringify(reportOf(buf, c)));
     line('coding', coding.statusText(cd));
@@ -501,7 +510,7 @@ function cmdStatus(target, kombiDir) {
 /* Where each edit sits and how it reads, and whether the patcher can patch
  * this build. Read-only. */
 function cmdProbe(target) {
-    var buf = readTarget(target), c = classify(buf), loc = c.loc;
+    var buf = readTarget(target), c = classifyInstalled(buf), loc = c.loc;
     header(target, buf, c);
     if (!c.ok) { line('patchable', 'no — ' + c.reason); return; }
     var d = SHIPPED[loc.buildId] && locator.partsDiffering(SHIPPED[loc.buildId], buf);
@@ -949,7 +958,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     if (panel !== 'high' && panel !== 'mid') die('--panel must be high or mid');
     var cd = coding.readSettled(kombiDir), codingBad = codingRefusal(cd);
     if (codingBad) die('refusing: ' + codingBad);
-    var buf = readTarget(target), c = classify(buf), bad = unrecognised(c), config = c.ok && c.loc.config;
+    var buf = readTarget(target), c = classifyInstalled(buf), bad = unrecognised(c), config = c.ok && c.loc.config;
     var refusal = displayRefusal(c);
     if (refusal) die('refusing: ' + refusal);
     if (config && cd.err) die('refusing: unreadable iDrive 8 cluster coding');
