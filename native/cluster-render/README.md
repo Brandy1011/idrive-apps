@@ -617,9 +617,11 @@ show it ([abi/ABI27.md](abi/ABI27.md)). A target's slot is a category and
 `id8_<target>_content` the content offered in it. An offered target is
 `parked` until the cluster shows it; the cluster shows some categories by
 itself (the middle, the HUD, and the head unit's own guiding panel) and a
-widget once it is picked in its widget menu. It takes a shown widget back on every layout
-change and shows it again 1 to 7 s later. There is no take-over and no
-guide hold, and `panel` does not exist (a layer on it is refused).
+widget once it is picked in its widget menu. On `23w50`, KOMBI takes back
+the shown widget on a layout change and leaves it parked. With `remember`,
+the service requests focus to restore the saved widget for the new layout.
+There is no take-over and no guide hold, and `panel` does not exist (a layer
+on it is refused).
 
 | Target | Category | Content | Size | Where |
 |---|---|---|---|---|
@@ -641,6 +643,23 @@ guide hold, and `panel` does not exist (a layer on it is refused).
   widget), `_layouts` (a mask of the cluster views it is shown in; 1 is
   ROAD) and `_focus` 1 (the cluster switches to the widget by itself
   when it is offered).
+- **Remember a widget.** Set `remember` to 1 on a layer of a dynamic widget
+  with `_focus = 0`. The default is 0. A visible layer that is ready or
+  prewarmed opts its target in, and `set` can change this while it is offered.
+  The service saves the last widget shown in each layout in
+  `/var/opt/cluster-render/state/widget-selection`; showing a dynamic widget
+  with no layer opted in clears that layout's entry. It asks the cluster for
+  the saved widget 300 ms after the first layout report of a new offer (start
+  or wake), a layout change, a release of the widget while a system overlay
+  hid it, the end of a static-focus pop-up that interrupted it, or the layer
+  opting in while the widget is parked. The request stays, the widget hidden
+  or not, until the cluster releases the shown widget, the layout changes,
+  another widget shows, the layer opts out, the offer stops or a static-focus
+  pop-up is offered. A refused request waits for the next of the moments
+  that ask for the widget. When the cluster reports `NotFocused` while the
+  widget is shown and then releases it, the driver picked another widget:
+  2 s later, unless it is focused again or the layout changes, that layout's
+  entry is cleared, at once if the offer ends or the layer opts out first.
 - **Your own widget.** A target is its keys: `id8_<name>_<field>` for any
   name of lowercase letters and digits, with the fields `category`,
   `content`, `scene_id`, `size`, `linger_ms`, `description`, `order`,

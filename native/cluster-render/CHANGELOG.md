@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 8, a widget that opts in is shown again after a wake, a layout
+change or a cluster warning, until the driver picks another one.
+
 ## 0.9.12
 
 `/run/cluster-render/stages.txt`, collected with the saved logs, shows in
