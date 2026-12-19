@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.3
+
 The boot check waits for an ongoing restore to finish if a stop arrives
 as soon as the restore starts.
 
