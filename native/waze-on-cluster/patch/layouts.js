@@ -539,7 +539,7 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
  * Android Auto session runs. Pending while either session's catalogue lacks
  * a layout as the catalogue has it. */
 Layouts.prototype.list = function (cpUp, aaUp) {
-    var cp = liveSession(this.p.session, this.p.proc, 'carplay'), aa = readSession(readText(this.p.aaSession));
+    var cp = liveSession(this.p.session, this.p.proc, 'carplay'), aa = liveSession(this.p.aaSession, this.p.proc, 'aapd');
     var cat = this.written;
     var waiting = waitingFor(cat, cp, !!cpUp), aaWaiting = waitingFor(cat, aa, !!aaUp);
     function sess(x) { return { gen: x.gen, fallback: x.fallback, declared: x.declared, off: x.off, layouts: x.ids, exists: x.exists, stale: !!x.stale }; }

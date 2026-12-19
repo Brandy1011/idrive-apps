@@ -415,7 +415,7 @@ previous runtime layouts stay, and `err` says why.
 - `{"cmd":"layouts"}` → `layouts-reply`: `catalogue` (`gen`, `layouts`),
   `session` (carplay's: `gen`, `fallback`, `declared`, `off`, `layouts`,
   `stale`: a file whose `pid` is not a running carplay, taken as none),
-  `aa_session` (aapd's, the same), `active` (`carplay.active`), `aa_active`
+  `aa_session` (aapd's, the same, its `pid` a running aapd), `active` (`carplay.active`), `aa_active`
   (`aa.active`), `pending`, `waiting_for_connection`,
   `aa_waiting_for_connection`, `refusals`
   (`id`, `reason`), `waiting` (why owners are not being checked now) and
@@ -487,7 +487,7 @@ catalogue, or have it at another size or safe area, the status has
 phone connection`; not when the session's built-ins stand in for that
 catalogue (refused, or it did not check: `carplay.session` or `aa.session`
 says `gen builtin fallback <gen>`), as it would not apply then either, and
-not while the file's `pid` is not a running carplay.
+not while the file's `pid` is not a running carplay or aapd.
 
 **The render's side.** When carplay's preload declares view areas, the
 phone's cluster stream is one 1920x720 picture and the phone draws its map
