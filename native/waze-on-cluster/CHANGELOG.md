@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.2
+
 The Store shows on Maps on cluster's row when the CarPlay or Android Auto
 patch you have on is not working because of the tool itself, with the
 reason, and the line goes once the patch works again.
