@@ -2289,9 +2289,9 @@ the line names.
   `woc/map`, which the render is told with a view notice, and takes the
   area the render asks for once it has read the session's file (the render
   asks again at each session); a request written before is another
-  session's. A session has ended once `OnEndSession` has run on Cinemo's
-  thread: from then on a select answers `0xd` and calls nothing, also
-  before the main loop has read the end.
+  session's. A select racing the session's end is harmless: once the
+  session ends Cinemo's setters return `0xd` (they never throw), which is
+  answered `0xd` and ends the session's switching.
 - A refusal: the phone answers with other margins or insets, or not within
   3 s. The session is sent all of `woc/map`'s margins and insets once and
   takes no other area; after two such sessions the layouts are off for the
@@ -2312,26 +2312,18 @@ the line names.
     no copy of its vtable can be made;
   - aapd's listeners are not the vtables the plan names (or no copy of
     them can be made);
-  - glib takes no watch; glib's main context runs on another thread than
-    aapd's main one;
+  - glib takes no watch; the `layouts` folder cannot be watched; glib's
+    main context runs on another thread than aapd's main one;
   - the cluster display `GetDisplay` returns is not the plan's
     (`CinemoAndroidAutoDisplay` with `ICinemoAndroidAutoDisplay` at 0, of
     the plan's library build, its vtable as long as the plan's slots);
   - there is no memory for a session's areas;
   - the phone refused a layout in two sessions.
 
-  A write that finds the `layouts` folder missing, or there but not
-  writable yet, starts a thread of the library's own (all signals
-  blocked). It keeps one inotify watch: on the nearest existing parent of
-  the folder (an entry made), or on the folder while it is not writable
-  (its attributes changed), moved only when that folder changes; it
-  blocks between events. Once the folder is there and writable it writes
-  the last text again and ends: it needs no glib main loop, so the file is
-  written also with `QT_NO_GLIB` or none iterated, and whether the hook is
-  on or off. Once the listeners are hooked, glib's main loop also watches
-  the folder (the requests) and writes the file again when it comes back.
-  Writers on any thread take one lock, so the last text is the one on
-  file. The render takes it only while that process runs as `aapd`.
+  The `layouts` folder (`hmi_5000:video` mode `2775`) is there before
+  aapd starts: `waze-on-cluster-aa-boot.service` makes it. A file that
+  cannot be written is said once. Writers on any thread take one lock.
+  The render takes the file only while that process runs as `aapd`.
   Without the file (a stock aapd, whose `HIGH_1080P` stream is 1920x1080
   too, or a plan without the line) the render takes no layout.
 

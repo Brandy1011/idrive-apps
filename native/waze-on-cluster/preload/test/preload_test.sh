@@ -584,7 +584,7 @@ aplan "$W/pa"
 arun() {   # arun <plan> <aal.c's args>
     p=$1; shift
     : > "$W/result"
-    WOC_TEST_RUN=${AR:-$AW/run} WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" \
+    WOC_TEST_RUN=$AW/run WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" \
         WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$AAL" "$@" 2> "$W/err"
 }
 areset() { rm -rf "$AW"; mkdir -p "$AW/run"; }
@@ -613,7 +613,7 @@ area 1 1920 720 0 0 1920 720 0 0 woc/panel
 end" ] && [ "$(sed -n 2p "$AW/run/aa.session" | grep -c '^pid [1-9][0-9]*$')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 3 0 0" ] \
     && ok "aa layouts: the session file has aapd's pid, the stream and the built-ins; the result of each select" \
     || bad "aa layouts session: $(cat "$AW/run/aa.session" "$AW/run/aa.active")"
-grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: watching' "$W/err" && grep -q 'aa layouts: on$' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
+grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: on, watching' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
     || bad "aa layouts stderr: $(cat "$W/err")"
 areset
 out=$(arun "$W/pa" 1700 "100:ready" "300:req=select 2 1" "700:end" "900:ready" "1000:req=select 2 1" "1100:req=select 3 1")
@@ -633,13 +633,11 @@ out=$(arun "$W/pa" 900 "100:ready" "200:end" "400:req=select 5 1" "700:ready")
     && ok "aa layouts: a select with no session: 0xd, and not taken by the next session (its areas may differ)" || bad "aa layouts 0xd: '$out' $(cat "$AW/run/aa.active" "$W/err")"
 # the session's end and a select ready at once, read in either order
 for order in first last; do
-    for idx in 1 0; do
-        areset
-        out=$(if [ $order = last ]; then export WOC_TEST_LOOP_LAST_FIRST=1; fi; arun "$W/pa" 700 "100:ready" "300:end;req=select 5 $idx")
-        [ "$(cat "$AW/run/aa.active")" = "active 5 $idx 13" ] && ! echo "$out" | grep -q Set \
-            && ok "aa layouts: a select of area $idx right after the session ended ($order registered first): 0xd, nothing called" \
-            || bad "aa layouts select after end ($order, $idx): '$out' $(cat "$AW/run/aa.active" "$W/err")"
-    done
+    areset
+    out=$(if [ $order = last ]; then export WOC_TEST_LOOP_LAST_FIRST=1; fi; arun "$W/pa" 700 "100:ready" "300:end;req=select 5 1")
+    [ "$(cat "$AW/run/aa.active")" = "active 5 1 13" ] && ! echo "$out" | grep -q -- '-> 0$' \
+        && ok "aa layouts: a select right after the session ended ($order registered first): 0xd" \
+        || bad "aa layouts select after end ($order): '$out' $(cat "$AW/run/aa.active" "$W/err")"
 done
 areset
 out=$(export WOC_TEST_AAL=busy; arun "$W/pa" 900 "100:ready" "300:req=select 2 1" "600:req=select 3 1")
@@ -719,47 +717,16 @@ for c in empty big; do
         && ok "aa layouts: an $c catalogue: the built-ins, in place of one not read" || bad "aa layouts $c catalogue: $(cat "$AW/run/aa.session" "$W/err")"
 done
 rm -rf "$AW"; mkdir -p "$AW"
-out=$(arun "$W/pa" 2700 "300:mkrun" "2500:ready")
-grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel$' "$AW/run/aa.session" 2>/dev/null && grep -q '^pid [1-9][0-9]*$' "$AW/run/aa.session" \
-    && ok "aa layouts: the run folder made after aapd's start: the session file written once it is there" || bad "aa layouts late folder: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
-rm -rf "$AW"; mkdir -p "$AW"
-out=$(arun "$W/pa" 2700 "300:mkrun")
-[ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
-stream 1920 1080
-off no session yet
-end" ] && ok "aa layouts: the run folder made after aapd's start, no session: its off state written once it is there" || bad "aa layouts late folder off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
-rm -rf "$AW"; mkdir -p "$AW"
-out=$(export WOC_TEST_NO_LOOP=1; arun "$W/pa" 1000 "300:mkrun")
-[ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
-stream 1920 1080
-off no session yet
-end" ] && ok "aa layouts: no glib main loop iterated, the run folder made after aapd's start: its off state written once it is there" \
-    || bad "aa layouts late folder no loop: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
-rm -rf "$AW"; mkdir -p "$AW"
-sed "s# $AW/run # $AW/a/b/run #" "$W/pa" > "$W/pad"
-out=$(export WOC_TEST_NO_LOOP=1 AR=$AW/a/b/run; arun "$W/pad" 1000 "300:mkrun")
-grep -q '^off no session yet$' "$AW/a/b/run/aa.session" 2>/dev/null \
-    && ok "aa layouts: the run folder and its parents made after aapd's start: its off state written once it is there" \
-    || bad "aa layouts late folder parents: $(cat "$AW/a/b/run/aa.session" "$W/err" 2>&1)"
-rm -rf "$AW"; mkdir -p "$AW"
-out=$(export WOC_TEST_NO_LOOP=1; arun "$W/pa" 1400 "100:sib" "300:sib" "500:sib" "1000:cpu" "1100:mkrun")
-cpu=$(echo "$out" | sed -n 's/^cpu //p')
-[ -n "$cpu" ] && [ "$cpu" -le 5 ] && grep -q '^off no session yet$' "$AW/run/aa.session" 2>/dev/null \
-    && ok "aa layouts: the run folder awaited while files are made beside it: the waiter blocks ($cpu ticks), the file written once it is there" \
-    || bad "aa layouts waiter cpu: cpu '$cpu' $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
-for loop in 1 ""; do
-    rm -rf "$AW"; mkdir -p "$AW/run"; chmod 0555 "$AW/run"
-    out=$(if [ "$loop" ]; then export WOC_TEST_NO_LOOP=1; fi; arun "$W/pa" 1000 "300:sib" "500:chmodrun")
-    grep -q '^off no session yet$' "$AW/run/aa.session" 2>/dev/null \
-        && ok "aa layouts: the run folder there but not writable${loop:+ (no glib main loop iterated)}: the file written once it is writable" \
-        || bad "aa layouts unwritable folder ${loop:+no loop}: $(ls -ld "$AW/run"; cat "$AW/run/aa.session" "$W/err" 2>&1)"
-done
-rm -rf "$AW"; mkdir -p "$AW"
-out=$(export QT_NO_GLIB=1 WOC_TEST_NO_LOOP=1; arun "$W/pa" 1000 "300:mkrun")
+out=$(arun "$W/pa" 600 "100:ready" "300:req=select 2 1")
+! echo "$out" | grep -q Set && [ "$(grep -c 'aa layouts: off: .*/run cannot be watched' "$W/err")" -eq 1 ] \
+    && [ "$(grep -c 'aa.session cannot be written' "$W/err")" -eq 1 ] \
+    && ok "aa layouts: no run folder: said once, the stream left at woc/map" || bad "aa layouts no folder: '$out' $(cat "$W/err")"
+areset
+out=$(export QT_NO_GLIB=1; arun "$W/pa" 300)
 [ "$(grep -v '^pid ' "$AW/run/aa.session" 2>&1)" = "woclayoutsession 1
 stream 1920 1080
 off QT_NO_GLIB is set: aapd's Qt runs no glib main loop
-end" ] && ok "aa layouts: off at aapd's start, the run folder made later: its off state written once it is there" || bad "aa layouts late folder init off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
+end" ] && ok "aa layouts: off at aapd's start: the session file says so" || bad "aa layouts init off: $(cat "$AW/run/aa.session" "$W/err" 2>&1)"
 areset
 aplan "$W/pab" 10
 out=$(arun "$W/pab" 600 "100:ready" "300:req=select 2 1")
@@ -768,10 +735,6 @@ inside 0
 releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan names" "$W/err" \
     && grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" \
     && ok "aa layouts: listeners that are not the plan's: off, the session file says so, aapd's own still called" || bad "aa layouts listeners: '$out' $(cat "$W/err" "$AW/run/aa.session")"
-rm -rf "$AW"; mkdir -p "$AW"
-out=$(arun "$W/pab" 2700 "300:mkrun")
-grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" 2>/dev/null \
-    && ok "aa layouts: listeners that are not the plan's, the run folder made later: the off state written once it is there" || bad "aa layouts listeners late folder: $(cat "$W/err" "$AW/run/aa.session" 2>&1)"
 areset
 aplan "$W/pal" "" 0000000000000000000000000000000000000000
 out=$(arun "$W/pal" 600 "100:ready" "300:req=select 2 1")
