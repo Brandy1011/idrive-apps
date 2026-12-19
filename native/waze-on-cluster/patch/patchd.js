@@ -3097,8 +3097,8 @@ function acceptLogs(sock) {
  * daemon. */
 var layouts = null, claims = null, layoutsPendingNow = false;
 var CLAIMS_GROUP = process.env.WOC_CLAIMS_GROUP || SOCK_GROUP;
-function carplaySessionUp() { return !!followApp && followApp.name === 'carplay' && monoMs() - sessionSeen < SESSION_END_MS; }
-function layoutsList() { return layouts.list(carplaySessionUp()); }
+function sessionUp(name) { return !!followApp && followApp.name === name && monoMs() - sessionSeen < SESSION_END_MS; }
+function layoutsList() { return layouts.list(sessionUp('carplay'), sessionUp('aapd')); }
 /* a status to every client when the app's "applies at next phone
  * connection" line comes or goes */
 function layoutsFollow() {

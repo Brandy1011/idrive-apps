@@ -50,6 +50,7 @@ function Unit() {
     this.wocRoot = path.join(root, 'woc');
     this.proc = path.join(root, 'proc');
     write(path.join(this.proc, '4242', 'comm'), 'carplay\n');
+    write(path.join(this.proc, '4343', 'comm'), 'aapd\n');
     mkdirp(this.reg);
     mkdirp(this.deploy);
     mkdirp(this.run);
@@ -372,6 +373,20 @@ ok('not pending when the built-ins stand in for the catalogue (refused or not re
 w.session('gen builtin fallback 0123456789abcdef' +
     '\narea 0 1088 480 0 0 8 368 534 72 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
 ok('pending when they stood in for another catalogue', lw.list(true).pending);
+fs.unlinkSync(path.join(w.run, 'carplay.session'));
+var aaBuiltins = 'woclayoutsession 1\npid 4343\nstream 1920 1080\ngen builtin\narea 0 1280 564 0 0 592 432 336 84 woc/map\n' +
+    'area 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n';
+write(path.join(w.run, 'aa.session'), aaBuiltins);
+var la = lw.list(false, true);
+ok('pending: an Android Auto session without the catalogue\'s layouts', la.pending && la.aa_waiting_for_connection.length === 2 &&
+   la.aa_session.declared, JSON.stringify(la.aa_waiting_for_connection));
+ok('not pending with no Android Auto phone', !lw.list(false, false).pending);
+write(path.join(w.run, 'aa.session'), aaBuiltins.replace('pid 4343', 'pid 4242'));
+var laStale = lw.list(false, true);
+ok('not pending while aa.session\'s writer is not aapd (a stale file)', !laStale.pending && laStale.aa_session.stale);
+write(path.join(w.run, 'aa.session'), 'woclayoutsession 1\npid 4343\nstream 1920 1080\ngen builtin fallback ' + wgen +
+    '\narea 0 1280 564 0 0 592 432 336 84 woc/map\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+ok('not pending when aapd\'s built-ins stand in for the catalogue', !lw.list(false, true).pending);
 lw.stop();
 
 /* the owners file failing: the error, the owners before kept */

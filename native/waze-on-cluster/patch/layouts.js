@@ -217,8 +217,10 @@ function readCatalogue(text) {
     return out;
 }
 
-/* carplay.session's text: { declared, gen, fallback, off, ids, geom, pid }
- * (the preload writes it; PATCH.md "CarPlay's cluster map layouts"):
+/* carplay.session's or aa.session's text: { declared, gen, fallback, off,
+ * ids, geom, pid } (the preload writes them; PATCH.md "CarPlay's cluster map
+ * layouts", "Android Auto's cluster map layouts"; aa.session's stream line
+ * is not read):
  * fallback, the catalogue gen the built-ins stand in for ("gen builtin
  * fallback <gen>"); geom, each id's geometry key as compile() makes it. */
 function readSession(text) {
@@ -263,7 +265,8 @@ function paths(o) {
         lock: path.join(deploy, 'lock'), state: path.join(deploy, 'state.json'),
         mounts: o.mounts || '/proc/mounts', bootId: o.bootId || '/proc/sys/kernel/random/boot_id', proc: o.proc || '/proc',
         catalogue: o.catalogue || path.join(root, 'layouts'), store: o.store || path.join(root, 'layout-owners.json'),
-        session: o.session || path.join(run, 'carplay.session'), active: o.active || path.join(run, 'carplay.active')
+        session: o.session || path.join(run, 'carplay.session'), active: o.active || path.join(run, 'carplay.active'),
+        aaSession: o.aaSession || path.join(run, 'aa.session'), aaActive: o.aaActive || path.join(run, 'aa.active')
     };
 }
 
@@ -532,18 +535,23 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     return null;
 };
 
-/* What the app shows and Save logs keeps. sessionUp: a CarPlay session runs. */
-Layouts.prototype.list = function (sessionUp) {
-    var sess = liveSession(this.p.session, this.p.proc, 'carplay');
+/* What the app shows and Save logs keeps. cpUp, aaUp: a CarPlay or an
+ * Android Auto session runs. Pending while either session's catalogue lacks
+ * a layout as the catalogue has it. */
+Layouts.prototype.list = function (cpUp, aaUp) {
+    var cp = liveSession(this.p.session, this.p.proc, 'carplay'), aa = liveSession(this.p.aaSession, this.p.proc, 'aapd');
     var cat = this.written;
-    var waiting = waitingFor(cat, sess, !!sessionUp);
+    var waiting = waitingFor(cat, cp, !!cpUp), aaWaiting = waitingFor(cat, aa, !!aaUp);
+    function sess(x) { return { gen: x.gen, fallback: x.fallback, declared: x.declared, off: x.off, layouts: x.ids, exists: x.exists, stale: !!x.stale }; }
     return {
         catalogue: { gen: cat.gen, layouts: cat.ids },
-        session: { gen: sess.gen, fallback: sess.fallback, declared: sess.declared, off: sess.off, layouts: sess.ids, exists: sess.exists,
-                   stale: !!sess.stale },
+        session: sess(cp),
+        aa_session: sess(aa),
         active: (readText(this.p.active) || '').trim() || null,
-        pending: waiting.length > 0,
+        aa_active: (readText(this.p.aaActive) || '').trim() || null,
+        pending: waiting.length > 0 || aaWaiting.length > 0,
         waiting_for_connection: waiting,
+        aa_waiting_for_connection: aaWaiting,
         refusals: this.refusals,
         waiting: this.waiting,
         owners: Object.keys(this.owners).sort()

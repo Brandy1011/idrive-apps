@@ -23,6 +23,9 @@ const char *const kViewSocket = "/run/waze-on-cluster/view.sock";
 const char *const kLayoutDir = "/run/waze-on-cluster/layouts";
 const char *const kSessionFile = "/run/waze-on-cluster/layouts/carplay.session";
 const char *const kLayoutRequest = "/run/waze-on-cluster/layouts/request";
+const char *const kAaSessionFile = "/run/waze-on-cluster/layouts/aa.session";
+const char *const kAaRequest = "/run/waze-on-cluster/layouts/aa.request";
+const char *const kAapdUser = "cia_13006";
 const char *const kCatalogueFile = "/var/opt/waze-on-cluster/layouts";
 const char *const kMapLayout = "woc/map";
 const char *const kPanelLayout = "woc/panel";
@@ -30,6 +33,7 @@ const char *const kPanelLayout = "woc/panel";
 namespace {
 
 const uint32_t kStreamW = 1920, kStreamH = 720;
+const uint32_t kAaStreamW = 1920, kAaStreamH = 1080;
 
 std::vector<std::string> lines_of(const std::string &text)
 {
@@ -77,6 +81,7 @@ const char *parse_session(const std::string &text, LayoutSession *out)
     if (lines.back() != "end")
         return "no end line";
     LayoutSession s;
+    uint32_t stream_w = kStreamW, stream_h = kStreamH;
     for (size_t i = 1; i + 1 < lines.size(); i++) {
         std::istringstream in(lines[i]);
         std::string word;
@@ -85,6 +90,12 @@ const char *parse_session(const std::string &text, LayoutSession *out)
             std::string extra;
             if (s.pid || !(in >> s.pid) || s.pid <= 0 || (in >> extra))
                 return "a pid line that is not one process id";
+        } else if (word == "stream") {
+            if (s.stream_w || !s.areas.empty() || !(in >> stream_w >> stream_h) || !even(stream_w) || !even(stream_h) || stream_w < 64 || stream_h < 32 || stream_w > 4096 ||
+                stream_h > 4096)
+                return "a stream line that is not the first of its numbers, even, 64x32 to 4096x4096";
+            s.stream_w = stream_w;
+            s.stream_h = stream_h;
         } else if (word == "off") {
             std::getline(in, s.off);
             s.off.erase(0, s.off.find_first_not_of(' '));
@@ -100,8 +111,8 @@ const char *parse_session(const std::string &text, LayoutSession *out)
                 return "an area line without its numbers and layouts";
             a.safe = SafeArea{sw, sh, sx, sy};
             if (!even(a.w) || !even(a.h) || !even(a.x) || !even(a.y) || a.w < 64 || a.h < 32 ||
-                (uint64_t)a.x + a.w > kStreamW || (uint64_t)a.y + a.h > kStreamH)
-                return "an area outside the 1920x720 stream, odd or smaller than 64x32";
+                (uint64_t)a.x + a.w > stream_w || (uint64_t)a.y + a.h > stream_h)
+                return "an area outside the stream, odd or smaller than 64x32";
             std::istringstream idin(ids);
             std::string id;
             while (std::getline(idin, id, ','))
@@ -159,6 +170,28 @@ const char *parse_catalogue(const std::string &text, std::vector<CatalogueLayout
     }
     *out = c;
     return nullptr;
+}
+
+LayoutSession aa_fallback_session(const SourceCrop &src_crop)
+{
+    LayoutSession s;
+    s.declared = true;
+    s.asks = false;
+    s.stream_w = kAaStreamW;
+    s.stream_h = kAaStreamH;
+    s.gen = "fallback";
+    LayoutArea a;
+    a.w = 1280;
+    a.h = 564;
+    if (src_crop.seq_w == 1280 && src_crop.seq_h == 720) {
+        a.x = src_crop.x;
+        a.y = src_crop.y;
+        a.w = src_crop.w;
+        a.h = src_crop.h;
+    }
+    a.ids.push_back(kMapLayout);
+    s.areas.push_back(a);
+    return s;
 }
 
 bool parse_notice(const char *data, size_t len, ViewNotice *out)
@@ -220,6 +253,8 @@ SwitchAt switch_at(bool idr, int64_t arrival_ms, int64_t notice_ms, int64_t fram
 
 void LayoutState::set_session(const LayoutSession &s, int64_t written_ms)
 {
+    /* a notice taken since the table was written is this session's */
+    const bool keep = have_notice_ && written_ms >= 0 && last_notice_.ms >= written_ms;
     session_ = s;
     session_ms_ = written_ms;
     have_notice_ = false;
@@ -233,6 +268,8 @@ void LayoutState::set_session(const LayoutSession &s, int64_t written_ms)
                 active_ = (int)i;
         if (active_ < 0)
             active_ = 0;
+        if (keep && notice(last_notice_) == nullptr)
+            return;
     }
     update(-1);
 }
@@ -299,7 +336,7 @@ const char *LayoutState::notice(const ViewNotice &n)
 
 bool LayoutState::request(int64_t now_ms, std::string *text)
 {
-    if (!session_.declared)
+    if (!session_.declared || !session_.asks)
         return false;
     int want = area_of(desired_);
     if (want < 0 && in_catalogue(desired_))
@@ -346,11 +383,12 @@ void LayoutState::update(int64_t notice_ms)
     LayoutServe s;
     if (session_.declared && active_ >= 0 && (size_t)active_ < session_.areas.size()) {
         const LayoutArea &a = session_.areas[(size_t)active_];
-        uint32_t sw = 0, sh = 0;
-        for (const LayoutArea &o : session_.areas) {
-            sw = std::max(sw, o.x + o.w);
-            sh = std::max(sh, o.y + o.h);
-        }
+        uint32_t sw = session_.stream_w, sh = session_.stream_h;
+        if (!sw)
+            for (const LayoutArea &o : session_.areas) {
+                sw = std::max(sw, o.x + o.w);
+                sh = std::max(sh, o.y + o.h);
+            }
         s.crop.crop.seq_w = sw;
         s.crop.crop.seq_h = sh;
         s.crop.crop.x = a.x;
@@ -407,7 +445,7 @@ std::string LayoutState::describe() const
         out += session_.off.empty() ? "no session" : "session off (" + session_.off + ")";
         return out;
     }
-    out += "session " + session_.gen + " [";
+    out += "session " + session_.gen + (session_.stream_w ? " " + std::to_string(session_.stream_w) + "x" + std::to_string(session_.stream_h) : std::string()) + " [";
     for (size_t i = 0; i < session_.areas.size(); i++) {
         const LayoutArea &a = session_.areas[i];
         char rect[64];
@@ -494,8 +532,9 @@ int bind_view_socket(const std::string &path, const std::string &group, std::str
     memset(&addr, 0, sizeof addr);
     addr.sun_family = AF_UNIX;
     /* bound under another name in the same folder and renamed into place
-     * once carplay's user may send to it (its group may write, nobody else):
-     * path never names a socket carplay cannot write to */
+     * once carplay's and aapd's users may send to it (their group may
+     * write, nobody else) and each notice comes with its sender's
+     * credentials: path never names a socket they cannot write to */
     const std::string tmp = path + ".new";
     if (tmp.size() >= sizeof addr.sun_path) {
         *err = tmp + ": too long for a socket";
@@ -509,9 +548,10 @@ int bind_view_socket(const std::string &path, const std::string &group, std::str
     }
     unlink(tmp.c_str());
     const gid_t gid = group_id(group);
+    const int on = 1;
     if (bind(fd, (const struct sockaddr *)&addr, sizeof addr) != 0 ||
         (gid != (gid_t)-1 && chown(tmp.c_str(), (uid_t)-1, gid) != 0) || chmod(tmp.c_str(), 0620) != 0 ||
-        rename(tmp.c_str(), path.c_str()) != 0) {
+        setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 || rename(tmp.c_str(), path.c_str()) != 0) {
         *err = path + ": " + strerror(errno);
         close(fd);
         unlink(tmp.c_str());
