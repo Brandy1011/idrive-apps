@@ -320,9 +320,11 @@ void LayoutState::update(int64_t notice_ms)
         s.crop.crop.h = a.h;
         const int own = area_of(desired_);
         const CatalogueLayout *only = own >= 0 ? nullptr : in_catalogue(desired_);
+        bool from_panel = false;
         if (own == active_) {
             s.id = desired_;
         } else if (only && a.serves(kPanelLayout)) {
+            from_panel = true;
             /* the largest rect of its shape in the middle of the panel */
             s.id = desired_;
             uint32_t cw = a.w, ch = (uint32_t)((uint64_t)a.w * only->h / only->w);
@@ -342,7 +344,7 @@ void LayoutState::update(int64_t notice_ms)
         if (s.id == kMapLayout) {
             s.crop.out_w = map_w_;
             s.crop.out_h = map_h_;
-        } else if (only && s.id == desired_) {
+        } else if (from_panel) {
             s.crop.out_w = only->w;
             s.crop.out_h = only->h;
         } else {

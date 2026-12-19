@@ -212,11 +212,16 @@ int main()
         expect(st.request(5, &req) && req == "select 5 0\n", "a layout nobody has: woc/map");
         st.set_desired("");
         expect(!st.request(6, &req), "none wanted: woc/map");
-        /* re-registered at another size: the catalogue's only, from the panel */
+        /* re-registered at another size while shown: its old area as it is
+         * until the panel is there, then the catalogue's size from the panel */
+        st.set_desired("robertn_cluster/wide");
+        expect(st.request(7, &req) && req == "select 7 2\n", "shown again: its area asked");
+        st.notice(notice(1632, 720, 25));
         parse_catalogue("woclayouts 1\nlayout robertn_cluster/wide 1600 720 1000 560 300 80\nend\n", &c);
         st.set_catalogue(c);
-        st.set_desired("robertn_cluster/wide");
-        expect(st.request(7, &req) && req == "select 7 1\n", "another size than the session's: the panel asked");
+        expect(st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1632 && st.serve().crop.out_w == 1632,
+               "another size while shown: its old area at its own size, not stretched");
+        expect(st.request(8, &req) && req == "select 8 1\n", "another size than the session's: the panel asked");
         st.notice(notice(1920, 720, 30));
         expect(st.serve().id == "robertn_cluster/wide" && st.serve().crop.crop.w == 1600 && st.serve().crop.crop.x == 160 &&
                    st.serve().crop.out_w == 1600,
