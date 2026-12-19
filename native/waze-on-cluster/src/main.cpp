@@ -518,6 +518,7 @@ int serve(Config cfg)
     std::string status;
     std::string last_status_json;
     std::string last_probe_txt;
+    std::string last_layouts_line;
     bool active = true;
     bool last_active = true;
     bool last_live = false;
@@ -724,12 +725,17 @@ int serve(Config cfg)
             /* The framing probe and the renderer's own status (targets, the
              * map layer's writes, the upload cap), for the diagnostics. When
              * completely idle, skip the 1 s probe rebuild/rewrite and report
-             * request once the idle snapshot is written. */
-            if (active || last_active || status_changed || detail_changed || last_probe_txt.empty()) {
+             * request once the idle snapshot is written; a change of the
+             * layouts' line (session, notice, request, layout served) is
+             * written within the second. */
+            const std::string layouts_line = layouts.report(producer);
+            const bool layouts_changed = layouts_line != last_layouts_line;
+            last_layouts_line = layouts_line;
+            if (active || last_active || status_changed || detail_changed || layouts_changed || last_probe_txt.empty()) {
                 const std::string probe_txt =
                     producer.probe_report() + "stream: " + (detail.empty() ? "whole" : detail) +
                     (keyframe_ask.asks() ? "; " + std::to_string(keyframe_ask.asks()) + " keyframe requests" : std::string()) +
-                    "\n" + layouts.report(producer) + feed.report();
+                    "\n" + layouts_line + feed.report();
                 if (probe_txt != last_probe_txt) {
                     write_sibling_file(cfg.str("fifo_path"), "probe.txt", probe_txt);
                     last_probe_txt = probe_txt;
