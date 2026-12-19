@@ -966,6 +966,27 @@ putting carplay back failed), so the deploy tool rolls the install back or
 keeps the tool installed. Once carplay is put back the hook exits 0, even
 if `/` stayed writable (the next boot mounts it read-only).
 
+**The Store's row.** The Store shows the `problem` of
+`/var/opt/waze-on-cluster/status.json` on the tool's row (mgu-store
+mgu-updater README, "problem"). The `patchd` daemon keeps it from each
+status read of the two patches: while a patch the owner has on (its record
+in memory enabled) does not run because of this tool itself — its patcher
+fails (an exception it does not catch, or an error with nothing read), a
+plan was tried and failed (the record's `failed`), or arming it failed
+(until an arm succeeds) — it holds one line, such as `CarPlay patch not
+working: Cannot find module './cinemo_view_locate.js'` (both patches' in
+one line). A head unit or coding the patch refuses, any other conflict, a
+patch turned off by Remove patch or by boot recovery, a change waiting for
+the next start, no Android Auto, a plan only waiting to be made and a read
+or plan cut off by its timeout or a signal put nothing there; the app
+shows those. Besides the app's status requests and its start, `patchd`
+reads both patches again when a record in memory or an arm error changes
+(boot recovery, the install hooks), checked every 30 s. The file is
+written once both patches were read, again only when the line changes, and
+the field is removed when the patches work again; a `deactivate` that
+succeeds removes it too, so a version that follows a rollback or downgrade
+starts with none.
+
 Removal drops the backup (`carplay_patch.js revert --drop-backup`), so a
 later install patches like a fresh one. A removal passes only when, after
 its step, no edit of ours reads in carplay and its state could be read;
