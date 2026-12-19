@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.2
+
 On iDrive 8, the experimental HUD map follows the CarPlay cluster stream.
 Cars coded 9 or 10 keep BMW's built-in display. For coding 7, the tool
 checks the installed CarPlay build for a compatible display and variant
