@@ -228,7 +228,6 @@ class FakeRender extends LineServer {
             this.hide = msg.hide;
             this._broadcast(this._status());
         }
-        /* iDrive 8's cluster stays on */
         if (msg.cmd === 'cluster' && msg.on !== undefined && !(this.native && Number(msg.on) === 0)) {
             this.cluster = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());

@@ -827,7 +827,6 @@ class WazeClusterControl extends EventEmitter {
         return this.canChangeHudSize() && this.hudKeepShown() !== null && !this.native();
     }
 
-    /* True on iDrive 8, whose cluster draws the map itself (the render's "native"). */
     native() {
         const rs = this.renderStatus;
         return !!(rs && rs.state === 'native');

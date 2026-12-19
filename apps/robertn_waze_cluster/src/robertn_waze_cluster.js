@@ -524,7 +524,7 @@ class WazeClusterApp extends OnlineApp {
         const key = `cell:${name}:${selected}:ItemText`;
         const previous = this._written[key];
         const choices = MAIN[name].choices;
-        const items = this._id8() ? SHOWN_ON_ID8.map((v) => choices[SHOWN_ON.indexOf(v)]) : choices;
+        const items = name === SHOW_ON_NAME && this._id8() ? SHOWN_ON_ID8.map((v) => choices[SHOWN_ON.indexOf(v)]) : choices;
         items.forEach((choice, row) => {
             const item = row === 0 && index < 0 ? '—' : t(choice.label);
             this._writeCell(name, 'ItemText', item, 'Text', row);
