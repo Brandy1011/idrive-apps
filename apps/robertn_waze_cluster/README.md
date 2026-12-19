@@ -213,8 +213,10 @@ the same `{n}`, and every HMI language its text file.
 ### Settings previews
 
 Each focusable setting has an entry in `src/previews.js`. Keep the choices
-in the same order as the native value list. The header illustrates the
-saved value and each highlighted choice has its own caption and picture.
+in the same order as the native value list. The header and the initial
+highlight show the saved choice with its own caption and picture. Keep the
+three-choice and four-choice Turn card lists in sync. Only the latter
+includes the CarPlay map app, and the head unit shows one list at a time.
 The Logs page uses the download address to generate its QR code on demand.
 
 - Translate captions in `locales/` and run `node tools/gen_locales.js`.

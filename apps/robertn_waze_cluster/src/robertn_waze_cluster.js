@@ -36,6 +36,7 @@ const AA_ZOOM_NAME = 'wocAaZoom';
 const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
 const TURN_CARD_NAME = 'wocTurnCard';
+const CP_TURN_CARD_NAME = 'wocTurnCardCp';
 const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
 const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
@@ -88,7 +89,6 @@ class WazeClusterApp extends OnlineApp {
         this._actionById = {};
         this._lastPress = {};
         this._focus = { name: SHOW_ON_NAME };
-        this._selectedRows = {};
         this._logsFocus = CAPTURE_NAME;
         this._written = {};
         this._visible = false;
@@ -171,7 +171,7 @@ class WazeClusterApp extends OnlineApp {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, LAYOUTS_PENDING_NAME, AA_STATUS_NAME,
-            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
+            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, PREVIEW_NAME, LOGS_PREVIEW, LOGS_URL], LOGS_ROW_NAMES);
@@ -216,6 +216,7 @@ class WazeClusterApp extends OnlineApp {
         });
         // The SDK selects the item before the control can accept or refuse it.
         [[SHOW_ON_NAME, SHOWN_ON, (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+            [CP_TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
             [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
             .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
                 delete this._written[`cell:${name}:SelectedItem`];
@@ -324,6 +325,7 @@ class WazeClusterApp extends OnlineApp {
         names.forEach((name) => this._components[name].on('focus', ({ row, value }) => {
             // Only value lists signal focus by row. Other controls also send
             // row 0 while the HMI lays out the page, even when hidden.
+            if (this._written[`visible:${name}`] === false) return;
             const list = MAIN[name] && MAIN[name].choices;
             if (isTrue(value) || (list && value == null && row != null)) {
                 show(name, row);
@@ -491,44 +493,36 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
+    _selectedRow(name) {
+        const c = this._control;
+        if (name === SHOW_ON_NAME) return SHOWN_ON.indexOf(c.shownOn());
+        if (name === CP_COLOURS_NAME) return MAP_COLOURS.indexOf(c.mapColours());
+        return TURN_CARD_MODES.indexOf(c.turnCard());
+    }
+
     // ItemSelectionText is the line below the heading when the list is closed.
-    _writeValueList(name, header, index) {
-        this._selectedRows[name] = index;
+    _writeValueList(name, header) {
+        const index = this._selectedRow(name);
         this._writeCell(name, 'HeaderText', header, 'Text');
-        const count = this._components[name].getRowCount();
-        for (let row = 0; row < count; row++) {
-            const choice = MAIN[name].choices[row];
+        MAIN[name].choices.forEach((choice, row) => {
             const item = row === 0 && index < 0 ? '—' : t(choice.label);
             this._writeCell(name, 'ItemText', item, 'Text', row);
             this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
-        }
+        });
         this._writeCell(name, 'SelectedItem', Math.max(index, 0), 'UInt');
     }
 
-    /* iDrive clears every item when the row count changes. Repopulate
-     * the menu once the SDK is ready, using the current phone's choice. */
+    // iDrive can retain a blank, focusable row when a value list shrinks.
+    // Swap two fixed lists so a phone change never resizes an open list.
     _writeTurnCard() {
-        const c = this._control, menu = this._components[TURN_CARD_NAME];
-        if (this._resizingCard) return;
-        const count = TURN_CARD_MODES.length - (c.hasPhoneCard() ? 0 : 1);
-        if (menu.getRowCount() === count) {
-            this._writeValueList(TURN_CARD_NAME, t('Turn card'), TURN_CARD_MODES.indexOf(c.turnCard()));
-            return;
-        }
-        this._resizingCard = true;
-        menu.setRowCount(count).then(() => {
-            this._resizingCard = false;
-            for (const key of Object.keys(this._written)) {
-                if (key.startsWith(`cell:${TURN_CARD_NAME}:`)) delete this._written[key];
-            }
-            if (this._focus.name === TURN_CARD_NAME && this._focus.row >= count) {
-                this._focus = { name: TURN_CARD_NAME };
-            }
-            this._render();
-        }).catch((err) => {
-            this._resizingCard = false;
-            logger.warn(`Turn card menu failed: ${err && err.message}`);
-        });
+        const cp = this._control.hasPhoneCard();
+        const active = cp ? CP_TURN_CARD_NAME : TURN_CARD_NAME;
+        const hidden = cp ? TURN_CARD_NAME : CP_TURN_CARD_NAME;
+        this._writeValueList(active, t('Turn card'));
+        this._setEnabled(active, this._control.canSetTurnCard());
+        this._setVisibleComp(active, true);
+        this._setVisibleComp(hidden, false);
+        if (this._focus.name === hidden) this._focus = { name: active };
     }
 
     /* Enables a component unless it already holds that state (the
@@ -548,7 +542,8 @@ class WazeClusterApp extends OnlineApp {
         const key = `visible:${name}`;
         if (this._written[key] !== visible) {
             this._written[key] = visible;
-            Promise.resolve(this._components[name].setVisible(visible))
+            const comp = this._components[name];
+            Promise.resolve(comp.setVisible ? comp.setVisible(visible) : comp.setProperty('Visible', visible ? 1 : 0, 'UInt'))
                 .catch((err) => logger.warn(`${name} visibility failed: ${err && err.message}`));
         }
     }
@@ -588,7 +583,7 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
-        this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'), MAP_COLOURS.indexOf(c.mapColours()));
+        this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'));
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
         const sameViewOff = c.sameViewDroppedText();
@@ -616,7 +611,7 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(LAYOUTS_PENDING_NAME, layoutsPending !== '');
         const hide = c.hideGuidance();
         const unavailable = c.guidanceUnavailable();
-        this._writeValueList(SHOW_ON_NAME, t('Show on'), SHOWN_ON.indexOf(c.shownOn()));
+        this._writeValueList(SHOW_ON_NAME, t('Show on'));
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));
@@ -630,7 +625,6 @@ class WazeClusterApp extends OnlineApp {
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
         this._writeTurnCard();
-        this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setVisibleComp(TURN_CARD_SHOW_NAME, c.turnCard() !== 'phone');
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
@@ -666,7 +660,7 @@ class WazeClusterApp extends OnlineApp {
                 return HINTS.hudDisabled;
             }
         }
-        if ([GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
+        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
             return HINTS.cluster;
         }
         if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
@@ -684,13 +678,11 @@ class WazeClusterApp extends OnlineApp {
     _renderPreview() {
         const { name, row } = this._focus;
         const item = MAIN[name];
-        // An open list previews the highlighted choice. A closed list reports
-        // UINT_MAX and illustrates the saved choice under the general heading.
-        const choice = item.choices && item.choices[row];
-        const selected = item.choices && item.choices[this._selectedRows[name]];
-        const image = (choice || selected || item).image;
-        const phoneCard = name === TURN_CARD_NAME && this._control.turnCard() === 'phone';
-        const text = this._hint(name) || (choice || (phoneCard && selected) || item).text;
+        // Opening a list need not send a new focus event for its saved row.
+        // The header's row (UINT_MAX) and the initial highlight share a preview.
+        const choice = item.choices && (item.choices[row] || item.choices[this._selectedRow(name)]);
+        const { image, text: caption } = choice || item;
+        const text = this._hint(name) || caption;
         this._writeCell(PREVIEW_NAME, 'Description', t(text), 'Text', 0);
         this._writeCell(PREVIEW_NAME, 'Illustration', 'preview-' + image + '.png', 'ResourceId', 0);
     }

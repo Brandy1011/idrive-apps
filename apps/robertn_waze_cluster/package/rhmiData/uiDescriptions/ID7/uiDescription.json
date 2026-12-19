@@ -273,6 +273,72 @@
             }
           ]
         },
+        "74": {
+          "type": "valueList",
+          "name": "wocTurnCardCp",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Turn card",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Off",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "Off",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Below the arrow",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "Below the arrow",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "At the top",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "At the top",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "From map app (CarPlay)",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "From map app (CarPlay)",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "41": {
           "type": "button",
           "name": "wocTurnCardShow",

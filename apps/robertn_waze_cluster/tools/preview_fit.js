@@ -71,11 +71,8 @@ function loadFont(file) {
     }, 0);
 }
 
-/* A width estimate without the font: an em for a wide letter, 0.44 em for the rest. */
 const estimate = (text) => [...text].reduce((w, ch) => w + (WIDE.test(ch) ? SIZE : SIZE * 0.44), 0);
 
-/* The text's lines: broken at spaces, or, in text without them, where the
- * line is full. */
 function lines(text, measure = estimate) {
     const out = [];
     const byLetter = WIDE.test(text) || !/\s/.test(text);
@@ -97,7 +94,6 @@ function lines(text, measure = estimate) {
     return out;
 }
 
-/* The measure to use: the HMI's font when BMW_FONT names it, the estimate otherwise. */
 function measure() {
     return process.env.BMW_FONT ? loadFont(process.env.BMW_FONT) : estimate;
 }

@@ -48,7 +48,6 @@ function qrPng(text) {
     const stride = WIDTH * 4 + 1;
     const raw = Buffer.alloc(stride * HEIGHT);
     const black = Buffer.from([0, 0, 0, 255]);
-    // Draw each module row once and repeat it at an integer scale.
     for (let y = 0; y < modules; y += 1) {
         const start = (top + y * scale) * stride + 1 + left * 4;
         raw.fill(255, start, start + side * 4);
