@@ -1690,7 +1690,7 @@ test('logs: Save logs saves once, then lists the archive; the address and QR tex
         assert.strictEqual(l.canSave(), false, 'no second save while one runs');
         await until('saved', () => l.statusText() === 'Saved logs: 1');
         assert.strictEqual(logs.count('save'), 1);
-        assert(/^woc-logs-\d{8}T\d{6}Z\.tar\.gz · 412 KB$/.test(l.rows()[0]), l.rows()[0]);
+        assert.strictEqual(l.rows()[0], '2026-11-03 07:00:00 UTC · 412 KB');
         assert.deepStrictEqual(l.rows().slice(1), ['', '', '', '']);
         logs.url = null;
         logs.announce();

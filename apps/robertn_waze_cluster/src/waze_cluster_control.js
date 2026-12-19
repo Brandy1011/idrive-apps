@@ -1129,11 +1129,11 @@ class WazeClusterControl extends EventEmitter {
         return !!this.aa() && !this.busy();
     }
 
-    /* Android Auto's patch is planned for the next start: in effect with
-     * nothing waiting, or a Patch, Zoom or card change waiting. */
-    _aaArmed() {
+    // A pending apply allows both settings before the first restart.
+    // A pending removal disables them even while the map is still running.
+    aaSettingsAvailable() {
         const aa = this.aa();
-        return !!aa && (aa.pending ? aa.pending === 'apply' : aa.state === 'patched');
+        return !!aa && !aa.conflict && (aa.pending ? aa.pending === 'apply' : aa.state === 'patched');
     }
 
     /* A density or card change is refused until aa.changeAt. */
@@ -1172,7 +1172,7 @@ class WazeClusterControl extends EventEmitter {
      * is one of them. */
     canZoom() {
         const aa = this.aa(), d = this._densities();
-        return this._aaFree() && !this._aaSpaced() && !this._aaBlocked() && this._aaArmed() && !!d &&
+        return this._aaFree() && !this._aaSpaced() && this.aaSettingsAvailable() && !!d &&
             aa.dpi != null && aa.dpi >= d[0] && aa.dpi <= d[1];
     }
 
@@ -1222,7 +1222,7 @@ class WazeClusterControl extends EventEmitter {
 
     canToggleCard() {
         const aa = this.aa();
-        return this._aaFree() && !this._aaSpaced() && !this._aaBlocked() && this._aaArmed() && !!aa.diskCard;
+        return this._aaFree() && !this._aaSpaced() && this.aaSettingsAvailable() && !!aa.diskCard;
     }
 
     /* The density shown, marked when the one aapd runs until the next
@@ -1381,15 +1381,18 @@ class WazeClusterControl extends EventEmitter {
         return this.connectedPatch() && !this._restartRequested && this.captureState.state !== 'closing';
     }
 
+    capturing() {
+        return ['opening', 'open'].includes(this.captureState.state);
+    }
+
     capture() {
         if (this.canCapture()) {
-            const active = ['opening', 'open'].includes(this.captureState.state);
-            this.patch.send({ cmd: active ? 'capture-stop' : 'capture-start' });
+            this.patch.send({ cmd: this.capturing() ? 'capture-stop' : 'capture-start' });
         }
     }
 
     captureButtonText() {
-        return ['opening', 'open'].includes(this.captureState.state) ? t('Stop capture') : t('Start capture');
+        return this.capturing() ? t('Stop capture') : t('Start capture');
     }
 
     captureText() {
