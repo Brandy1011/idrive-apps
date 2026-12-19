@@ -396,6 +396,32 @@ w.session('gen builtin fallback 0123456789abcdef' +
 ok('pending when they stood in for another catalogue', lw.list(true).pending);
 lw.stop();
 
+/* a full catalogue, the owners file failing: the rollback recompiles the
+ * state before (the incumbent kept, the newcomer refused) */
+var f = new Unit();
+f.app('m.app', 20201);
+f.app('z.app', 20202);
+var lf = f.layouts({ maxDistinct: 2 });
+lf.check();
+lf.setRuntime('m.app', 'app', [{ name: 'x', w: 640, h: 360, safe: { w: 600, h: 300, x: 20, y: 30 } }]);
+lf.setRuntime('z.app', 'app', [ROUND]);
+f.app('a.app', 20203, [WIDE]);
+lf.check();
+var fullIds = f.ids().join(','), fullCat = f.catalogue();
+ok('full: the incumbents kept, the newcomer refused', fullIds === 'm.app/x,z.app/round' && lf.refusals.some(function (r) { return r.id === 'a.app/wide'; }), fullIds);
+var ownersPath = path.join(f.wocRoot, 'layout-owners.json'), ownersText = fs.readFileSync(ownersPath, 'utf8');
+fs.unlinkSync(ownersPath);
+fs.mkdirSync(ownersPath);
+fs.writeFileSync(path.join(ownersPath, 'x'), '');
+var fwhy = lf.setRuntime('m.app', 'app', []);
+ok('full, the owners file failing: the error, the incumbent kept and the newcomer refused on file and in memory',
+   /owners file could not be written/.test(fwhy || '') && f.ids().join(',') === fullIds && f.catalogue() === fullCat &&
+   lf.written.ids.join(',') === fullIds && lf.owners['m.app'].runtime.length === 1, fwhy + ' ' + f.ids());
+fs.unlinkSync(path.join(ownersPath, 'x'));
+fs.rmdirSync(ownersPath);
+fs.writeFileSync(ownersPath, ownersText);
+lf.stop();
+
 /* the catalogue goes when nothing is left */
 var u2 = new Unit();
 u2.app('a.b', 20020, [WIDE]);

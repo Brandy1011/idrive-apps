@@ -565,12 +565,14 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     var refused = c.refusals.filter(function (x) { return mine[x.id]; });
     if (refused.length) return refused.map(function (x) { return x.id + ': ' + x.reason; }).join('; ');
     if (!r.declared.length && !r.runtime.length) delete owners[owner];
-    var before = this.owners;
+    var before = this.owners, writtenBefore = this.written;
     this.owners = owners;
     var failed = this.apply();
     if (failed) {
-        /* not taken: what was kept before, on file again where it can be */
+        /* not taken: what was kept before, compiled from the catalogue it
+         * was compiled from, on file again where it can be */
         this.owners = before;
+        this.written = writtenBefore;
         this.apply();
         return failed;
     }
