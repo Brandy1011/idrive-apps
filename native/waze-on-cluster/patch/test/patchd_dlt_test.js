@@ -40,11 +40,10 @@ function ok(name, cond, detail) {
  * removed (tmp.js), which ends any fake dlt-receive a patchd left running. */
 var dir = tmp.dir();
 
-var MODE = path.join(dir, 'mode');
 var AUDIO_FILE = path.join(dir, 'audio-lines');
-function setMode(m) { fs.writeFileSync(MODE, m); }
 
-/* The fake dlt-receive. What a start does comes from the mode file:
+/* A fake dlt-receive of a case's own. What a start does comes from its mode
+ * file, set with set(m):
  *   refuse  its logger's connect error on stdout, 3 KB of stderr, exit 1
  *   stream  a "~DLT~" client line, then five DLT lines (a carplay marker, an
  *           AVB stream line, an unrelated one, Cinemo's glitch minute and an
@@ -52,37 +51,40 @@ function setMode(m) { fs.writeFileSync(MODE, m); }
  *   hold    nothing (connecting, or connected and silent); exit 3 on a change
  *   audio   the lines of AUDIO_FILE, then as hold
  * Any start exits once the mode is quit or the file is gone. */
-var FAKE = path.join(dir, 'dlt-receive');
-fs.writeFileSync(FAKE, '#!' + process.execPath + '\n' + [
-    "var fs = require('fs');",
-    "var MODE = " + JSON.stringify(MODE) + ";",
-    "function mode() { try { return fs.readFileSync(MODE, 'utf8'); } catch (e) { return 'quit'; } }",
-    "var m = mode();",
-    "if (m === 'refuse') {",
-    "    process.stdout.write('[ 1234.567890]~DLT~  321~ERROR    ~dlt_client_connect: ERROR: failed to connect! Connection refused\\n');",
-    "    process.stderr.write(new Array(3001).join('x') + '\\nconnect: Connection refused\\n');",
-    "    process.exitCode = 1;",
-    "} else if (m === 'stream' || m === 'hold' || m === 'audio') {",
-    "    if (m === 'audio') process.stdout.write(fs.readFileSync(" + JSON.stringify(AUDIO_FILE) + ", 'utf8'));",
-    "    if (m === 'stream') {",
-    "        process.stdout.write('[ 1234.600000]~DLT~  321~INFO     ~dlt_client_connect: connected\\n');",
-    "        process.stdout.write('2026/10/25 12:00:00.000000   1 000 ECU1 CPAA CPAA log info V 1 [Adding display: 2]\\n');",
-    "        process.stdout.write('2026/10/25 12:00:00.000001   2 000 ECU1 AVBH AVBH log info V 1 [stream 0x301a9ee108e TalkerActive]\\n');",
-    "        process.stdout.write('2026/10/25 12:00:00.000002   3 000 ECU1 SYS0 SYS0 log info V 1 [unrelated]\\n');",
-    "        process.stdout.write('2026/10/25 12:00:01.000000   4 000 ECU1 ACP CCLG log warn V 1 [### 3 glitches in the last minute of 12 minute(s) (8% glitchy)]\\n');",
-    "        process.stdout.write('2026/10/25 12:00:01.000001   5 000 ECU1 AAPD CILG log warn V 1 [[0x7f00] OnBufferMix() -> underrun]  \\n');",
-    "    }",
-    "    var until = Date.now() + 30000;",
-    "    var t = setInterval(function () {",
-    "        var now = mode();",
-    "        if (now === m && Date.now() < until) return;",
-    "        clearInterval(t);",
-    "        if (m === 'stream' && now !== 'quit') process.kill(process.pid, 'SIGTERM');",
-    "        else process.exitCode = 3;",
-    "    }, 20);",
-    "}",
-].join('\n') + '\n');
-fs.chmodSync(FAKE, 0o755);
+function fakeDlt(name) {
+    var MODE = path.join(dir, name + '-mode'), FAKE = path.join(dir, name + '-dlt-receive');
+    fs.writeFileSync(FAKE, '#!' + process.execPath + '\n' + [
+        "var fs = require('fs');",
+        "var MODE = " + JSON.stringify(MODE) + ";",
+        "function mode() { try { return fs.readFileSync(MODE, 'utf8'); } catch (e) { return 'quit'; } }",
+        "var m = mode();",
+        "if (m === 'refuse') {",
+        "    process.stdout.write('[ 1234.567890]~DLT~  321~ERROR    ~dlt_client_connect: ERROR: failed to connect! Connection refused\\n');",
+        "    process.stderr.write(new Array(3001).join('x') + '\\nconnect: Connection refused\\n');",
+        "    process.exitCode = 1;",
+        "} else if (m === 'stream' || m === 'hold' || m === 'audio') {",
+        "    if (m === 'audio') process.stdout.write(fs.readFileSync(" + JSON.stringify(AUDIO_FILE) + ", 'utf8'));",
+        "    if (m === 'stream') {",
+        "        process.stdout.write('[ 1234.600000]~DLT~  321~INFO     ~dlt_client_connect: connected\\n');",
+        "        process.stdout.write('2026/10/25 12:00:00.000000   1 000 ECU1 CPAA CPAA log info V 1 [Adding display: 2]\\n');",
+        "        process.stdout.write('2026/10/25 12:00:00.000001   2 000 ECU1 AVBH AVBH log info V 1 [stream 0x301a9ee108e TalkerActive]\\n');",
+        "        process.stdout.write('2026/10/25 12:00:00.000002   3 000 ECU1 SYS0 SYS0 log info V 1 [unrelated]\\n');",
+        "        process.stdout.write('2026/10/25 12:00:01.000000   4 000 ECU1 ACP CCLG log warn V 1 [### 3 glitches in the last minute of 12 minute(s) (8% glitchy)]\\n');",
+        "        process.stdout.write('2026/10/25 12:00:01.000001   5 000 ECU1 AAPD CILG log warn V 1 [[0x7f00] OnBufferMix() -> underrun]  \\n');",
+        "    }",
+        "    var until = Date.now() + 30000;",
+        "    var t = setInterval(function () {",
+        "        var now = mode();",
+        "        if (now === m && Date.now() < until) return;",
+        "        clearInterval(t);",
+        "        if (m === 'stream' && now !== 'quit') process.kill(process.pid, 'SIGTERM');",
+        "        else process.exitCode = 3;",
+        "    }, 20);",
+        "}",
+    ].join('\n') + '\n');
+    fs.chmodSync(FAKE, 0o755);
+    return { path: FAKE, set: function (m) { fs.writeFileSync(MODE, m); } };
+}
 
 /* A journalctl that ends at once, so the journal followers stay quiet. */
 var BIN = path.join(dir, 'bin');
@@ -332,9 +334,9 @@ async function capturePolls() {
  * window. */
 async function sessionGates() {
     var fake = fakeCapture(path.join(dir, 'capture2.sock'));
-    var d = path.join(dir, 'gate'), env = session(d, false);
-    setMode('hold');
-    var p = startPatchd('g', FAKE, Object.assign({ WOC_CAPTURE_SOCK: path.join(dir, 'capture2.sock'), WOC_SESSION_END_MS: '800' }, env));
+    var d = path.join(dir, 'gate'), env = session(d, false), dlt = fakeDlt('g');
+    dlt.set('hold');
+    var p = startPatchd('g', dlt.path, Object.assign({ WOC_CAPTURE_SOCK: path.join(dir, 'capture2.sock'), WOC_SESSION_END_MS: '800' }, env));
     var r = await waitFor(p, 'patchd up', function (r) { return r; });
     await sleep(600);
     r = await logs(p);
@@ -352,7 +354,7 @@ async function sessionGates() {
     fake.failUnfollow = 2;
     session(d, false);
     await sleep(400);
-    setMode('quit');
+    dlt.set('quit');
     await until(function () { return fake.follow === 'off'; });
     await sleep(300);
     var runs = (await logs(p)).dlt.runs;
@@ -362,7 +364,7 @@ async function sessionGates() {
         fake.unfollows === 3 && r.dlt.runs === runs && r.dlt.state === 'idle' && count(r.patchd, /DLT follow: off/) === 1,
         r.dlt.runs + ' runs, then ' + runs + '; unfollows ' + fake.unfollows + '\n' + r.patchd.join('\n'));
     fake.followReply = 'refused';
-    setMode('hold');
+    dlt.set('hold');
     session(d, true);
     await until(function () { return fake.follow === 'refused'; });
     await sleep(600);
@@ -395,8 +397,9 @@ async function followRaces() {
     var STEP = path.join(dir, 'clock-step'), PRE = path.join(dir, 'clock.js');
     fs.writeFileSync(PRE, "var fs = require('fs'), real = Date.now; Date.now = function () { return real() + (fs.existsSync(" +
         JSON.stringify(STEP) + ") ? -3600000 : 0); };\n");
-    setMode('hold');
-    var p = startPatchd('r', FAKE, Object.assign({ WOC_CAPTURE_SOCK: path.join(dir, 'capture3.sock'), WOC_SESSION_END_MS: '800',
+    var dlt = fakeDlt('r');
+    dlt.set('hold');
+    var p = startPatchd('r', dlt.path, Object.assign({ WOC_CAPTURE_SOCK: path.join(dir, 'capture3.sock'), WOC_SESSION_END_MS: '800',
         NODE_OPTIONS: '--require ' + PRE }, env));
     await until(function () { return fake.follow === 'open'; });
     fs.writeFileSync(STEP, '');
@@ -420,21 +423,20 @@ async function followRaces() {
     fake.server.close();
 }
 
-async function main() {
-    var defaultCapture = fakeCapture(DEFAULT_CAPTURE_SOCK);
-    /* The fault runs are separate processes with their own directories:
-     * they run alongside the cases below, and end before the backoff case,
-     * whose timing runs with nothing else in parallel. */
-    var faultRuns = FAULT ? null : ['early', 'late', 'uncaught'].map(faultRun);
+/* One dlt-receive through its states: failing, receiving, ended, failing
+ * again, audio lines; the logs socket while it receives. The fault runs
+ * stop in here. */
+async function lifecycle() {
+    var dlt = fakeDlt('a');
     /* kombi-net's tools: stand-ins, stroke taking a second */
     fs.writeFileSync(path.join(BIN, 'slow-stroke'), '#!/bin/sh\nsleep 1\necho "kombi[3]: ESTABLISHED"\n', { mode: 0o755 });
-    var p = startPatchd('a', FAKE, { WOC_PING: 'true', WOC_NETSTAT: 'true', WOC_STROKE: path.join(BIN, 'slow-stroke'),
+    var p = startPatchd('a', dlt.path, { WOC_PING: 'true', WOC_NETSTAT: 'true', WOC_STROKE: path.join(BIN, 'slow-stroke'),
         WOC_JOURNALCTL: path.join(BIN, 'journalctl') });
     if (FAULT === 'early') throw new Error('injected early fault');
     var r;
 
     /* A dlt-receive that cannot connect, start after start. */
-    setMode('refuse');
+    dlt.set('refuse');
     r = await waitFor(p, 'five failed starts', function (r) { return r.dlt.failed_runs >= 5; });
     if (FAULT === 'late') throw new Error('injected late fault');
     if (FAULT === 'uncaught') await new Promise(function () { setTimeout(function () { throw new Error('injected uncaught fault'); }, 0); });
@@ -451,7 +453,7 @@ async function main() {
     ok('failing: no receiving line', count(r.patchd, /receiving DLT/) === 0);
 
     /* The connection comes up and DLT flows. */
-    setMode('stream');
+    dlt.set('stream');
     r = await waitFor(p, 'five DLT lines', function (r) { return r.dlt.run && r.dlt.run.lines === 5; });
     var run = r.dlt.run;
     ok('receiving: state', r.dlt.state === 'receiving', r.dlt.state);
@@ -494,7 +496,7 @@ async function main() {
     ok('logs socket: no status either', got.length === 0, JSON.stringify(got));
 
     /* The receiving run ends (killed); the next one connects silently. */
-    setMode('hold');
+    dlt.set('hold');
     r = await waitFor(p, 'the next run after the stream', function (r) {
         return r.dlt.runs > runsAtStream && r.dlt.state === 'starting';
     });
@@ -506,7 +508,7 @@ async function main() {
     ok('ended: no log line for it', count(r.patchd, /dlt-receive/) === 2, r.patchd.join('\n'));
 
     /* It fails again: a new streak gets its own line. */
-    setMode('refuse');
+    dlt.set('refuse');
     r = await waitFor(p, 'a second streak', function (r) { return r.dlt.failed_runs >= 4; });
     ok('second streak: logged once more', count(r.patchd, /no DLT data from 3 starts in a row/) === 2, r.patchd.join('\n'));
     ok('second streak: every run since the stream counted, the silent one too',
@@ -536,19 +538,21 @@ async function main() {
     var odd = '2026/10/25 12:00:03.000000 12.3456 - ECU1 AAPD CILG log warn V 1 [[0x7f00] OnBufferMix() -> underrun]';
     other.push(odd);
     fs.writeFileSync(AUDIO_FILE, audioAll.map(function (t, i) { return dltLine(i, t) + '\n'; }).concat(other.map(function (l) { return l + '\n'; })).join(''));
-    setMode('audio');
+    dlt.set('audio');
     r = await waitFor(p, 'the audio lines', function (r) { return r.dlt.run && r.dlt.run.lines === audioAll.length + other.length; });
     var kept = r.audio.kept.slice(2).map(function (e) { return e.msg; });
     ok('audio: every Cinemo and ALSA diagnostic of CarPlay\'s and Android Auto\'s apps kept, nothing else, no other app\'s',
         r.audio.lines === 3 + audioIn.length &&
         JSON.stringify(kept) === JSON.stringify(audioIn.map(function (t, i) { return dltLine(i, t); }).concat([odd])), JSON.stringify(kept));
 
-    setMode('quit');
+    dlt.set('quit');
     await sleep(100);
     p.child.kill('SIGTERM');
+}
 
-    /* No dlt-receive on the unit. */
-    var q = startPatchd('b', path.join(dir, 'no-such-dlt-receive'));
+/* No dlt-receive on the unit. */
+async function missing() {
+    var r, x, q = startPatchd('b', path.join(dir, 'no-such-dlt-receive'));
     r = await waitFor(q, 'four missing-binary starts', function (r) { return r.dlt.failed_runs >= 4; });
     x = r.dlt.last_exit;
     ok('missing: spawn error recorded', /ENOENT/.test(x.error) && x.lines === 0, JSON.stringify(x));
@@ -556,15 +560,16 @@ async function main() {
     ok('missing: the spawn error logged once', count(r.patchd, /DLT markers unavailable/) === 1, r.patchd.join('\n'));
     ok('missing: the streak logged once', count(r.patchd, /no DLT data from 3 starts in a row \(last: spawn .*ENOENT\)/) === 1, r.patchd.join('\n'));
     q.child.kill('SIGTERM');
+}
 
-    /* The respawn delay backs off over consecutive failed starts and stays
+/* The respawn delay backs off over consecutive failed starts and stays
      * capped, so a DLT daemon that never accepts a local client is not
      * respawned at a fixed short interval forever. The timer starts on
      * exit. Process startup time varies with host load and is not backoff. */
-    var faultResults = await Promise.all(faultRuns);
-    var BK_BASE = 200, BK_CAP = 800;
-    var b = startPatchd('c', FAKE, { WOC_DLT_RETRY_MS: String(BK_BASE), WOC_DLT_RETRY_MAX_MS: String(BK_CAP) });
-    setMode('refuse');
+async function backoff() {
+    var BK_BASE = 200, BK_CAP = 800, r, dlt = fakeDlt('c');
+    dlt.set('refuse');
+    var b = startPatchd('c', dlt.path, { WOC_DLT_RETRY_MS: String(BK_BASE), WOC_DLT_RETRY_MAX_MS: String(BK_CAP) });
     var exits = [];
     var until = Date.now() + 10000;
     while (exits.length < 6 && Date.now() < until) {
@@ -579,10 +584,19 @@ async function main() {
     ok('backoff: the delay grows with the streak', gaps.length >= 3 && gaps[1] > gaps[0] + 50 && gaps[2] > gaps[1] + 50, JSON.stringify(gaps));
     ok('backoff: the delay stays capped', Math.max.apply(null, gaps) <= BK_CAP + 400, JSON.stringify(gaps));
     b.child.kill('SIGTERM');
+}
 
-    await capturePolls();
-    await sessionGates();
-    await followRaces();
+async function main() {
+    fakeCapture(DEFAULT_CAPTURE_SOCK);
+    if (FAULT) return lifecycle();
+    /* The backoff's timing runs with nothing else in parallel. The other
+     * cases, each with its own patchd, fake dlt-receive and files, and the
+     * fault runs, separate processes with their own directories, run side
+     * by side. */
+    await backoff();
+    var faultRuns = ['early', 'late', 'uncaught'].map(faultRun);
+    await Promise.all([lifecycle(), missing(), capturePolls(), sessionGates(), followRaces()]);
+    var faultResults = await Promise.all(faultRuns);
 
     /* A run that fails before patchd answers, after, or with an uncaught
      * exception still reports the failure and leaves no patchd behind. */

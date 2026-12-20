@@ -164,8 +164,8 @@ function shippedFiles(d, sub) {
     });
     return out;
 }
-var NEWEST = RELEASES[RELEASES.length - 1], NEXT = null;
-if (NEWEST && shippedFiles(history.dirs[NEWEST]).join('\n') !== shippedFiles(NEW).join('\n')) {
+var NEWEST = RELEASES[RELEASES.length - 1], NEXT = null, NEW_FILES = shippedFiles(NEW).join('\n');
+if (NEWEST && shippedFiles(history.dirs[NEWEST]).join('\n') !== NEW_FILES) {
     NEXT = semver(NEWEST).map(function (n, i) { return i === 2 ? n + 1 : n; }).join('.');
     history.dirs[NEXT] = NEW;
     RELEASES.push(NEXT);
@@ -229,7 +229,20 @@ function recover(d, g) {
 
 /* ---- what carplay holds ------------------------------------------------- */
 
-var LOC = locator.locate(STOCK), REF = LOC.mapurl, SHOW = LOC.showui;
+/* The locator's report of stock carplay and the app's patch as the last
+ * release that patched the file wrote it, made once a run. */
+var LAST = history.dirs[earlier.TAG.split('@')[1]];
+var ONCE = require('./run_once.js')('rollback-' + require('crypto').createHash('sha256')
+    .update(STOCK).update([LAST, BIN ? '' : '--unproven', NEW_FILES].join('\0')).digest('hex'), function (d) {
+    var loc = locator.locate(STOCK);
+    fs.writeFileSync(path.join(d, 'loc.json'), JSON.stringify(loc));
+    if (!loc.mapurl.ok || !loc.showui.ok) return;
+    clear(); fs.writeFileSync(TGT, STOCK, { mode: 0o755 });
+    var a = apply(LAST), snap = snapshot();
+    fs.writeFileSync(path.join(d, 'apply.json'), JSON.stringify({ code: a.code, out: a.out, target: TGT }));
+    Object.keys(snap).forEach(function (s) { fs.writeFileSync(path.join(d, 'carplay' + s), snap[s]); });
+});
+var LOC = JSON.parse(fs.readFileSync(path.join(ONCE, 'loc.json'), 'utf8')), REF = LOC.mapurl, SHOW = LOC.showui;
 if (!REF.ok || !SHOW.ok) { process.stdout.write('FAIL the URL edits are not located in the build the test runs on: ' + (REF.reason || SHOW.reason) + '\n'); process.exit(1); }
 var MAPURL = [[REF.slot, REF.len], [REF.lea, 7]], SHOWUI = [[SHOW.str, SHOW.len], [SHOW.call, SHOW.callLen]];
 function inRanges(R, i) { return R.some(function (m) { return i >= m[0] && i < m[0] + m[1]; }); }
@@ -322,12 +335,12 @@ function plannedBy(d) { clear(); clearInmem(); fs.writeFileSync(TGT, STOCK, { mo
 
 /* ---- the patches -------------------------------------------------------- */
 
-/* The app's patch as the last release that patched the file wrote it. */
-var LAST = history.dirs[earlier.TAG.split('@')[1]];
-clear(); clearInmem(); fs.writeFileSync(TGT, STOCK, { mode: 0o755 });
-var r = apply(LAST);
+var r = JSON.parse(fs.readFileSync(path.join(ONCE, 'apply.json'), 'utf8')), APP_PATCH = {};
+FILES.forEach(function (s) { try { APP_PATCH[s] = fs.readFileSync(path.join(ONCE, 'carplay' + s)); } catch (e) {} });
+/* the backup's record names the file it was made of: this world's */
+if (APP_PATCH['.woc-orig.json']) APP_PATCH['.woc-orig.json'] = Buffer.from(String(APP_PATCH['.woc-orig.json']).split(JSON.stringify(r.target)).join(JSON.stringify(TGT)));
+put(APP_PATCH);
 ok(earlier.TAG + ', the last release that patches the file, patches the build, the map URL and ShowUI URL edits included', r.code === 0 && mapUrlIn() && showUiIn(), r.out);
-var APP_PATCH = snapshot();
 /* The patch 0.10.4-0.10.5 wrote, as run on the car (carplay 22.28.3). */
 var CAR_PATCH_SHA = 'a241b0e9af9ac1eada5c5ebcf9fab06669a155376b0a5c70cd85f3c1459a88b5';
 if (BIN) ok('that patch is byte for byte the one 0.10.4-0.10.5 wrote', require('crypto').createHash('sha256').update(APP_PATCH['']).digest('hex') === CAR_PATCH_SHA);

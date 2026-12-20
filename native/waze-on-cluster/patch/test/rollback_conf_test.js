@@ -66,18 +66,20 @@ var KNOWN = {}, READS_FEATURES = {};
 var configs = require('./history.js').batch(RELEASES.map(function (v) {
     return 'waze-on-cluster@' + v + ':native/waze-on-cluster/waze-on-cluster.conf';
 }));
-RELEASES.forEach(function (v, i) {
-    var tag = 'waze-on-cluster@' + v;
-    KNOWN[v] = lines(configs[i]).map(function (kv) { return kv[0]; });
-    if (['hosted_vpp_scale', 'always_packed'].every(function (k) { return KNOWN[v].includes(k); })) return;
-    var hits = '';
-    try {
-        hits = git(['grep', '-l', '-e', 'features.conf', '-e', 'features_file', tag, '--', 'native/waze-on-cluster',
-            'native/cluster-render', ':(exclude,glob)**/*.md', ':(exclude,glob)**/test/**']);
-    } catch (e) {
-        if (e.status !== 1) throw e;   /* 1: no match */
-    }
-    READS_FEATURES[v] = hits.trim();
+RELEASES.forEach(function (v, i) { KNOWN[v] = lines(configs[i]).map(function (kv) { return kv[0]; }); });
+/* One git grep over every release that does not know both keys, which
+ * prints each match as <tag>:<path>. */
+var UNSURE = RELEASES.filter(function (v) { return !['hosted_vpp_scale', 'always_packed'].every(function (k) { return KNOWN[v].includes(k); }); });
+var hits = '';
+if (UNSURE.length) try {
+    hits = git(['grep', '-l', '-e', 'features.conf', '-e', 'features_file'].concat(UNSURE.map(function (v) { return 'waze-on-cluster@' + v; }),
+        ['--', 'native/waze-on-cluster', 'native/cluster-render', ':(exclude,glob)**/*.md', ':(exclude,glob)**/test/**']));
+} catch (e) {
+    if (e.status !== 1) throw e;   /* 1: no match */
+}
+hits.split('\n').filter(Boolean).forEach(function (l) {
+    var v = l.slice('waze-on-cluster@'.length, l.indexOf(':'));
+    READS_FEATURES[v] = (READS_FEATURES[v] ? READS_FEATURES[v] + '\n' : '') + l;
 });
 /* The releases that would refuse to start with this local conf, each with
  * the line it refuses. A release reads a local conf when its shipped conf
