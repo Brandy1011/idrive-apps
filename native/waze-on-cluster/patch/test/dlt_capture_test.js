@@ -618,17 +618,22 @@ async function later() {
 
     /* the default level put back at most once a run */
     function levelBacks() { return reqs.slice(from).filter(function (r) { return r === 'level 0'; }).length; }
+    async function checkLevelBack(why) {
+        // The service publishes the restore error only after the mode acknowledgement.
+        var result;
+        await until(function() { result = state(); return result.state === 'restore_failed' && !result.owned; });
+        assert.strictEqual(levelBacks(), 1, why + ': ' + JSON.stringify(reqs.slice(from)));
+        assert.strictEqual((result.error.match(/default log level not put back/g) || []).length, 1, result.error);
+    }
     await fresh(); level = 0;
     await command('start'); await until(function() { return state().state === 'open'; });
     await closeTCP(); behavior = 'restore-level-reject'; from = reqs.length;
-    await command('stop'); await until(function() { return !state().owned; }); await delay(300);
-    assert.strictEqual(levelBacks(), 1, 'a lost listener, then the end of the run: ' + JSON.stringify(reqs.slice(from)));
-    assert.strictEqual((state().error.match(/default log level not put back/g) || []).length, 1, state().error);
+    await command('stop');
+    await checkLevelBack('a lost listener, then the end of the run');
     await fresh(); level = 0; from = reqs.length;
     refuseIf = function (r) { return /^level/.test(r); };
-    await command('start'); await until(function() { return state().state !== 'open' && state().state !== 'opening'; }); await delay(300);
-    assert.strictEqual(levelBacks(), 1, 'a raise and its put-back failing, then the end of the run: ' + JSON.stringify(reqs.slice(from)));
-    assert.strictEqual((state().error.match(/default log level not put back/g) || []).length, 1, state().error);
+    await command('start');
+    await checkLevelBack('a raise and its put-back failing, then the end of the run');
     refuseIf = null;
     console.log('ok the default log level put back at most once a run');
 
