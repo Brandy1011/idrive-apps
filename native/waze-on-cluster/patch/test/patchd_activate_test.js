@@ -139,18 +139,17 @@ fs.writeFileSync(path.join(BIN, 'systemctl'), [
  * links any more (its fake /proc exe is the inode's only link), as the
  * kernel refuses it. */
 var MOUNT = path.join(dir, 'mount');
-fs.writeFileSync(MOUNT, '#!' + process.execPath + '\n' + [
-    "var fs = require('fs'), path = require('path');",
-    "var a = process.argv.slice(2).join(' '), P = " + JSON.stringify(PROC) + ", M = " + JSON.stringify(MOUNTS) + ";",
-    "fs.appendFileSync(" + JSON.stringify(MOUNT_CALLS) + ", a + '\\n');",
-    "if (/remount,rw/.test(a)) {",
-    "    if (fs.existsSync(" + JSON.stringify(RW_FAILS) + ")) { process.stderr.write('mount: / is busy\\n'); process.exit(32); }",
-    "    fs.writeFileSync(M, '/dev/root / ext4 rw 0 0\\n');",
-    "} else if (/remount,ro/.test(a)) {",
-    "    var open = fs.readdirSync(P).some(function (p) { try { return fs.statSync(path.join(P, p, 'exe')).nlink <= 1; } catch (e) { return false; } });",
-    "    if (open) { process.stderr.write('mount: / is busy\\n'); process.exit(32); }",
-    "    fs.writeFileSync(M, '/dev/root / ext4 ro 0 0\\n');",
-    "}",
+fs.writeFileSync(MOUNT, [
+    '#!/bin/sh',
+    'echo "$*" >> "' + MOUNT_CALLS + '"',
+    'case "$*" in',
+    '*remount,rw*)',
+    '  if [ -e "' + RW_FAILS + '" ]; then echo "mount: / is busy" >&2; exit 32; fi',
+    '  echo "/dev/root / ext4 rw 0 0" > "' + MOUNTS + '";;',
+    '*remount,ro*)',
+    '  if [ -n "$(find "' + PROC + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
+    '  echo "/dev/root / ext4 ro 0 0" > "' + MOUNTS + '";;',
+    'esac',
 ].join('\n') + '\n');
 fs.chmodSync(MOUNT, 0o755);
 

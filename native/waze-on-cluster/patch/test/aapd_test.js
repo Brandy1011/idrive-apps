@@ -689,15 +689,14 @@ function patchdUnit(opts) {
     var mount = path.join(d, 'bin', 'mount');
     /* remount,ro fails while a process runs a file no name links any more,
      * as the kernel refuses it. */
-    fs.writeFileSync(mount, '#!' + process.execPath + '\n' + [
-        "var fs = require('fs'), path = require('path'), a = process.argv.slice(2).join(' ');",
-        "var P = " + JSON.stringify(t.proc) + ", M = " + JSON.stringify(t.mounts) + ";",
-        "if (/rw/.test(a)) fs.writeFileSync(M, '/dev/root / ext4 rw 0 0\\n');",
-        "else {",
-        "    var open = fs.readdirSync(P).some(function (p) { try { return fs.statSync(path.join(P, p, 'exe')).nlink <= 1; } catch (e) { return false; } });",
-        "    if (open) { process.stderr.write('mount: / is busy\\n'); process.exit(32); }",
-        "    fs.writeFileSync(M, '/dev/root / ext4 ro 0 0\\n');",
-        "}",
+    fs.writeFileSync(mount, [
+        '#!/bin/sh',
+        'case "$*" in',
+        '*rw*) echo "/dev/root / ext4 rw 0 0" > "' + t.mounts + '";;',
+        '*)',
+        '  if [ -n "$(find "' + t.proc + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
+        '  echo "/dev/root / ext4 ro 0 0" > "' + t.mounts + '";;',
+        'esac',
     ].join('\n') + '\n');
     fs.chmodSync(mount, 0o755);
     /* systemctl: show answers from aapd.pid (waze-on-cluster.service's

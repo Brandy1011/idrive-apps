@@ -47,6 +47,30 @@ function collect(file) {
     return fs.readFileSync(path.join(out, name, file || 'wifi.txt'), 'utf8');
 }
 
+/* the stand-in unit for logs_extra.js (WOC_LOGS_ROOT) */
+var U = path.join(dir, 'unit'), SNAP = path.join(dir, 'snapshot');
+function mk(rel, text) {
+    var f = path.join(U, rel);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, text);
+    return f;
+}
+/* aapd: a stand-in file, which the aapd patcher's status reads as no
+ * known build and prints the coding of */
+var AAPD = mk('usr/bin/aapd', 'not an aapd build\n');
+var XENV = Object.assign({}, ENV, { WOC_LOGS_ROOT: U, WOC_LOGS_SNAPSHOT: SNAP, WOC_BOOT_ID: path.join(U, 'boot_id'), WOC_AAPD: AAPD });
+
+/* The whole export and kombi-net.txt (their cases below) run in a process
+ * of their own, alongside the others. */
+var part = require('./part.js')(['local', 'net']);
+if (part.name === 'net') {
+    wholeExport();
+    kombiNet();
+    cp.execFileSync('rm', ['-rf', dir]);
+    return;
+}
+part.others.then(function (passed) { if (!passed) process.exitCode = 1; });
+
 var lines = [];
 for (var i = 0; i < 70; i++) lines.push('Nov 05 06:53:' + String(i % 60).padStart(2, '0') + '.000000 mgu kernel: DHCP[p2p-wlan0-1] - REQUEST [TX] ' + i);
 fs.writeFileSync(KERNEL, '[   11.575296] wlan_bridge: port 2(p2p-wlan0-0) entered forwarding state\n' +
@@ -177,13 +201,6 @@ console.log('ok   no band file, no P2P interface, no kernel line: each "(none)"'
 var SECRETS = ['ghp_FAKEtoken0123456789abcdefghijklmnop', 'hunter2-wifi-passphrase', 'BEGIN PRIVATE KEY', 'WBA8E9C50GK123456',
     'GK12345', '48.137154', '11.576124', 'CORE-DUMP-BYTES'];
 var VINS = ['WBA8E9C50GK123456', 'GK12345'];
-var U = path.join(dir, 'unit'), SNAP = path.join(dir, 'snapshot');
-function mk(rel, text) {
-    var f = path.join(U, rel);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, text);
-    return f;
-}
 mk('usr/bin/carplay.woc-patch.json', '{"patched":true,"proven":true,"trial":false,"ino":5,"size":3484912,"mtime":1794170822000}\n');
 mk('usr/bin/aapd.woc-patch.json', '{"patched":false,"proven":true,"ino":6,"size":7367952,"mtime":1794170823000}\n');
 /* boot recovery's state with its log, and the services' last shutdown marks */
@@ -251,10 +268,6 @@ var SQL_ARGS = path.join(dir, 'sqlite-args');
 fs.writeFileSync(path.join(bin, 'sqlite3'), '#!/bin/sh\nprintf "%s\\n" "$@" > ' + SQL_ARGS + '\n' +
     'printf "CrashKey|Timestamp|Name|CrashID|LC\\n2|2026-11-05 06:53:00|carplay|WBA8E9C50GK123456-7|41\\n1|2026-11-05 06:51:00|carplay|c1|40\\n"\n', { mode: 0o755 });
 
-/* aapd: a stand-in file, which the aapd patcher's status reads as no
- * known build and prints the coding of */
-var AAPD = mk('usr/bin/aapd', 'not an aapd build\n');
-var XENV = Object.assign({}, ENV, { WOC_LOGS_ROOT: U, WOC_LOGS_SNAPSHOT: SNAP, WOC_BOOT_ID: path.join(U, 'boot_id'), WOC_AAPD: AAPD });
 var asRoot = process.getuid && process.getuid() === 0;
 if (!asRoot) {
     fs.mkdirSync(SNAP);
@@ -469,7 +482,7 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
 /* The whole export from a stand-in unit: the tools' logs and the kept
  * journal holding identifiers, patchd answering on its logs socket; every
  * file of the archive scrubbed, patchd-logs.json and incidents.txt in it. */
-(function () {
+function wholeExport() {
     var R = path.join(dir, 'root2');
     function put(rel, text) { var f = path.join(R, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); }
     var IDS = ['WBA5R1C50KAB12345', 'AB12345', '4e:56:8d:d6:ba:f4', 'Alex Home WiFi', '203.0.113.77', 'Alex\'s iPhone', 'ghp_FAKEtoken0123456789abcdefghijklmnop'];
@@ -571,7 +584,7 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
     var listing = cp.execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n').map(function (l) { return l.replace(/^[^/]*\/?/, ''); }).filter(Boolean);
     assert.deepStrictEqual(listing, ['left-out.txt'], listing.join(' '));
     console.log('ok   a scrub out of time or missing: the archive holds only what was scrubbed, and says what is left out');
-})();
+}
 
 /* kombi-net.txt (logs_extra.js kombiNet), collected when Save logs runs: the
  * ping, strongSwan's associations and journal, the kernel's IPsec counters,
@@ -581,7 +594,7 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
  * vsomeipd journal read; not part of the snapshot taken when the Logs page
  * opens. Save logs not run by root asks patchd for it and writes patchd's
  * answer, scrubbed, into its folder; no patchd: said so. */
-(function () {
+function kombiNet() {
     function kombi(env) {
         return cp.execFileSync(process.execPath, ['-e', 'require(process.argv[1]).kombiNet(function (t) { process.stdout.write(t); })',
             path.join(CUR, 'logs_extra.js')], { env: env, encoding: 'utf8' });
@@ -630,6 +643,7 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
     var t0 = Date.now();
     var kh = kombi(Object.assign({}, XENV, NET, { WOC_NET_MS: '300' }));
     assert(/\(killed after 300 ms\)/.test(kh) && /AH SPIs: <spi>/.test(kh) && Date.now() - t0 < 10000, kh);
+    fs.writeFileSync(NET.WOC_PING, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     /* no such tools: said so */
     var kn = kombi(Object.assign({}, XENV,
         { WOC_PING: '/nonexistent/ping', WOC_STROKE: '/nonexistent/stroke', WOC_NETSTAT: '/nonexistent/netstat', WOC_JOURNALCTL: '/nonexistent/journalctl' }));
@@ -675,7 +689,7 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
     console.log('ok   kombi-net.txt: ping, IPsec associations and journal, IPsec counters, sockets to the cluster, vsomeipd\'s lines; ' +
         'fixed arguments, SPIs, keys and hex dumps left out, a hanging tool killed, a missing one said, a long journal read; ' +
         'not in the snapshot; from patchd at Save, scrubbed; no patchd said; a stopped collection kills its command');
-})();
+}
 
 /* The scrub's order: the samples last, newest first, so a scrub out of time
  * leaves out the oldest samples before anything else; 3 MiB of samples

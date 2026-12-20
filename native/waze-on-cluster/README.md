@@ -852,17 +852,17 @@ make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's sof
 
 Use `make test-fast` between edits. It always runs native tests and Clippy.
 Node targets that passed with matching inputs can be reused across worktrees
-of this clone. The keys include the patch code and helpers, individual test,
-unit files, configuration, release tags, Node version, platform, host daemons
-and supplied firmware contents. Within a run, identical firmware scans
-are shared separately for each patcher. The CarPlay, Android Auto and activation
-tests reuse compiled CLI code. One-shot install and removal hooks run
+of this clone. Each target tracks the files it reads, including helpers and
+host daemons. The runner also checks the test drivers, release tags, Node
+version, platform and supplied firmware. Matching firmware scans and compiled
+Node code can be reused between runs. The patcher tests reuse compiled CLI
+code. One-shot install and removal hooks run
 status, plan and overlay commands in process. Socket daemons run them on
 a worker to keep accepting requests.
 Tests that inject process failures and delayed reads keep their own
 subprocesses. CI and filtered runs bypass reuse.
-The boot recovery tests run their cases several at a time, each in its own
-folder and processes.
+Boot recovery, logging and capture tests run independent cases side by
+side, each with its own temporary files.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
 the named target always runs. Use `make test` for fresh verification.
 
@@ -880,12 +880,16 @@ the transition from a separate capture service to capture inside patchd.
 The weekly and manual Historical rollback compatibility workflow runs that
 matrix on synthetic inputs. For full coverage run `make test-history` with
 the firmware inputs below. Release trees are shared by Git tree ID across
-worktrees. Test workers have separate writable files and process state.
-Local caches live in `woc-release-trees` and `woc-test-results` under the
-common Git directory. They can be removed between runs.
+worktrees. Rollback workers share the stock CarPlay scan and the on-disk
+patch fixture for the duration of a run. Each worker tests its own copy.
+Local caches live in `woc-release-trees`, `woc-test-results`, `woc-test-scans`
+and `woc-node-compile-cache` under the common Git directory. They can be
+removed between runs.
 
-Host C++ builds use ccache when installed and host Cargo builds can use
-sccache. The head-unit release builds are independent of these caches.
+The host suite starts long tests early. The renderer kit and Cargo share
+Make's job pool with the other tests. Host C++ builds use ccache when
+installed and host Cargo builds can use sccache. The head-unit release
+builds are independent of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

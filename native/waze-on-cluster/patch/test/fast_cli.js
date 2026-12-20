@@ -4,7 +4,6 @@
 
 const path = require('path');
 const fs = require('fs');
-const { Worker, MessageChannel, parentPort, workerData } = require('worker_threads');
 const patch = path.dirname(__dirname);
 const commands = new Map();
 
@@ -13,7 +12,7 @@ const commands = new Map();
 function run(argv, env = process.env) {
     const file = argv[0];
     if (!commands.has(file)) {
-        const locator = require('./reuse_scan.js').cached(file, true);
+        const locator = require('./reuse_scan.js').cached(file);
         const local = require('module').createRequire(file);
         const name = './' + path.basename(file, '_patch.js') + '_locate.js';
         const load = id => id === name ? locator : local(id);
@@ -37,18 +36,23 @@ function run(argv, env = process.env) {
     return result;
 }
 
-// A worker per daemon keeps its socket responsive. Custom NODE_OPTIONS
-// fixtures replace this preload so delayed and truncated reads still use
-// real processes. Leave low-priority reads and every other command alone.
-function install() {
+// Answers the patchers' status, plan and overlay reads in this process:
+// on a worker, which keeps a daemon's socket responsive, or with oneShot
+// in this thread, for a process with no socket to service. Custom
+// NODE_OPTIONS fixtures replace this preload so delayed and truncated reads
+// still use real processes, as do all reads while the file
+// WOC_FAST_CLI_PAUSE names exists. Low-priority reads and every other
+// command are left alone.
+function install(oneShot) {
     const cp = require('child_process');
     const execFile = cp.execFile;
     const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(patch, name));
-    const hook = ['activate', 'deactivate'].includes(process.argv[2]);
+    const pause = process.env.WOC_FAST_CLI_PAUSE;
     let worker;
     cp.execFile = function (file, args, opts, cb) {
         if (file !== process.execPath || !Array.isArray(args) || !files.includes(args[0]) ||
-            !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function') {
+            !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function' ||
+            (pause && fs.existsSync(pause))) {
             return execFile.apply(this, arguments);
         }
         const timeout = () => { throw Error('Timed out running ' + args[0] + ' ' + args[1]); };
@@ -56,9 +60,9 @@ function install() {
             const error = code ? Object.assign(new Error(stderr), { code }) : null;
             cb(error, stdout, stderr);
         };
-        // One-shot hooks have no socket to service. Their parent enforces
-        // the process timeout even if a synchronous command hangs.
-        if (hook) {
+        // A synchronous command that hangs holds this thread. Whatever
+        // started this process enforces its timeout.
+        if (oneShot) {
             const deadline = performance.now() + opts.timeout;
             setImmediate(() => {
                 const result = run(args);
@@ -67,6 +71,7 @@ function install() {
             });
             return;
         }
+        const { Worker, MessageChannel } = require('worker_threads');
         if (!worker) {
             worker = new Worker(__filename, { workerData: __filename });
             worker.unref();
@@ -82,10 +87,13 @@ function install() {
     };
 }
 
-if (workerData === __filename) {
-    parentPort.on('message', ({ args, port }) => port.postMessage(run(args)));
-} else if (process.argv[1] === path.join(patch, 'patchd.js')) {
-    install();
+// A worker has no script in argv while NODE_OPTIONS preloads run, and its
+// own script later. Other processes skip worker_threads.
+if (process.argv[1] === path.join(patch, 'patchd.js')) {
+    install(['activate', 'deactivate'].includes(process.argv[2]));
+} else if (!process.argv[1] || process.argv[1] === __filename) {
+    const { workerData, parentPort } = require('worker_threads');
+    if (workerData === __filename) parentPort.on('message', ({ args, port }) => port.postMessage(run(args)));
 }
 
 function invoke(argv, env = process.env) {
@@ -97,4 +105,4 @@ function invoke(argv, env = process.env) {
     if (r.error) throw r.error;
     return { code: r.status, out: r.stdout + r.stderr };
 }
-module.exports = { run, invoke };
+module.exports = { run, invoke, install };

@@ -120,12 +120,7 @@ if (require.main === module) {
     const versions = versionsAtHand();
     if (!['all', 'latest', 'fast'].includes(mode)) throw Error('Unknown history mode: ' + mode);
     const plan = versions && mode === 'fast' ? require('./incremental.js').plan(args, bin) : { args };
-    const env = { ...process.env, NODE_COMPILE_CACHE: tmp.dir() };
-    if (plan.passes) {
-        env.WOC_PASSES = plan.passes;
-        env.WOC_SCANS = tmp.dir();
-        env.NODE_OPTIONS = '--require=' + JSON.stringify(path.join(__dirname, 'reuse_scan.js'));
-    }
+    const env = { ...process.env, NODE_COMPILE_CACHE: tmp.dir(), ...plan.env };
     if (versions && plan.args.some(a => a.startsWith('node-rollback.'))) {
         const history = prepare(mode === 'all', versions);
         env.WOC_HISTORY = path.join(tmp.dir(), 'history.json');

@@ -109,19 +109,23 @@ test-fast: daemons-host
 test-rollback:
 	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) $(ROLLBACK_RUNS)
 
+KIT_MAKE = -C $(CR) -f Makefile -f $(abspath test/kit.mk) BUILD=$(abspath $(BUILD))/kit CXX="$(HOST_CXX)"
 test-bin: $(CPP_TESTS)
-	$(MAKE) -C $(CR) test-kit-bin BUILD=$(abspath $(BUILD))/kit
+	$(MAKE) $(KIT_MAKE) test-kit-bin
 
 # The patchers, patchd and boot recovery under the umask an installer may
 # set (077): every file they replace keeps the mode its service needs.
-NODE_TESTS = locate permissions file_mode mutation undo rollback_conf patch patchd_patch patchd_activate \
-	patchd_hud patchd_profile patchd_profile_write patchd_dlt patchd_reboot patchd_wifi patchd_view patchd_problem wifi_band projection dlt_capture capture_host recovery recovery_watcher recovery_boot \
-	recovery_lock recmgr_list inmem journal_keep journal_keep_native logs collect_logs logs_fw units x86_flow aapd_locate aapd head_unit coding patch_report cinemo_view_locate cinemo_layouts_locate \
-	layouts patchd_layouts cinemo_aa_layouts_locate conf
+# Make starts goals in this order: longest first by measured time, so the
+# pool ends on short tests. The recovery suites wait on real time and
+# start apart, with the journal keeper's between them.
+SLOW_TESTS = patchd_activate.coding patch aapd.socket aapd.hooks patchd_patch patchd_dlt patchd_activate.conflicts aapd.patcher \
+	dlt_capture collect_logs patchd_activate.migration patchd_profile capture_host patch_report recovery aapd.head-unit aapd.recovery \
+	journal_keep patchd_activate.install recovery_boot aapd_locate rollback_conf
+QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_write inmem logs patchd_hud mutation conf patchd_view \
+	patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
+	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
-ACTIVATION = patchd_activate.coding patchd_activate.migration patchd_activate.conflicts patchd_activate.install
-LONG_TESTS = $(ACTIVATION) aapd.socket aapd.hooks aapd.patcher aapd.head-unit aapd.recovery recovery recovery_watcher recovery_boot patchd_patch patch
-NODE_RUNS = $(addprefix node-,$(LONG_TESTS)) $(ROLLBACK_RUNS) $(addprefix node-,$(filter-out aapd patchd_activate $(LONG_TESTS),$(NODE_TESTS)))
+NODE_RUNS = $(addprefix node-,$(SLOW_TESTS)) $(ROLLBACK_RUNS) $(addprefix node-,$(QUICK_TESTS))
 
 # Make may leave a target with a pending prerequisite until it has
 # exhausted all independent goals. A submake shares the jobserver and can
@@ -144,13 +148,17 @@ DAEMON_BIN = $(abspath $(BUILD))/cargo/host/release
 # Host tools only. The release builds retain their own clean target trees.
 RUSTC_WRAPPER ?= $(shell command -v sccache 2>/dev/null)
 HOST_CARGO = RUSTC_WRAPPER="$(RUSTC_WRAPPER)" CARGO_TARGET_DIR=$(abspath $(BUILD))/cargo/host CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 $(CARGO)
+# Cargo and rustdoc need Make's jobserver descriptors open. A literal "+"
+# would also execute Cargo during dry runs, queries and touch-only builds.
+SHORT_FLAGS = $(filter-out -%,$(firstword $(MAKEFLAGS)))
+CARGO_JOBSERVER = $(if $(or $(findstring n,$(SHORT_FLAGS)),$(findstring q,$(SHORT_FLAGS)),$(findstring t,$(SHORT_FLAGS))),,+)
 .PHONY: daemons-host
 daemons-host:
-	cd daemon && $(HOST_CARGO) build --release --locked
+	$(CARGO_JOBSERVER)cd daemon && $(HOST_CARGO) build --release --locked
 
 test-daemon: daemons-host
-	cd daemon && $(HOST_CARGO) test --release --locked
-	cd daemon && $(HOST_CARGO) clippy --release --locked --all-targets -- -D warnings
+	$(CARGO_JOBSERVER)cd daemon && $(HOST_CARGO) test --release --locked
+	$(CARGO_JOBSERVER)cd daemon && $(HOST_CARGO) clippy --release --locked --all-targets -- -D warnings
 
 DAEMON_TESTS = recovery recovery_boot recovery_watcher journal_keep journal_keep_native patchd_activate patchd_activate.coding units
 $(addprefix node-,$(DAEMON_TESTS)): daemons-host
@@ -185,7 +193,7 @@ run-linux: $(LINUX_TESTS)
 	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test: Linux only (make test-x86)')
 
 run-kit:
-	$(MAKE) -C $(CR) test-kit BUILD=$(abspath $(BUILD))/kit
+	$(MAKE) $(KIT_MAKE) woc-kit-runs
 
 test-x86:
 	$(DOCKER_IMAGE)

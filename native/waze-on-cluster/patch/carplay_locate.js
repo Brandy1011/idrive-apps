@@ -89,6 +89,7 @@ function Image(buf, elf) {
     this.dynBad = elf.dynBad;
     this.relro = elf.relro;
     this.callIndex = null;
+    this.rel32Branches = {};
     this.flows = {};
 }
 Image.prototype.va = function (off) {
@@ -137,11 +138,15 @@ Image.prototype.calls = function (start, end) {
  * segment that reach `to`. */
 Image.prototype.callers = function (to) {
     if (!this.callIndex) {
-        var idx = {}, all = this.calls(this.exec.off, this.exec.end);
-        all.forEach(function (c) { (idx[c.to] = idx[c.to] || []).push(c.at); });
+        var idx = new Map(), buf = this.buf, end = this.exec.end;
+        for (var p = buf.indexOf(0xe8, this.exec.off); p >= 0 && p + 5 <= end; p = buf.indexOf(0xe8, p + 1)) {
+            var t = this.rel(p + 1, p + 5), at = t === null ? null : idx.get(t);
+            if (at) at.push(p);
+            else if (t !== null) idx.set(t, [p]);
+        }
         this.callIndex = idx;
     }
-    return this.callIndex[to] || [];
+    return this.callIndex.get(to) || [];
 };
 
 /* The flow of function `fn` (x86_flow), once per function. */
@@ -161,15 +166,24 @@ Image.prototype.flow = function (fn) {
  * a row, or code before the first function of the table, read with every
  * byte as a possible start. */
 Image.prototype.branchesInto = function (lo, hi, calls, hole) {
-    var buf = this.buf, end = this.exec.end, out = [];
-    for (var p = this.exec.off; p + 5 <= end; p++) {
-        var c = buf[p], t;
-        if (c === 0xe9 || (calls && c === 0xe8)) t = p + 5 + buf.readInt32LE(p + 1);
-        else if (c === 0x0f && buf[p + 1] >= 0x80 && buf[p + 1] <= 0x8f && p + 6 <= end) t = p + 6 + buf.readInt32LE(p + 2);
-        else continue;
-        if (t >= lo && t <= hi) out.push({ at: p, to: t });
+    var buf = this.buf, start = this.exec.off, end = this.exec.end, out = [], cache = this.rel32Branches;
+    /* each encoding's every match, once per image: { at: [], to: [] } */
+    function branches(op, len) {
+        if (cache[op]) return cache[op];
+        var at = [], to = [];
+        for (var p = buf.indexOf(op, start); p >= 0 && p + len <= end; p = buf.indexOf(op, p + 1)) {
+            if (op === 0x0f && (buf[p + 1] < 0x80 || buf[p + 1] > 0x8f)) continue;
+            at.push(p);
+            to.push(p + len + buf.readInt32LE(p + len - 4));
+        }
+        return (cache[op] = { at: at, to: to });
     }
-    var h0 = Math.min(lo, hole ? hole[0] : lo), h1 = Math.max(hi + 1, hole ? hole[1] : hi + 1);
+    [[0xe9, 5], [0x0f, 6]].concat(calls ? [[0xe8, 5]] : []).forEach(function (o) {
+        var r = branches(o[0], o[1]);
+        for (var i = 0; i < r.at.length; i++) if (r.to[i] >= lo && r.to[i] <= hi) out.push({ at: r.at[i], to: r.to[i] });
+    });
+    out.sort(function (x, y) { return x.at - y.at; });
+    var p, h0 = Math.min(lo, hole ? hole[0] : lo), h1 = Math.max(hi + 1, hole ? hole[1] : hi + 1);
     var from = Math.max(this.exec.off, lo - 129), to = Math.min(end, hi + 127);
     function scanPiece(a, b, decode) {
         var ins = decode ? linear(buf, a, b) : null;
@@ -217,6 +231,9 @@ function scan(buf, start, end, pat) {
                 if (++runLen > bestLen) { bestLen = runLen; bestOff = runOff; }
             } else runLen = 0;
         }
+        /* 48 (REX.W) is so common a byte in code that a search starting
+         * with it is several times slower */
+        if (bestLen >= 3 && pat[bestOff] === 0x48) { bestOff++; bestLen--; }
         if (bestLen >= 2) {
             var needle = Buffer.from(pat.slice(bestOff, bestOff + bestLen));
             var last = end - plen + bestOff;
@@ -849,23 +866,32 @@ function movRdi(r) { return [r & 8 ? 0x4c : 0x48, 0x89, 0xc7 | ((r & 7) << 3)]; 
  * offset `to`. */
 function rel32(im, next, to) { var v = (im.va(to) - im.va(next)) | 0; return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]; }
 
+/* The offsets of the `lea r64,[rip+g]` (48 8d `modrm`) in the code segment.
+ * Searched from the 8d: 48 is so common a byte in code that a search
+ * starting with it is several times slower. */
+function leasTo(im, modrm, g) {
+    var buf = im.buf, out = [], base = im.va(im.exec.off) - im.exec.off, op = Buffer.from([0x8d, modrm]);
+    for (var q = buf.indexOf(op, im.exec.off + 1); q >= 0 && q + 6 <= im.exec.end; q = buf.indexOf(op, q + 1))
+        if (buf[q - 1] === 0x48 && ((base + q + 6 + buf.readInt32LE(q + 2)) >>> 0) === g) out.push(q - 1);
+    return out;
+}
+
 /* The function returning the address of the global `g`: a small one whose
  * one rip-relative lea is `lea rax,[rip+g]`, with no call before its ret.
  * { off } or { err }. */
 function getterOf(im, g) {
-    var buf = im.buf, found = [], base = im.va(im.exec.off) - im.exec.off, lea = Buffer.from([0x48, 0x8d, 0x05]);
-    for (var p = buf.indexOf(lea, im.exec.off); p >= 0 && p + 7 <= im.exec.end; p = buf.indexOf(lea, p + 1)) {
-        if (((base + p + 7 + buf.readInt32LE(p + 3)) >>> 0) !== g) continue;
+    var buf = im.buf, found = [];
+    leasTo(im, 0x05, g).forEach(function (p) {
         var fn = im.func(p);
-        if (!fn || fn.end - fn.off > 0x40 || found.indexOf(fn.off) >= 0) continue;
+        if (!fn || fn.end - fn.off > 0x40 || found.indexOf(fn.off) >= 0) return;
         var ins = linear(buf, fn.off, fn.end), ret = -1;
-        if (!ins) continue;
+        if (!ins) return;
         for (var k = 0; k < ins.length && ret < 0; k++) {
             if (ins[k].i.kind === 'exit') ret = ins[k].at;
             else if (ins[k].i.kind !== 'op' && ins[k].i.kind !== 'jcc') break;
         }
         if (ret > p) found.push(fn.off);
-    }
+    });
     return found.length === 1 ? { off: found[0] } : { err: 'ShowUI URL: URL getter ' + (found.length ? 'found ' + found.length + ' times' : 'not found') };
 }
 
@@ -987,9 +1013,7 @@ function locateShowUi(im, str, refs, inits, rela) {
     if (init.reg === null || !builtLikeAString(im, siblings, g, init.ctor, init.reg))
         return { ok: false, reason: 'ShowUI URL: the alternate display URL global not built like the other string globals' };
     /* built once: one `lea rdi,[rip+G]` anywhere */
-    var leaRdi = Buffer.from([0x48, 0x8d, 0x3d]), base = im.va(im.exec.off) - im.exec.off, builds = 0;
-    for (q = buf.indexOf(leaRdi, im.exec.off); q >= 0 && q + 7 <= im.exec.end; q = buf.indexOf(leaRdi, q + 1))
-        if (((base + q + 7 + buf.readInt32LE(q + 3)) >>> 0) === g) builds++;
+    var builds = leasTo(im, 0x3d, g).length;
     if (builds !== 1) return { ok: false, reason: 'ShowUI URL: the alternate display URL global built ' + builds + ' times (want 1)' };
     var getter = getterOf(im, g);
     if (getter.err) return { ok: false, reason: getter.err };
