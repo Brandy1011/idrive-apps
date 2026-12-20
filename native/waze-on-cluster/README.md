@@ -2,7 +2,7 @@
 
 The part of [Maps on cluster](../../apps/robertn_waze_cluster) that runs in
 the background: it puts the CarPlay or Android Auto map on the instrument
-cluster of a BMW with iDrive 7.
+cluster of a BMW with iDrive 7 or iDrive 8.
 
 You don't install or use it on its own. The Store installs it with the
 **Maps on cluster** app, and you control it from that app. Settings, what to
@@ -16,6 +16,18 @@ or Android Auto's (Google Maps), on the instrument cluster of a BMW with an
 iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
+
+On iDrive 8 (MGU21) **BMW controls the cluster**. Coding 9 (IC high)
+and 10 (IC mid) keep the built-in display. For coding 7, the tool checks
+the installed CarPlay build for BMW's configuration reader, AVB stream 15
+and a matching variant table. If those checks pass, the experimental
+in-memory change lets CarPlay offer the high display. It cannot provide
+a missing decoder, map slot or request from the cluster. Unrecognised
+builds and unreadable coding stay stock. CarPlay 23.12.3 is the firmware
+sample tested offline. See [the firmware evidence](patch/PATCH.md#carplayconf-carplay-23123).
+Android Auto stays stock on iDrive 8.
+
+The display patches, layout selection and turn cards below apply to iDrive 7.
 
 Both send the cluster map only as H.264 video, with no map data, so this is
 a video pipeline:
@@ -48,10 +60,9 @@ The Store installs it with the app `robertn_waze_cluster`; it requires
 
 **Install.** The deploy tool runs `patchd.js activate` as root. On a car
 coded `KI_KOMBI_VARIANT` 7 (`high_4_1`, as the firmware's
-`/run/variant/kombi` names it), or whose coding cannot be read (planned as
-7),
-with any carplay build whose edit sites the
-patcher finds and verifies, it plans the patch in memory and arms
+`/run/variant/kombi` names it), the patcher locates and verifies each edit
+site in the installed CarPlay build. Only iDrive 7 assumes 7 when coding
+is unreadable. If the checks pass, it plans the patch in memory and arms
 CarPlay's next start, on trial until it has run healthy on that car (see
 Boot recovery), and never stops, kills or
 restarts CarPlay: the Store shows a restart pending, the app `Status:
@@ -243,13 +254,19 @@ whether it guides (Guidance 0xFB1A: guidanceState, event 0x8002, for BMW's
 own route, and guidingProvider, event 0x8015, for CarPlay's or Android
 Auto's), and while it does the card keeps an instruction with no distance
 (the way out) through those spells and one with a distance for 2.5 s
-(`src/guided_card.h`). The arrival time, `HH:MM` in bold, over the time
-left (`12 min`, `1 h 05`) in a segment of its own after a thin divider at
-the card's right end (on the compact card the time left only where the
-road still fits), is the destination's as the navigation has it
-(Guidance's finalDestinationInfo, event 0x8005, `src/arrival.h`). Nothing
-in it says whether its hour is the car's (CarPlay's is UTC until the phone
-sends its time zone), so the card checks each payload, as it comes, against
+(`src/guided_card.h`).
+
+The arrival time at the right of the card follows iDrive's clock format
+(`2:01 PM` or `14:01`), even during navigation. The card reads the time
+unit from Vehicle's statusNewCurrentUnitsStatusExt (SOME/IP 0xB510, event
+0x802E) and uses 24-hour time until it receives a valid setting. The time
+left (`12 min`, `1 h 05`) goes below the arrival time, or beside it on the
+compact card when there is room for the road.
+
+The destination time comes from Guidance's finalDestinationInfo (event
+0x8005, `src/arrival.h`). Nothing in it says whether its hour is the car's
+(CarPlay's is UTC until the phone sends its time zone), so the card checks
+each payload, as it comes, against
 the car's own clock (KombiIF's statusShowTimeDate) plus the time left, and
 keeps the outcome until the next one: within 2 min, it shows
 it; off by a time zone's whole quarter hours, it shows the car's clock plus
@@ -288,6 +305,26 @@ HUD map steps aside while BMW's HUD lists and pop-ups show (never for route guid
 unless **Keep HUD map over BMW's pop-ups** is ticked. **Own settings for
 this driver** gives the driver profile in use its own copy of these
 settings.
+
+**The HUD on iDrive 8.** The service joins AVB stream 15 automatically
+and retries if the bus is unavailable. It rejoins after suspend. Joining
+mid-stream can leave the HUD waiting for a keyframe until the next
+stream start. Without a detectable alternate-screen connection the
+six-second fallback can also time out between sparse map updates. BMW
+starts, resizes and stops the stream. The receiver neither claims the
+cluster layer nor forces a phone app or a route. A fresh decoded frame
+is required even with a connected alternate screen. The app shows
+**Waiting for the phone** without a stream. **Shown by the cluster**
+means BMW is responsible for a live stream, without confirming visible pixels.
+
+**Cluster and HUD** mirrors the stream on the HUD at 612×352. The high
+display crop covers the standard, M road and sport safe areas (1376×790
+at 48,58 in 1920×900). It stays fixed through Check Control layout
+changes, so the map may be off centre. The mid display uses 800×460 at
+560,150 in 1920×720. Other sizes and Android Auto guidance are excluded.
+**Size** defaults to 85% of the HUD width. **Position** moves the map.
+BMW retains control of the turn box and pop-ups. Check their visibility
+and the actual HUD framing in the car before relying on this feature.
 
 **BMW's own route.** While BMW's navigation guides a route of its own, the
 map is off on the cluster and the HUD, so they show BMW's map and route,
@@ -802,13 +839,57 @@ It remounts `/` read-write only for the write.
 ### Building and testing
 
 ```sh
-make test                         # host tests
+make test-fast                    # incremental host checks for development
+make test                         # fresh host tests against the latest release
+make test-rollback                # just the rollback scenarios
+make test-history                 # fresh host tests including the historical matrix
 make test-preload                 # libwocpatch.so against a test program, with the unit's toolchain in Docker
 make test-x86                     # the C++ tests with the unit's toolchain in Docker (SSE2 paths)
 make target                       # build/target/waze-on-cluster and woc-aa-relays in Docker, imports checked
 make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemon in Docker
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
+
+Use `make test-fast` between edits. It always runs native tests and Clippy.
+Node targets that passed with matching inputs can be reused across worktrees
+of this clone. Each target tracks the files it reads, including helpers and
+host daemons. The runner also checks the test drivers, release tags, Node
+version, platform and supplied firmware. Matching firmware scans and compiled
+Node code can be reused between runs. The patcher tests reuse compiled CLI
+code. One-shot install and removal hooks run
+status, plan and overlay commands in process. Socket daemons run them on
+a worker to keep accepting requests.
+Tests that inject process failures and delayed reads keep their own
+subprocesses. CI and filtered runs bypass reuse.
+Boot recovery, logging and capture tests run independent cases side by
+side, each with its own temporary files.
+For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
+the named target always runs. Use `make test` for fresh verification.
+
+Routine rollback checks compare this checkout with the newest release tag.
+Fetch tags when updating the checkout. Two earlier patchers still create
+on-disk fixtures for recovery tests because current versions only plan in
+memory. The configuration checks read shipped defaults in a batch.
+A single Make target such as `make node-rollback.4` also uses the latest
+release. Use `make node-rollback.4 HISTORY=all` for the whole history of
+that group. Direct Node runs also default to the latest release. Use
+`HISTORY=all node patch/test/rollback_test.js` for the complete matrix.
+
+Use `make test-rollback HISTORY=all` for all tags, older release pairs and
+the transition from a separate capture service to capture inside patchd.
+The weekly and manual Historical rollback compatibility workflow runs that
+matrix on synthetic inputs. For full coverage run `make test-history` with
+the firmware inputs below. Release trees are shared by Git tree ID across
+worktrees. Rollback workers share the stock CarPlay scan and the on-disk
+patch fixture for the duration of a run. Each worker tests its own copy.
+Local caches live in `woc-release-trees`, `woc-test-results`, `woc-test-scans`
+and `woc-node-compile-cache` under the common Git directory. They can be
+removed between runs.
+
+The host suite starts long tests early. The renderer kit and Cargo share
+Make's job pool with the other tests. Host C++ builds use ccache when
+installed and host Cargo builds can use sccache. The head-unit release
+builds are independent of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

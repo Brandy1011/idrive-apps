@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Store’da Gösterge oluşturucu bileşenini güncelleyin. Gösterge haritası hâlâ kullanılabilir.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Yakınlaştırma ve dönüş kartını ayarlamak için önce Android Auto altında Yamala seçeneğini belirleyin.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Bu ayarlar uyumlu bir Android Auto yaması gerektirir. Yukarıdaki durumu kontrol edin.",
+    "Shown by the cluster": "Gösterge paneli gösteriyor",
     "map — {0} frames/s ({1})": "harita — {0} kare/sn ({1})",
     "{0}, {1} frames": "{0}, {1} kare",
     "upload cap {0} KB/s": "yükleme sınırı {0} KB/sn",

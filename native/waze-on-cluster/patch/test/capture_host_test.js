@@ -85,10 +85,10 @@ async function openCapture(send) {
 
 var PD = path.join(dir, 'patchd'), BIN = path.join(dir, 'bin'), PSOCK = path.join(PD, 'shm', 'patch.sock'), PENV = null;
 function patchd(args) { return spawn([PATCHD].concat(args || ['--dlt-capture']), PENV); }
-/* One command on patchd's socket: the reply of type ev, or null. */
-function pcmd(cmd, ev) {
+/* One command on patchd's socket (sock, else PSOCK): the reply of type ev, or null. */
+function pcmd(cmd, ev, sock) {
     return new Promise(function (resolve) {
-        var c = net.connect(PSOCK), buf = '';
+        var c = net.connect(sock || PSOCK), buf = '';
         var t = setTimeout(function () { c.destroy(); resolve(null); }, 5000);
         c.on('error', function () { clearTimeout(t); resolve(null); });
         c.on('connect', function () { c.write(JSON.stringify({ cmd: cmd }) + '\n'); });
@@ -104,6 +104,45 @@ function pcmd(cmd, ev) {
             }
         });
     });
+}
+
+/* 10. A capture failing at every start: its lines go to the journal and
+ * the logs reply's "capture" (at most 40), not to patchd's own log, which
+ * the app shows and replays to each new client. A patchd, capture and
+ * files of its own, run alongside the other cases. */
+async function failingCapture() {
+    var d = path.join(dir, 'f'), sock = path.join(d, 'shm', 'patch.sock'), cap = path.join(d, 'capture');
+    fs.mkdirSync(path.join(cap, 'state.json'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'state'));
+    fs.writeFileSync(path.join(d, 'systemctl'), '#!/bin/sh\necho inactive\n', { mode: 0o755 });
+    var p = spawn([PATCHD, '--dlt-capture'], Object.assign({}, PENV, {
+        WOC_PATCH_SOCK: sock, WOC_STATE_DIR: path.join(d, 'state'), WOC_LOCAL_CONF: path.join(d, 'state', 'local.conf'),
+        WOC_REMOUNT_LOCK: path.join(d, 'remount.lock'), WOC_RECOVERY_STATE: path.join(d, 'recovery.json'),
+        WOC_CAPTURE_DIR: cap, WOC_CAPTURE_SOCK: path.join(cap, 'control.sock'), WOC_DLT_SOCKET: path.join(d, 'no-ctrl'),
+        WOC_CAPTURE_UNIT: path.join(d, 'no-unit'), WOC_SYSTEMCTL: path.join(d, 'systemctl') }));
+    await until(function () { return (p.out.match(/dlt-capture: .*starts again/g) || []).length >= 70; }, 30000);
+    var lr = await pcmd('logs', 'logs', sock);
+    var backlog = await (function () {
+        return new Promise(function (resolve) {
+            var c = net.connect(sock), buf = '', lines = [];
+            c.setEncoding('utf8');
+            c.on('data', function (d) {
+                buf += d;
+                var i;
+                while ((i = buf.indexOf('\n')) >= 0) { try { var m = JSON.parse(buf.slice(0, i)); if (m.ev === 'log') lines.push(m.line); } catch (e) {} buf = buf.slice(i + 1); }
+            });
+            c.on('error', function () {});
+            setTimeout(function () { c.destroy(); resolve(lines); }, 700);
+        });
+    })();
+    ok('a capture failing 70 times: patchd\'s own log keeps its lines, none of the capture\'s',
+        (p.out.match(/dlt-capture: .*starts again/g) || []).length >= 70 && !!lr && lr.patchd.some(function (l) { return /patchd listening on/.test(l); }) &&
+        !lr.patchd.some(function (l) { return /dlt-capture|DLT capture/.test(l); }), String(JSON.stringify(lr && lr.patchd)).slice(-400));
+    ok('the app\'s backlog on connect has patchd\'s lines, none of the capture\'s', backlog.some(function (l) { return /patchd listening on/.test(l); }) &&
+        !backlog.some(function (l) { return /dlt-capture|DLT capture/.test(l); }), JSON.stringify(backlog).slice(-300));
+    ok('the logs reply (Save logs) has the capture\'s own lines, the newest 40', !!lr && Array.isArray(lr.capture) && lr.capture.length === 40 &&
+        lr.capture.every(function (l) { return /dlt-capture|DLT capture/.test(l); }), String(JSON.stringify(lr && lr.capture)).slice(-300));
+    p.kill('SIGKILL'); await p.done;
 }
 
 (async function () {
@@ -132,6 +171,7 @@ function pcmd(cmd, ev) {
         WOC_CAPTURE_UNIT: CAPTURE_UNIT, WOC_SYSTEMCTL: path.join(BIN, 'systemctl'),
         WOC_CAPTURE_RECHECK_MS: '200',
     });
+    var failing = failingCapture();
 
     /* 1. Hosted: the same protocol and lifecycle. */
     var h = hostDaemon();
@@ -284,37 +324,6 @@ function pcmd(cmd, ev) {
     fs.writeFileSync(UNIT_STATE, 'inactive\n');
     ok('the unit\'s ExecStopPost restores its capture', state().state === 'closed' && !tcpOpen(), JSON.stringify(state()));
 
-    /* 10. A capture failing at every start: its lines go to the journal and
-     * the logs reply's "capture" (at most 40), not to patchd's own log, which
-     * the app shows and replays to each new client. */
-    fs.unlinkSync(STATE);
-    fs.mkdirSync(STATE);
-    p = patchd();
-    await until(function () { return (p.out.match(/dlt-capture: .*starts again/g) || []).length >= 70; }, 30000);
-    var lr = await pcmd('logs', 'logs');
-    var backlog = await (function () {
-        return new Promise(function (resolve) {
-            var c = net.connect(PSOCK), buf = '', lines = [];
-            c.setEncoding('utf8');
-            c.on('data', function (d) {
-                buf += d;
-                var i;
-                while ((i = buf.indexOf('\n')) >= 0) { try { var m = JSON.parse(buf.slice(0, i)); if (m.ev === 'log') lines.push(m.line); } catch (e) {} buf = buf.slice(i + 1); }
-            });
-            c.on('error', function () {});
-            setTimeout(function () { c.destroy(); resolve(lines); }, 700);
-        });
-    })();
-    ok('a capture failing 70 times: patchd\'s own log keeps its lines, none of the capture\'s',
-        (p.out.match(/dlt-capture: .*starts again/g) || []).length >= 70 && !!lr && lr.patchd.some(function (l) { return /patchd listening on/.test(l); }) &&
-        !lr.patchd.some(function (l) { return /dlt-capture|DLT capture/.test(l); }), String(JSON.stringify(lr && lr.patchd)).slice(-400));
-    ok('the app\'s backlog on connect has patchd\'s lines, none of the capture\'s', backlog.some(function (l) { return /patchd listening on/.test(l); }) &&
-        !backlog.some(function (l) { return /dlt-capture|DLT capture/.test(l); }), JSON.stringify(backlog).slice(-300));
-    ok('the logs reply (Save logs) has the capture\'s own lines, the newest 40', !!lr && Array.isArray(lr.capture) && lr.capture.length === 40 &&
-        lr.capture.every(function (l) { return /dlt-capture|DLT capture/.test(l); }), String(JSON.stringify(lr && lr.capture)).slice(-300));
-    p.kill('SIGKILL'); await p.done;
-    fs.rmdirSync(STATE);
-
     /* 11. One restore at a time: a capture left open (its daemon killed),
      * then a daemon that starts and is stopped while its start's restore
      * waits for the DLT daemon: one mode request reaches the daemon. */
@@ -354,6 +363,7 @@ function pcmd(cmd, ev) {
     ok('the registered-client check: a promise, the dlt-daemon found first checked again, /proc not scanned again',
         r.code === 0 && /result true true/.test(probe.out), JSON.stringify(r) + ' ' + probe.out);
 
+    await failing;
     process.stdout.write(fails ? ('\n' + fails + ' check(s) failed\n') : '\nall checks passed\n');
     process.exit(fails ? 1 : 0);
 })().catch(function (e) { process.stdout.write('FAIL ' + (e.stack || e) + '\n'); process.exit(1); });

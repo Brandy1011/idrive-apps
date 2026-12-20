@@ -24,6 +24,7 @@ const crypto = require('crypto');
 const cp = require('child_process');
 const tmp = require('./tmp.js');
 const watcher = require('./watcher.js');
+const { inTurn } = require('./in_turn.js');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,6 +58,7 @@ show)
     if [ -e "$D/stopping" ]; then printf 'ActiveState=active\\nJob=\\n\\nActiveState=inactive\\nJob=\\n'; else printf 'ActiveState=inactive\\nJob=\\n\\nActiveState=inactive\\nJob=\\n'; fi
     exit 0
   fi
+  while [ -e "$D/hold-probe" ]; do sleep 0.02; done
   first=1
   for u in "$@"; do
     case "$u" in -p) break;; esac
@@ -214,7 +216,8 @@ function world(impl, opts) {
         w.child = cp.spawn(c.file, c.args, { env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
         w.child.stdout.on('data', (d) => { w.out += d; });
         w.child.stderr.on('data', (d) => { w.out += d; });
-        w.exit = new Promise((r) => w.child.on('exit', (code, signal) => r({ code, signal })));
+        /* once its output is read too */
+        w.exit = new Promise((r) => w.child.on('close', (code, signal) => r({ code, signal })));
     };
     w.stop = async () => {
         w.child.kill('SIGTERM');
@@ -314,7 +317,11 @@ test('a proven patch: the first crash starts carplay again, the second in the sa
     await sleep(200);
     w.ends('carplay', 'run-1', 4001, 'crash');
     await until(() => w.started().length === 1, 9000, 'the first start');
-    await until(() => w.calls().filter((c) => /^show carplay\.service .*InvocationID/.test(c)).length >= 3, 5000, 'the new run probed');
+    // Probes of the first run can outnumber those of the new one under load.
+    await until(() => {
+        const calls = w.calls(), start = calls.indexOf('start carplay.service');
+        return start >= 0 && calls.slice(start + 1).some(c => /^show carplay\.service .*InvocationID/.test(c));
+    }, 5000, 'the new run probed');
     await sleep(200);
     w.ends('carplay', 'run-2', 4002, 'crash');
     await until(() => { const r = w.record(); return r && r.enabled === false; }, 5000, 'turned off');
@@ -420,9 +427,15 @@ test('the state file cannot be written: a crash turns the patch off at once', as
 test('a stop as it starts: it ends cleanly, the boot decision made or not begun', async (w) => {
     w.inmem({ proven: true, trial: false });
     w.runs('carplay', 'run-1', 4001);
+    // Stop both implementations before the first probe can mark the run
+    // as observed. The shutdown-state query must still be able to answer.
+    fs.writeFileSync(w.p('hold-probe'), '');
     w.start();
-    await until(() => w.calls().length > 0, 8000, 'the watcher started');
-    assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
+    try {
+        await w.probed();
+        assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
+    } finally { fs.unlinkSync(w.p('hold-probe')); }
+    assert.strictEqual(w.state('carplay').arm.ran, false);
     assert(w.armed() && w.record().enabled === true, 'nothing turned off');
 }, { sameLog: false });
 
@@ -495,11 +508,12 @@ test('the state lock held by a live process is taken over after 2 s, by a dead o
     await w.probed();
     await sleep(200);
     const holder = cp.spawn('sleep', ['30']);
-    fs.writeFileSync(w.p('shm', 'boot-recovery.json.lock'), String(holder.pid));
+    /* taken as a holder takes it: not while the watcher holds it */
+    await until(() => { try { fs.writeFileSync(w.p('shm', 'boot-recovery.json.lock'), String(holder.pid), { flag: 'wx' }); return true; } catch (e) { return false; } }, 5000, 'the lock');
     w.ends('carplay', 'run-1', 4001, 'crash');
     await until(() => { const s = w.state('carplay'); return s && s.arm && s.arm.crashes === 1; }, 8000, 'the crash counted');
+    await until(() => /boot-recovery\.json\.lock held by \d+ for 2000 ms: taken over/.test(w.out), 8000, 'the takeover logged');
     holder.kill();
-    assert(/boot-recovery\.json\.lock held by \d+ for 2000 ms: taken over/.test(w.out), w.out);
     fs.writeFileSync(w.p('shm', 'aa-boot-recovery.json.lock'), '999999');
     assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
 }, { recmgr: false });
@@ -619,11 +633,11 @@ async function main() {
     if (impls.length < 2) console.log('note: WOC_WATCHER unset: recovery.js\'s watcher only');
     const only = process.env.TEST_ONLY;
     let failed = 0, ran = 0;
-    for (const c of cases.filter((x) => !only || x.name.indexOf(only) >= 0)) {
-        ran++;
+    async function run(c) {
         try {
-            const results = [];
-            for (const impl of impls) {
+            // Each implementation has its own files and fake services. Both
+            // must finish cleanup before the case reports, even after a failure.
+            const runs = await Promise.allSettled(impls.map(async impl => {
                 const w = world(impl, c.opts);
                 try { await c.fn(w); } catch (e) { throw new Error(impl.name + ": " + (e && e.message) + "\n--- its log:\n" + w.out); } finally {
                     if (w.child && w.child.exitCode === null && w.child.signalCode === null) w.child.kill('SIGKILL');
@@ -631,15 +645,21 @@ async function main() {
                 const o = outcome(w);
                 /* where the stop lands depends on how fast each starts: what it wrote must agree, not what it said */
                 if (c.opts && c.opts.sameLog === false) delete o.log;
-                results.push({ name: impl.name, outcome: o });
-            }
+                return { name: impl.name, outcome: o };
+            }));
+            const results = runs.map(run => {
+                if (run.status === 'rejected') throw run.reason;
+                return run.value;
+            });
             for (let i = 1; i < results.length; i++)
                 assert.deepStrictEqual(results[i].outcome, results[0].outcome, results[i].name + ' differs from ' + results[0].name);
-            console.log('ok   ' + c.name);
-        } catch (e) {
-            failed++;
-            console.log('FAIL ' + c.name + '\n     ' + (e && e.stack));
-        }
+            return null;
+        } catch (e) { return e; }
+    }
+    for await (const [c, error] of inTurn(cases.filter((x) => !only || x.name.indexOf(only) >= 0), run)) {
+        ran++;
+        if (error) failed++;
+        console.log(error ? 'FAIL ' + c.name + '\n     ' + (error && error.stack) : 'ok   ' + c.name);
     }
     if (!only) {
         try { const r = await starterDiesWithWatcher(); console.log('ok   the boot decision\'s Node process ends with a watcher killed outright: ' + r); ran++; }

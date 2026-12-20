@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Uppdatera Kombiinstrumentets renderare i Store. Kartan i kombiinstrumentet är kvar.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Välj först Patcha under Android Auto. Justera sedan zoom och svängkort.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Dessa inställningar kräver en kompatibel Android Auto-patch. Kontrollera statusen ovan.",
+    "Shown by the cluster": "Visas av instrumentpanelen",
     "map — {0} frames/s ({1})": "karta — {0} bilder/s ({1})",
     "{0}, {1} frames": "{0}, {1} bilder",
     "upload cap {0} KB/s": "uppladdningsgräns {0} KB/s",

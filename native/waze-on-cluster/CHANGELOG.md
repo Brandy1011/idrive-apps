@@ -7,6 +7,28 @@ phone keeps its own cards in and scaled to fill the cluster, so the
 manoeuvre, junction and lane cards show alone and as large as they get,
 without the map around them. `src_crop` takes several crops, one per
 picture size, so Android Auto's stays.
+## 0.18.5
+
+Maps on cluster checks CarPlay and Android Auto compatibility faster.
+
+## 0.18.4
+
+The turn card shows arrival times in iDrive's 12-hour or 24-hour format,
+even when you change the setting during navigation.
+
+## 0.18.3
+
+The boot check waits for an ongoing restore to finish if a stop arrives
+as soon as the restore starts.
+
+## 0.18.2
+
+On iDrive 8, the experimental HUD map follows the CarPlay cluster stream.
+Cars coded 9 or 10 keep BMW's built-in display. For coding 7, the tool
+checks the installed CarPlay build for a compatible display and variant
+table before offering the high display to the phone. The cluster still
+decides when to request it. Save logs includes the stream requests.
+
 ## 0.18.1
 
 Maps on cluster can switch between the centred CarPlay map and the wider

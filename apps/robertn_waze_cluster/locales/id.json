@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Perbarui Perender panel instrumen di Store. Peta di panel instrumen tetap dapat digunakan.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Pilih Terapkan patch di bagian Android Auto untuk mengatur zoom dan kartu belokan.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Pengaturan ini memerlukan patch Android Auto yang sesuai. Periksa status di atas.",
+    "Shown by the cluster": "Ditampilkan oleh panel instrumen",
     "map — {0} frames/s ({1})": "peta — {0} bingkai/dtk ({1})",
     "{0}, {1} frames": "{0}, {1} bingkai",
     "upload cap {0} KB/s": "batas unggah {0} KB/dtk",

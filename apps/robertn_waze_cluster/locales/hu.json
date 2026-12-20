@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Frissítse a Műszerfal-megjelenítőt a Store-ban. A térkép továbbra is elérhető a műszerfalon.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "A nagyítás és a kártya beállításához válassza az Android Auto alatt a Javítás alkalmazása lehetőséget.",
     "These settings need a compatible Android Auto patch. Check the status above.": "A beállításokhoz kompatibilis Android Auto-javítás kell. Ellenőrizze fent az állapotot.",
+    "Shown by the cluster": "A műszerfal jeleníti meg",
     "map — {0} frames/s ({1})": "térkép — {0} képkocka/s ({1})",
     "{0}, {1} frames": "{0}, {1} képkocka",
     "upload cap {0} KB/s": "feltöltési korlát {0} KB/s",

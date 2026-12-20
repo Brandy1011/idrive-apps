@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.18.101",
+  "version": "0.18.501",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster",
   "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
@@ -11,7 +11,8 @@
   },
   "uninstallable": true,
   "mguHmi": [
-    "ID7"
+    "ID7",
+    "ID8"
   ],
   "activate": [
     "node",
@@ -28,7 +29,7 @@
       "path": "waze-on-cluster",
       "from": "files/waze-on-cluster",
       "mode": "0755",
-      "sha256": "6f11a876c280d5d8c2c6e00b557f176747b7446786e5059dd1bb0f1fc75a9bd7"
+      "sha256": "62e6e0373792ade6706fcb42575a7d2ed7db9ccd1173603b8454741344d99dd0"
     },
     {
       "path": "woc-aa-relays",
@@ -58,19 +59,19 @@
       "path": "waze-on-cluster.conf",
       "from": "files/waze-on-cluster.conf",
       "mode": "0644",
-      "sha256": "96badc5ca7bb5ceb8dde92607616338ca9c383cfcc9b65e2b37e7496aeb6c2c6"
+      "sha256": "73be2427f99b866b684d071c0f10e88687cb3d9a54c15d064ea0cc34b31312cc"
     },
     {
       "path": "carplay_patch.js",
       "from": "files/carplay_patch.js",
       "mode": "0644",
-      "sha256": "acb24c7ebb6ff4571f1908a479ebaed129e218daaa93d9bf7173a93be3d976af"
+      "sha256": "ecc53a739ebc69bb0038322b4e99da440b85b416f9c4cea91d31ffc11f87ff46"
     },
     {
       "path": "carplay_locate.js",
       "from": "files/carplay_locate.js",
       "mode": "0644",
-      "sha256": "731ae0beb78d78b6d7c6c25c7abb5b03596032b26901e5f18d81f16a1d1f8fb7"
+      "sha256": "d98820380862a635840bb937f6b7c460744db24c935b485d9e8e10d49d90332d"
     },
     {
       "path": "cinemo_view_locate.js",
@@ -100,7 +101,7 @@
       "path": "aapd_patch.js",
       "from": "files/aapd_patch.js",
       "mode": "0644",
-      "sha256": "00831e895c6eed70c2c543dde394a31bf37d10332450942764cfc5b68d2fa729"
+      "sha256": "8583facf70eeb00aa02d0569c8708c8d935bd8134627a533ce3b7ed872150c0f"
     },
     {
       "path": "aapd_locate.js",
@@ -124,19 +125,19 @@
       "path": "coding.js",
       "from": "files/coding.js",
       "mode": "0644",
-      "sha256": "ccf03ce82e5cfe55a1f203c7ca13455c967198d80825a7da6ce0bb49877f796f"
+      "sha256": "2f4b4b45325a3669ccdae4becf0e2f04c4cf5c3a353a2d995269c8fd02152145"
     },
     {
       "path": "patchd.js",
       "from": "files/patchd.js",
       "mode": "0644",
-      "sha256": "93a83341bd598b9c9c6e4610644c06e9a7866c1f0230d40f16e67eb72d24f1dc"
+      "sha256": "0986e1c6e3b1b4442b241efc1a0b64cb35b613b8be0c31aad9a948e12b3f53c5"
     },
     {
       "path": "recovery.js",
       "from": "files/recovery.js",
       "mode": "0644",
-      "sha256": "23bcb4e783d4b3f916b7fb126b5038d905c1b84628e9ef5295e5972d47cc2c75"
+      "sha256": "b793c7af64815db13f6280d1d33b36fe15cbc35eb9e5da8b754753cfd2284a7f"
     },
     {
       "path": "inmem.js",
@@ -148,7 +149,7 @@
       "path": "libwocpatch.so",
       "from": "files/libwocpatch.so",
       "mode": "0644",
-      "sha256": "5398daf7c1494960dc63b2a46f0df770a65e51fcd0c0e414c8980c4a8e86b834"
+      "sha256": "ce9659118396864de29b4fbeab034e50e9504bc4542f33cde1df293ca601c740"
     },
     {
       "path": "patch_record.js",
@@ -184,7 +185,7 @@
       "path": "head_unit.js",
       "from": "files/head_unit.js",
       "mode": "0644",
-      "sha256": "591ef7248908db7dc85a2e492c4dfd848d0bc7af11230ac93bb131c5ed190c54"
+      "sha256": "ddf3f49613dc2ebbb27a732030f8483078d122b4ed7e92feb5d7e84c1ca1567d"
     },
     {
       "path": "boot_id.js",
@@ -274,7 +275,7 @@
       "path": "collect-logs.sh",
       "from": "files/collect-logs.sh",
       "mode": "0755",
-      "sha256": "31f46ed9a583064a31d769f25f7dc9a0ddb766ad3a8670b0b6763fa3543dc83a"
+      "sha256": "a9f0532250bb318985e57346ae68f247137a8f28108a2ee8f9f5991b32460979"
     },
     {
       "path": "LICENSE",

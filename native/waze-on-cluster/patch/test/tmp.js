@@ -39,7 +39,7 @@ var WATCHER = [
 
 function savePids() {
     var list = [];
-    children.forEach(function (c) { if (c.pid) list.push(c.pid); });
+    children.forEach(function (c) { list.push(c.pid); });
     try { fs.writeFileSync(path.join(root(), '.pids'), list.join('\n') + '\n'); } catch (e) {}
 }
 
@@ -68,6 +68,8 @@ function dir() {
 
 cp.spawn = function () {
     var c = spawn.apply(this, arguments);
+    // Failed spawns can have a handle but no process to signal.
+    if (!c.pid) return c;
     children.add(c);
     c.once('exit', function () { children.delete(c); savePids(); });
     savePids();

@@ -1643,6 +1643,9 @@ function runBoot(name) {
     }
     rec = new Recovery({ target: t, bootStep: true, restore: function (fails, cb, why) { restoreTarget(t, true, fails, cb, BOOT_LOCK_WAIT_MS, why); },
         repairModes: function (cb) { repairModes(t, BOOT_LOCK_WAIT_MS, cb); } });
+    /* startBoot can launch the remount before it returns. A stop from
+     * that point on must wait until the restore has finished. */
+    process.on('SIGTERM', function () { rec.whenRestored(exitBoot); });
     rec._bootMtimes = mtimes;
     function done(r) {
         log(t.name + ' boot check: ' + r.action + (r.patch ? ' (' + r.patch + ' patch, ' + r.fails + ' failed)' : '') +
@@ -1676,8 +1679,6 @@ function runBoot(name) {
             }, BOOT_CODING_WAIT_MS, BOOT_PLAN_MS);
         });
     });
-    /* A stop mid-restore lets the restore finish (it exits then). */
-    process.on('SIGTERM', function () { rec.whenRestored(exitBoot); });
 }
 
 /* A patch in memory whose plan is still to be made (inmem.js planFailed: a
@@ -1739,7 +1740,8 @@ function codingMoved(name, cb) {
     var coding = require('./coding.js'), was = typeof rec.coding === 'number' ? rec.coding : 7;
     coding.settled(undefined, function (cd) {
         var cur = inmem.readRecord(name);
-        if (cd.err || coding.NUMBER[cd.kombi] === was || !usable(cur) || cur.planSha256 !== rec.planSha256) { cb(false); return; }
+        if ((cd.err ? headUnit.generation() !== 8 : coding.NUMBER[cd.kombi] === was) || !usable(cur) || cur.planSha256 !== rec.planSha256) { cb(false); return; }
+        if (cd.err) cd = { kombi: 'unreadable' };
         var wasName = Object.keys(coding.NUMBER).filter(function (n) { return coding.NUMBER[n] === was; })[0] || 'KI_KOMBI_VARIANT ' + was;
         log(name + ': the patch was planned for ' + wasName + ' and the car reads ' + cd.kombi + ': planned again for it');
         try {

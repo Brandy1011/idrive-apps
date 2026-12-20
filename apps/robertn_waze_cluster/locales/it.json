@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aggiorna Renderer del quadro nello Store. La mappa nel quadro resta disponibile.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Seleziona Applica patch in Android Auto per regolare lo zoom e la scheda di svolta.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Queste impostazioni richiedono una patch Android Auto compatibile. Controlla lo stato sopra.",
+    "Shown by the cluster": "Mostrata dal quadro strumenti",
     "map — {0} frames/s ({1})": "mappa — {0} fotogrammi/s ({1})",
     "{0}, {1} frames": "{0}, {1} fotogrammi",
     "upload cap {0} KB/s": "limite di upload {0} KB/s",

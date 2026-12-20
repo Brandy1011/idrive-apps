@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikácii Store aktualizujte Vykresľovanie prístrojovej dosky. Mapa na nej zostáva dostupná.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "V časti Android Auto vyberte Použiť opravu. Potom môžete nastaviť priblíženie a kartu odbočenia.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Tieto nastavenia vyžadujú podporovanú opravu Android Auto. Skontrolujte stav vyššie.",
+    "Shown by the cluster": "Zobrazuje prístrojový panel",
     "map — {0} frames/s ({1})": "mapa — {0} snímok/s ({1})",
     "{0}, {1} frames": "{0}, {1} snímok",
     "upload cap {0} KB/s": "limit odosielania {0} KB/s",

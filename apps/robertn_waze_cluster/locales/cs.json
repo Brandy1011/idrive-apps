@@ -161,6 +161,7 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikaci Store aktualizujte Renderer přístrojového štítu. Mapa na štítu je dál dostupná.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Nejprve v části Android Auto zvolte Použít opravu. Pak lze nastavit přiblížení a kartu odbočení.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Nastavení vyžaduje kompatibilní opravu Android Auto. Zkontrolujte stav výše.",
+    "Shown by the cluster": "Zobrazuje přístrojový panel",
     "map — {0} frames/s ({1})": "mapa — {0} snímků/s ({1})",
     "{0}, {1} frames": "{0}, {1} snímků",
     "upload cap {0} KB/s": "limit odesílání {0} KB/s",
