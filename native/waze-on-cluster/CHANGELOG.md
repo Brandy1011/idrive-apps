@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The turn card shows arrival times in iDrive's 12-hour or 24-hour format,
+even when you change the setting during navigation.
+
 ## 0.18.3
 
 The boot check waits for an ongoing restore to finish if a stop arrives

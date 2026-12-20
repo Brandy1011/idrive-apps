@@ -67,7 +67,7 @@ struct Maneuver {
     int exit_deg = 0;
     std::string distance;   /* as shown: "200 m" */
     std::string road;       /* the road after the manoeuvre, or its description */
-    std::string arrival;    /* the arrival time at the destination, "HH:MM"; "" none */
+    std::string arrival;    /* the destination time in iDrive's format, "14:01" or "2:01 PM"; "" none */
     std::string remaining;  /* the time left to it, "12 min", "1 h 05"; only with arrival */
 
     bool operator==(const Maneuver &o) const

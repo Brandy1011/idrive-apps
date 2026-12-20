@@ -401,7 +401,18 @@ void render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compac
      * text left of the divider ends before it. No arrival time: no segment. */
     const int text_end = (int)kTurnCardW - 12, gap = 10;
     int arrival_w = 0, left_w = 0;
-    const std::vector<CardRun> arrival = card_line(df, m.arrival, 100, &arrival_w);
+    const size_t space = m.arrival.find(' ');
+    std::vector<CardRun> arrival = card_line(df, m.arrival.substr(0, space), 100, &arrival_w);
+    /* AM/PM in the road font leaves room for the road and time left. */
+    if (space != std::string::npos) {
+        int suffix_w = 0;
+        arrival_w += 4;
+        for (CardRun run : card_line(rf, m.arrival.substr(space + 1), 40, &suffix_w)) {
+            run.x16 += arrival_w * 16;
+            arrival.push_back(run);
+        }
+        arrival_w += suffix_w;
+    }
     std::vector<CardRun> left = arrival.empty() ? std::vector<CardRun>() : card_line(rf, m.remaining, 100, &left_w);
     auto divider = [&](int x, int y0, int y1) {
         for (int y = y0; y < y1; y++)

@@ -100,9 +100,10 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
 - **Turn card** puts the next manoeuvre, arrival time and time left **At
-  the top** (the CarPlay default) or **Below the arrow**. Choose **Off**
-  to hide this card. Android Auto draws its own, so ours shows over it
-  only once you choose a place.
+  the top** (the CarPlay default) or **Below the arrow**. The arrival time
+  follows iDrive's 12-hour or 24-hour clock. Choose **Off** to hide this
+  card. Android Auto draws its own, so ours shows over it only once you
+  choose a place.
 - On supported CarPlay setups, **From map app (CarPlay)** gives the phone
   a wider area and lets the app draw its own directions. Each app decides
   what to show. The card can cover more of the map, Waze may omit it and
