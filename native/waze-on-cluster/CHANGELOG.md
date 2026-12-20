@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.5
+
 Maps on cluster checks CarPlay and Android Auto compatibility faster.
 
 ## 0.18.4
