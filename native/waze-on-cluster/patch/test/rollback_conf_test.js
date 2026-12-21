@@ -147,7 +147,7 @@ var ENV = Object.assign({}, process.env, {
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var hookCode = null;   /* the last hook's exit code */
 function hook(which) {
-    var r = cp.spawnSync(process.execPath, [PATCHD, which], { encoding: 'utf8', env: ENV, timeout: 60000 });
+    var r = require('./fast_cli.js').hook(which, ENV, 60000);
     hookCode = r.status;
     return (r.stdout || '') + (r.stderr || '');
 }
@@ -235,7 +235,10 @@ var ON = 'hosted_vpp_scale = 1\nalways_packed = 1\n';
     var LOCAL0 = USER + 'always_packed = 1\n';
     set(LOCAL0, null);
     fs.mkdirSync(LOCAL + '.tmp');
+    var refusedDir = path.join(dir, 'refused');
+    ENV.WOC_PATCH_SOCK = path.join(refusedDir, 'patch.sock');
     out = hook('deactivate');
+    ENV.WOC_PATCH_SOCK = SOCK;
     ok('the local conf cannot be written: the removal refused, the local conf as it was',
         hookCode !== 0 && read(LOCAL) === LOCAL0 && /could not be moved/.test(out), hookCode + ' ' + out.slice(-300));
     fs.rmdirSync(LOCAL + '.tmp');
@@ -247,6 +250,9 @@ var ON = 'hosted_vpp_scale = 1\nalways_packed = 1\n';
     out = hook('activate');
     check('the move cut short between its writes', USER, null, out);
     fs.rmdirSync(FEATURES + '.tmp');
+    /* Check after the next hook so that an early reply cannot hide a
+     * removal continuing past the refusal. */
+    ok('a refused removal never creates its socket directory', !fs.existsSync(refusedDir));
 
     /* 5. A car with a local conf: the owner's settings (a target, a frame
      * rate), the app's map settings and an opt-in key, which releases up to

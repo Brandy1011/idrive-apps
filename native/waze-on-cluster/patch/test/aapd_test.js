@@ -233,7 +233,7 @@ if (selected('patcher')) (function patcherTests() {
     ok('no ready start: status names why, the build known', /^readystart:\s+UNKNOWN \(/m.test(nrs) && /^known:\s+yes/m.test(nrs), nrs);
     r = plan(nr);
     ok('no ready start: planned without it, the other edits all there, revision 2, record 3', r.code === 0 && r.sum && JSON.stringify(r.sum.edits) === JSON.stringify(['gate', 'selfstart-call', 'selfstart-guard', 'screen']) &&
-        r.sum.rev === 2 && r.sum.record === 3 && sha(nr.bin) === sha(nrb), r.out);
+        r.sum.rev === 2 && r.sum.record === 3 && fs.readFileSync(nr.bin).equals(nrb), r.out);
     var nro = patcher(nr, ['overlay', '--plan', r.plan, '--conf-copy', r.copy]).out;
     ok('no ready start: the overlay reads the plan patched, the ready start not applied', /^readystart:\s+NOT APPLIED \(/m.test(nro) && /^gate:\s+PATCHED$/m.test(nro) &&
         /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> /m.test(nro) && /^overlay:\s+ok$/m.test(nro), nro);
@@ -266,7 +266,7 @@ if (selected('patcher')) (function patcherTests() {
         fs.writeFileSync(u.bin, b);
         var x = plan(u), text = x.code === 0 ? fs.readFileSync(x.plan, 'utf8') : '';
         ok('the ready start with ' + m[0] + ': planned without it at revision 2, nothing written there', x.code === 0 && x.sum.rev === 2 &&
-            !/\nedit readystart /.test(text) && /\nedit selfstart-guard /.test(text) && sha(u.bin) === sha(b), x.out);
+            !/\nedit readystart /.test(text) && /\nedit selfstart-guard /.test(text) && fs.readFileSync(u.bin).equals(b), x.out);
     });
 
     /* A site the locator does not find (aapd_locate_test.js perturbs each):
@@ -276,7 +276,7 @@ if (selected('patcher')) (function patcherTests() {
     fs.writeFileSync(nf.bin, nb);
     r = plan(nf, ['--unproven']);
     ok('a site not found: the plan refused with the reason, nothing written', r.code === 1 && /refusing: gate: variant check not found/.test(r.out) &&
-        sha(nf.bin) === sha(nb) && !fs.existsSync(r.plan), r.out);
+        fs.readFileSync(nf.bin).equals(nb) && !fs.existsSync(r.plan), r.out);
     var nfStatus = status(nf);
     ok('a site not found: status says which', /known:\s+NO — gate: variant check not found/.test(nfStatus) && /gate:\s+UNKNOWN/.test(nfStatus), nfStatus);
     /* aapd's config path string is no site: a build without it, or with it
@@ -296,7 +296,7 @@ if (selected('patcher')) (function patcherTests() {
      ['a code byte away from the sites', (function () { var b = Buffer.from(SRC); b[0x1000] ^= 1; return b; })(), /^differs:\s+loaded segment 1 \(r-x, file 0x0-0x[0-9a-f]+\)$/m]].forEach(function (m) {
         var u = unit(m[1]), x = plan(u), s = status(u), pr = patcher(u, ['probe']).out;
         ok('aapd 22.39.3 with ' + m[0] + ': status pristine, planned, aapd untouched', /known:\s+yes, pristine/.test(s) && x.code === 0 && fs.existsSync(x.plan) &&
-            sha(u.bin) === sha(m[1]), x.out + s);
+            fs.readFileSync(u.bin).equals(m[1]), x.out + s);
         ok('aapd 22.39.3 with ' + m[0] + ': probe names the part that differs', m[2].test(pr), pr);
     });
     /* a gate byte the locator reads as stock, though not the shipped byte:
@@ -305,7 +305,7 @@ if (selected('patcher')) (function patcherTests() {
     fb[0x998be] ^= 1;
     var fu = unit(fb), fx = plan(fu), fs2 = status(fu);
     ok('a gate byte the locator reads as stock, not the shipped one: status pristine, planned, aapd untouched',
-        /known:\s+yes, pristine/.test(fs2) && /^gate:\s+ORIGINAL$/m.test(fs2) && fx.code === 0 && fs.existsSync(fx.plan) && sha(fu.bin) === sha(fb), fx.out + fs2);
+        /known:\s+yes, pristine/.test(fs2) && /^gate:\s+ORIGINAL$/m.test(fs2) && fx.code === 0 && fs.existsSync(fx.plan) && fs.readFileSync(fu.bin).equals(fb), fx.out + fs2);
     var text = SRCCONF.toString('utf8');
     [['not JSON', text.slice(0, -10), /not JSON/],
      ['a number the edit sets missing', text.replace(/"SA_WIDTHPIXELS": 612/, '"SA_WIDTHPIXELS": "612"'), /no number SCREENS\/KOMBI_DISPLAY\/DIMENSIONS\/12\.3\/SA_WIDTHPIXELS/],
@@ -530,9 +530,9 @@ if (selected('patcher')) (function patcherTests() {
     var other = Buffer.concat([SRC, Buffer.from('new firmware')]);
     fs.writeFileSync(fw.bin, other);
     r = patcher(fw, ['revert', '--yes']);
-    ok('another build: aapd left as it is, aapd.conf restored on its own', r.code === 0 && sha(fw.bin) === sha(other) && sha(fw.conf) === sha(SRCCONF) && /left as it is/.test(r.out), r.out);
+    ok('another build: aapd left as it is, aapd.conf restored on its own', r.code === 0 && fs.readFileSync(fw.bin).equals(other) && sha(fw.conf) === sha(SRCCONF) && /left as it is/.test(r.out), r.out);
     r = patcher(fw, ['revert', '--yes']);
-    ok('another build: nothing else to restore is an error, nothing written', r.code === 1 && sha(fw.bin) === sha(other), r.out);
+    ok('another build: nothing else to restore is an error, nothing written', r.code === 1 && fs.readFileSync(fw.bin).equals(other), r.out);
     r = patcher(fw, ['revert', '--yes', '--force', '--drop-backup']);
     ok('another build: --force writes the backup, --drop-backup drops both', r.code === 0 && fs.readFileSync(fw.bin).equals(SRC) && !fs.existsSync(fw.bin + '.woc-orig') &&
         !fs.existsSync(fw.conf + '.woc-orig') && !fs.existsSync(fw.bin + '.woc-orig.json'), r.out);
@@ -669,6 +669,7 @@ if (selected('patcher')) (function patcherTests() {
 
 /* ---- patchd: hooks and socket, next to carplay ---- */
 var HAVE_CP = fs.existsSync(CARPLAY);
+var cpStock = HAVE_CP && fs.readFileSync(CARPLAY);
 /* A unit for patchd: aapd's main process in a fake /proc (carplay_proc.js)
  * with its PID in aapd.pid (0: none), started by the fake systemctl from the file
  * on disk, armed when this boot's env file is there. */
@@ -757,7 +758,7 @@ function patchdUnit(opts) {
 }
 function hook(t, which) {
     var cli = require('./fast_cli.js');
-    var r = cp.spawnSync(process.execPath, cli.hookArgs(path.join(PATCH, 'patchd.js'), which), { env: cli.hookEnv(t.env, which), encoding: 'utf8', timeout: HANG_MS });
+    var r = cli.hook(which, t.env, HANG_MS, 'aapd');
     var lines = (r.stdout || '').trim().split('\n'), last = {};
     try { last = JSON.parse(lines[lines.length - 1]); } catch (e) {}
     return { code: r.status, result: last, out: r.stdout + r.stderr };
@@ -805,7 +806,7 @@ if (selected('hooks')) (function hooks() {
         rec.writes.dpi === 180 && rec.writes.card === 'shown' && armedAa(t) && fs.existsSync(path.join(t.run, 'aapd.plan')) &&
         sha(t.runConf) === rec.copies.conf && density(fs.readFileSync(t.runConf, 'utf8')) === 180, JSON.stringify(rec));
     ok('activate: CarPlay ' + (HAVE_CP ? 'armed in memory alongside, its file as it ships' : 'refused on its own (not a carplay build)'),
-        HAVE_CP ? /map patch armed in memory/.test(r.result.status) && marker(t, 'activation-pending').action === 'apply' && sha(t.carplay) === sha(CARPLAY)
+        HAVE_CP ? /map patch armed in memory/.test(r.result.status) && marker(t, 'activation-pending').action === 'apply' && fs.readFileSync(t.carplay).equals(cpStock)
             : /not patchable/.test(r.result.conflict || ''), JSON.stringify(r.result));
     ok('activate: no systemctl but its reads, no kill or reboot, even with recmgr\'s entries loaded', calls(t).every(function (l) { return /^systemctl show /.test(l); }),
         calls(t).join('; '));
@@ -819,7 +820,7 @@ if (selected('hooks')) (function hooks() {
     r = hook(t, 'deactivate');
     ok('deactivate: the record, plan and copy gone, the next start stock; the files as they ship; the running patch pending removal', r.code === 0 &&
         noAaInmem(t) && untouched(t) && marker(t, 'aa-pending').action === 'revert' && ro(t), r.out);
-    if (HAVE_CP) ok('deactivate: carplay as it ships, its plan gone', sha(t.carplay) === sha(CARPLAY) && !fs.existsSync(path.join(t.d, 'var', 'inmem-carplay.json')));
+    if (HAVE_CP) ok('deactivate: carplay as it ships, its plan gone', fs.readFileSync(t.carplay).equals(cpStock) && !fs.existsSync(path.join(t.d, 'var', 'inmem-carplay.json')));
 
     /* An earlier release's patch on disk (an update from 0.12.1 or before):
      * put back as it ships, backups dropped, then planned in memory; the
@@ -878,13 +879,13 @@ if (selected('hooks')) (function hooks() {
      ['no aapd', function (u) { fs.unlinkSync(u.bin); }, /no Android Auto/]].forEach(function (c) {
         var u = patchdUnit();
         c[1](u);
-        var before = fs.existsSync(u.bin) ? sha(u.bin) : null, confBefore = sha(u.conf);
+        var before = fs.existsSync(u.bin) ? fs.readFileSync(u.bin) : null, confBefore = sha(u.conf);
         var x = hook(u, 'activate');
         ok('activate with ' + c[0] + ': Android Auto left as it is, nothing armed, exit 0', x.code === 0 && c[2].test(JSON.stringify(x.result.aa)) &&
-            (before === null || sha(u.bin) === before) && sha(u.conf) === confBefore && !marker(u, 'aa-pending') && noAaInmem(u), x.out);
+            (before === null ? !fs.existsSync(u.bin) : fs.readFileSync(u.bin).equals(before)) && sha(u.conf) === confBefore && !marker(u, 'aa-pending') && noAaInmem(u), x.out);
         if (HAVE_CP && /^coding /.test(c[0])) ok('activate with ' + c[0] + ': CarPlay left as it is, the same conflict', c[2].test(x.result.conflict) &&
-            sha(u.carplay) === sha(CARPLAY) && !marker(u, 'activation-pending'), JSON.stringify(x.result));
-        else if (HAVE_CP) ok('activate with ' + c[0] + ': CarPlay patched as ever, in memory', /map patch armed in memory/.test(x.result.status) && sha(u.carplay) === sha(CARPLAY), JSON.stringify(x.result));
+            fs.readFileSync(u.carplay).equals(cpStock) && !marker(u, 'activation-pending'), JSON.stringify(x.result));
+        else if (HAVE_CP) ok('activate with ' + c[0] + ': CarPlay patched as ever, in memory', /map patch armed in memory/.test(x.result.status) && fs.readFileSync(u.carplay).equals(cpStock), JSON.stringify(x.result));
     });
 
     /* A plan that cannot be made (here the patcher fails): aapd runs as it
@@ -957,7 +958,7 @@ if (selected('hooks')) (function hooks() {
     restoreStatus();
     cs.env.WOC_CUT = '';
     r = hook(cs, 'deactivate');
-    ok('deactivate once both statuses read whole: done, aapd and aapd.conf byte-exact', r.code === 0 && untouched(cs) && (!HAVE_CP || sha(cs.carplay) === sha(CARPLAY)), r.out);
+    ok('deactivate once both statuses read whole: done, aapd and aapd.conf byte-exact', r.code === 0 && untouched(cs) && (!HAVE_CP || fs.readFileSync(cs.carplay).equals(cpStock)), r.out);
 
     /* A firmware update replaced aapd under our backups: a removal leaves
      * it, as carplay's does; aapd.conf of ours is still restored. */
@@ -966,7 +967,7 @@ if (selected('hooks')) (function hooks() {
     var newer = Buffer.concat([SRC, Buffer.from('firmware update')]);
     fs.writeFileSync(fw.bin, newer);
     r = hook(fw, 'deactivate');
-    ok('deactivate over an aapd firmware update: exit 0, the new aapd left as it is, our aapd.conf restored', r.code === 0 && sha(fw.bin) === sha(newer) &&
+    ok('deactivate over an aapd firmware update: exit 0, the new aapd left as it is, our aapd.conf restored', r.code === 0 && fs.readFileSync(fw.bin).equals(newer) &&
         sha(fw.conf) === sha(SRCCONF) && /another build than its backup/.test(r.out), r.out);
     ok('a second removal attempt passes too', hook(fw, 'deactivate').code === 0);
     var fw2 = patchdUnit();
@@ -974,7 +975,7 @@ if (selected('hooks')) (function hooks() {
     fs.writeFileSync(fw2.bin, newer);
     fs.writeFileSync(fw2.conf, SRCCONF);
     r = hook(fw2, 'deactivate');
-    ok('deactivate with only another aapd build beside our backups: exit 0, left as it is', r.code === 0 && sha(fw2.bin) === sha(newer) &&
+    ok('deactivate with only another aapd build beside our backups: exit 0, left as it is', r.code === 0 && fs.readFileSync(fw2.bin).equals(newer) &&
         /another build than our backup/.test(JSON.stringify(r.result.aa)), r.out);
 
     /* A car software update put another aapd build in place (its build-id
@@ -989,13 +990,13 @@ if (selected('hooks')) (function hooks() {
     fs.writeFileSync(fw3.bin, upd);
     r = hook(fw3, 'activate');
     ok('activate over an aapd a car software update replaced: no conflict, the backups dropped, aapd left as it is, aapd.conf as it ships, planned in memory', r.code === 0 &&
-        !(r.result.aa && r.result.aa.conflict) && /Android Auto patch armed in memory/.test(r.result.aa && r.result.aa.status) && sha(fw3.bin) === sha(upd) &&
+        !(r.result.aa && r.result.aa.conflict) && /Android Auto patch armed in memory/.test(r.result.aa && r.result.aa.status) && fs.readFileSync(fw3.bin).equals(upd) &&
         sha(fw3.conf) === sha(SRCCONF) && !fs.existsSync(fw3.bin + '.woc-orig') && !fs.existsSync(fw3.conf + '.woc-orig') && aaRecord(fw3).enabled === true, r.out);
     var fw4 = patchdUnit();
     patcher(fw4, ['apply', '--yes']);
     fs.writeFileSync(fw4.bin, upd);
     r = hook(fw4, 'deactivate');
-    ok('deactivate over an aapd a car software update replaced: exit 0, aapd left as it is, the backups dropped, aapd.conf as it ships', r.code === 0 && sha(fw4.bin) === sha(upd) &&
+    ok('deactivate over an aapd a car software update replaced: exit 0, aapd left as it is, the backups dropped, aapd.conf as it ships', r.code === 0 && fs.readFileSync(fw4.bin).equals(upd) &&
         sha(fw4.conf) === sha(SRCCONF) && !fs.existsSync(fw4.bin + '.woc-orig') && !fs.existsSync(fw4.conf + '.woc-orig'), r.out);
 
     /* The same with aapd.conf another build than its backup too: a
@@ -1007,7 +1008,7 @@ if (selected('hooks')) (function hooks() {
     var c5 = sha(fw5.conf);
     r = hook(fw5, 'activate');
     ok('activate over a replaced aapd and an aapd.conf changed beside our backups: a conflict, nothing dropped, planned or written', r.code === 0 &&
-        /another build than our backup|aapd\.conf/.test(JSON.stringify(r.result.aa)) && sha(fw5.bin) === sha(upd) && sha(fw5.conf) === c5 &&
+        /another build than our backup|aapd\.conf/.test(JSON.stringify(r.result.aa)) && fs.readFileSync(fw5.bin).equals(upd) && sha(fw5.conf) === c5 &&
         fs.existsSync(fw5.bin + '.woc-orig') && noAaInmem(fw5), r.out);
 
     /* A plan without the ready start that boot recovery turned off after a
@@ -1215,7 +1216,7 @@ async function socketTests() {
         st.aa.pending === 'apply' && marker(r, 'aa-pending').action === 'apply' && armedAa(r) && alive(victim) && noAapdCall(0) &&
         !fs.existsSync(path.join(r.shm, 'aapd-killed')) && ro(r) && untouched(r), JSON.stringify(st.aa) + calls(r).join(';'));
     ok('aa-apply: never a systemctl stop, restart or reboot', !calls(r).some(function (l) { return /systemctl (stop|restart)|reboot/.test(l); }), calls(r).join(';'));
-    ok('aa-apply: carplay untouched', !calls(r).some(function (l) { return /carplay/.test(l) && !/^systemctl show carplay/.test(l); }) && (HAVE_CP ? sha(r.carplay) === sha(CARPLAY) : true));
+    ok('aa-apply: carplay untouched', !calls(r).some(function (l) { return /carplay/.test(l) && !/^systemctl show carplay/.test(l); }) && (HAVE_CP ? fs.readFileSync(r.carplay).equals(cpStock) : true));
     nextStart(r, victim.pid);
     pr.send({ cmd: 'status' });
     st = await pr.next(function (m) { return aaDone(m); });
@@ -1792,7 +1793,7 @@ async function recoveryTests() {
             });
         }));
         ok('both boot steps over earlier patches at once: each puts back, one after the other', cpr.status === 0 && /restored the original carplay in/.test(ends[0]) &&
-            /restored the original aapd in/.test(ends[1]) && sha(both.carplay) === sha(CARPLAY) && untouched(both) && ro(both), ends.join(' | '));
+            /restored the original aapd in/.test(ends[1]) && fs.readFileSync(both.carplay).equals(cpStock) && untouched(both) && ro(both), ends.join(' | '));
     }
 
     /* A boot cut off with no record of its own counts for the service
