@@ -281,7 +281,7 @@ function recordKind(d, name) { return String(require(path.join(d || NEW, 'inmem.
 function inmemKind(d) { return recordKind(d, 'carplay'); }
 function planFor(d, name, args, env) {
     var file = path.join(d || NEW, 'inmem.js');
-    if (process.env.WOC_SCANS && (!d || d === NEW) && !require('./fast_cli.js').first(file, name)) {
+    if (process.env.WOC_SCANS && (!d || d === NEW || (!NEXT && d === history.dirs[NEWEST])) && !require('./fast_cli.js').first(file, name)) {
         try {
             return require('./hook_worker.js')({ plan: name, args: args }, env, 120000).plan;
         } catch (e) {
@@ -462,6 +462,33 @@ RELEASES.forEach(function (v) { unit(function () {
     }
 }); });
 
+// The record names the exact stock files. Keep them in place between
+// read-only consumers only if their bytes, identity and state still match.
+// A different fixture needs a new plan from the release itself.
+function repeatPlan(up, reset, files, stock, family) {
+    if (!process.env.WOC_SCANS || up !== 'planned') return reset;
+    function stamp() {
+        return files.map(function (f) {
+            var st = fs.statSync(f, { bigint: true });
+            return [st.dev, st.ino, st.ctimeNs, st.mtimeNs, st.size].join(':');
+        }).join('/');
+    }
+    function state() {
+        return fs.readdirSync(SD).filter(function (n) { return !family || n.includes(family); }).sort().map(function (n) {
+            return [n, fs.readFileSync(path.join(SD, n))];
+        });
+    }
+    var initial = stamp(), saved = state();
+    return function () {
+        if (!stock() || stamp() !== initial) return reset();
+        var now = state();
+        if (now.length !== saved.length || now.some(function (f, i) {
+            return f[0] !== saved[i][0] || !f[1].equals(saved[i][1]);
+        })) return reset();
+        return 'planned';
+    };
+}
+
 /* 1 and 2 for a release that plans the patch in memory (I), as this
  * version does. 1: after this version's deactivate (carplay stock, no
  * plan), its activate plans the app's patch in memory over stock; its boot
@@ -473,9 +500,12 @@ RELEASES.forEach(function (v) { unit(function () {
  * over stock. */
 function inMemRelease(v, d) {
     var up = plannedBy(d), relPlan = readPlan(), relKind = inmemKind(d), newKind = inmemKind();
+    var again = repeatPlan(up, function () { return plannedBy(d); }, [TGT], function () {
+        return holds() === 'stock' && FILES.slice(1).every(function (x) { return !fs.existsSync(TGT + x); });
+    });
     var rec = recover(d, 'I'), recH = holds(), recKind = inmemKind(d);
-    var live = plannedBy(d) === 'planned'; r = removePatch(d); var rmH = r.code ? 'refused-' + holds() : holds(), rmKind = inmemKind(d);
-    live = plannedBy(d) === 'planned' && live; r = uninstall(d); var unH = r.code ? 'refused-' + holds() : holds(), unKind = inmemKind(d);
+    var live = again() === 'planned'; r = removePatch(d); var rmH = r.code ? 'refused-' + holds() : holds(), rmKind = inmemKind(d);
+    live = again() === 'planned' && live; r = uninstall(d); var unH = r.code ? 'refused-' + holds() : holds(), unKind = inmemKind(d);
     var laid = null;
     try { laid = require(path.join(d, 'carplay_patch.js')).overlay(STOCK, relPlan); } catch (e) { laid = { err: e.message }; }
     var isApp = !!laid && !laid.err && laid.buf.equals(cmp(v, PLANS_MAX_FPS) >= 0 ? PLAN_PATCH : cmp(v, PLANS_MAP_ALONE) >= 0 ? PLAN_MAP_ALONE : APP_PATCH['']);
@@ -483,9 +513,9 @@ function inMemRelease(v, d) {
         up === 'planned' && isApp && live && relKind !== 'null' && recH === 'stock' && recKind !== 'null' && /stock$/.test(rmH) && rmKind !== 'null' && /stock$/.test(unH) && unKind !== 'null',
         [up, laid && laid.err || isApp, live, relKind, rec, recH, recKind, rmH, rmKind, unH, unKind].join(' '));
     clearInmem(); var ours = makePlan(), backKind = inmemKind(d);
-    live = plannedBy(d) === 'planned'; rec = recover(NEW, 'N'); var nRecH = holds(), nRecKind = inmemKind();
-    live = plannedBy(d) === 'planned' && live; r = removePatch(NEW); var nRmH = r.code ? 'refused-' + holds() : holds(), nRmKind = inmemKind();
-    live = plannedBy(d) === 'planned' && live; var nUp = activateNew();
+    live = again() === 'planned'; rec = recover(NEW, 'N'); var nRecH = holds(), nRecKind = inmemKind();
+    live = again() === 'planned' && live; r = removePatch(NEW); var nRmH = r.code ? 'refused-' + holds() : holds(), nRmKind = inmemKind();
+    live = again() === 'planned' && live; var nUp = activateNew();
     ok(v + ' (I)\'s patch in memory under this version: each reads the other\'s record; this version\'s file restore and revert leave carplay stock and the plan in place, its activate plans again over stock',
         live && ours === 'OK' && newKind !== 'null' && backKind !== 'null' &&
         nRecH === 'stock' && nRecKind !== 'null' && /stock$/.test(nRmH) && nRmKind !== 'null' && nUp === 'planned',
@@ -925,15 +955,18 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
      * its own edits). Neither writes the files. */
     function aaInMemRelease(v, d) {
         var up = aPlannedBy(d), relKind = aKind(d), newKind = aKind();
+        var again = repeatPlan(up, function () { return aPlannedBy(d); }, [A, AC], function () {
+            return aHolds() === 'stock' && AFILES.slice(1).every(function (x) { return !fs.existsSync(A + x) && !fs.existsSync(AC + x); });
+        }, 'aapd');
         var rec = aRecover(d), recH = aHolds(), recKind = aKind(d);
-        var live = aPlannedBy(d) === 'planned'; var r = aPatcher(d, ['revert', '--yes']); var rmH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), rmKind = aKind(d);
-        live = aPlannedBy(d) === 'planned' && live; r = aPatcher(d, ['revert', '--yes', '--drop-backup']); var unH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), unKind = aKind(d);
+        var live = again() === 'planned'; var r = aPatcher(d, ['revert', '--yes']); var rmH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), rmKind = aKind(d);
+        live = again() === 'planned' && live; r = aPatcher(d, ['revert', '--yes', '--drop-backup']); var unH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), unKind = aKind(d);
         ok(v + ' after this version\'s deactivate: its activate plans Android Auto in memory over stock files; its file restore and its revert, with and without the backups dropped, leave them stock and the plan in place',
             up === 'planned' && live && relKind !== 'null' && recH === 'stock' && recKind !== 'null' && /stock$/.test(rmH) && rmKind !== 'null' && /stock$/.test(unH) && unKind !== 'null',
             [up, live, relKind, rec, recH, recKind, rmH, rmKind, unH, unKind].join(' | '));
-        live = aPlannedBy(d) === 'planned'; rec = aRecover(NEW); var nRecH = aHolds(), nRecKind = aKind();
-        live = aPlannedBy(d) === 'planned' && live; r = aPatcher(NEW, ['revert', '--yes']); var nRmH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), nRmKind = aKind();
-        live = aPlannedBy(d) === 'planned' && live; var nUp = aActivate();
+        live = again() === 'planned'; rec = aRecover(NEW); var nRecH = aHolds(), nRecKind = aKind();
+        live = again() === 'planned' && live; r = aPatcher(NEW, ['revert', '--yes']); var nRmH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), nRmKind = aKind();
+        live = again() === 'planned' && live; var nUp = aActivate();
         ok(v + '\'s Android Auto patch in memory under this version: this version reads its record as the patch for the files; this version\'s file restore and revert leave them stock and the plan in place, its activate plans again',
             live && newKind !== 'null' && nRecH === 'stock' && nRecKind !== 'null' && /stock$/.test(nRmH) && nRmKind !== 'null' && nUp === 'planned',
             [live, newKind, rec, nRecH, nRecKind, nRmH, nRmKind, nUp].join(' | '));

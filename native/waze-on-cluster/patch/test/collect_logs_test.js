@@ -38,10 +38,19 @@ fs.writeFileSync(path.join(bin, 'dmesg'), '#!/bin/sh\ncat ' + DMESG + ' 2>/dev/n
 var ENV = Object.assign({}, process.env, { PATH: bin + ':' + process.env.PATH, WOC_PROC_NET_DEV: DEV, WOC_WIFI_FILE: BAND,
     WOC_PATCH_LOGS_SOCK: path.join(dir, 'none.sock'), WOC_PING: 'true', WOC_STROKE: 'true', WOC_NETSTAT: 'true', WOC_JOURNALCTL: 'true' });
 
+// The filter tables exercise the real collector, scrubber and archive.
+// Only the full exports need unrelated probes and network diagnostics.
+var filters = path.join(dir, 'filters');
+fs.mkdirSync(filters);
+fs.writeFileSync(path.join(filters, 'node'), '#!/bin/sh\ncase "$2" in scrub|"$TEST_REPORT") exec "$TEST_NODE" "$@";; esac\n', { mode: 0o755 });
+function filterEnv(env, report) {
+    if (!process.env.WOC_SCANS) return env;
+    return Object.assign({}, env, { TEST_NODE: process.execPath, TEST_REPORT: report || '', PATH: filters + ':' + env.PATH });
+}
 function collect(file) {
     var out = path.join(dir, 'out-' + Date.now() + Math.random().toString(16).slice(2));
     fs.mkdirSync(out);
-    var archive = cp.execFileSync('sh', [SCRIPT, '-o', out], { env: ENV, encoding: 'utf8' }).trim();
+    var archive = cp.execFileSync('sh', [SCRIPT, '-o', out], { env: filterEnv(ENV), encoding: 'utf8' }).trim();
     cp.execFileSync('tar', ['-xzf', archive, '-C', out]);
     var name = path.basename(archive).replace(/\.tar\.gz$/, '');
     return fs.readFileSync(path.join(out, name, file || 'wifi.txt'), 'utf8');
@@ -352,10 +361,10 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
     fs.mkdirSync(hidden);
     fs.writeFileSync(path.join(hidden, 'ic_box_high'), '');
     fs.chmodSync(hidden, 0);
-    function archive(snap) {
+    function archive(snap, focused) {
         var out = fs.mkdtempSync(path.join(dir, 'out-as-user-'));
-        var a = cp.execFileSync('sh', [SCRIPT, '-o', out], { env: Object.assign({}, XENV, { PATH: ib + ':' + XENV.PATH,
-            WOC_LOGS_SNAPSHOT: snap, WOC_KOMBI: hidden }), encoding: 'utf8' }).trim();
+        var env = Object.assign({}, XENV, { PATH: ib + ':' + XENV.PATH, WOC_LOGS_SNAPSHOT: snap, WOC_KOMBI: hidden });
+        var a = cp.execFileSync('sh', [SCRIPT, '-o', out], { env: focused ? filterEnv(env, 'status') : env, encoding: 'utf8' }).trim();
         cp.execFileSync('tar', ['-xzf', a, '-C', out]);
         var d = path.join(out, path.basename(a).replace(/\.tar\.gz$/, ''));
         return function (n) { try { return fs.readFileSync(path.join(d, n), 'utf8'); } catch (e) { return null; } };
@@ -364,9 +373,9 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
     var snap = path.join(dir, 'snapshot-as-user');
     fs.mkdirSync(snap);
     ['kombi high_4_1', 'kombi nicht_aktiv', 'kombi unexpected (the folder holds ["high_4_1","high_4_1.tmp"])',
-     'unreadable (/run/variant/kombi holds nothing)', 'unreadable (/run/variant/kombi unreadable)'].forEach(function (line) {
+     'unreadable (/run/variant/kombi holds nothing)', 'unreadable (/run/variant/kombi unreadable)'].forEach(function (line, i) {
         fs.writeFileSync(path.join(snap, 'coding.txt'), line + '\n');
-        var g = archive(snap);
+        var g = archive(snap, i > 0);
         assert.strictEqual(g('coding.txt'), line + '\n');
         assert.strictEqual(codingLine(g('aapd-status.txt')), line, g('aapd-status.txt'));
     });

@@ -230,7 +230,10 @@ struct Rig {
                         feed->offer_part(&spare, (uint64_t)now, part, now);
                     else
                         feed->offer(&spare, (uint64_t)now, now);
-                    offered = *frame;
+                    if (repeats)
+                        offered = *frame;
+                    else
+                        offered.clear();
                 }
                 if (watched) {
                     const bool changed = sampler.changed(frame->data());
@@ -2101,10 +2104,12 @@ int main()
            r.st().upload_reason.find("heartbeat replies silent") != std::string::npos);
     /* A minute of healthy upload raises it back to the ceiling, which the
      * status line leaves out. */
+    r.repeats = true;
     for (int s = 0; s < 62; s++) {
         r.svc->compositor().governor().activity(r.now);
         r.pump(1000, &f1);
     }
+    r.repeats = false;
     ok("back at the ceiling after healthy upload: the cap leaves the status line, its reason stays",
        r.st().upload_cap_kb == 5500 && r.st().page.find("upload cap") == std::string::npos &&
            r.st().upload_reason.find("raised from 5000 KB/s") == 0);
@@ -2188,6 +2193,7 @@ int main()
 
     Rig fz(true, 60000);
     fz.port.stock_map(0x100, 0x01000101);
+    fz.repeats = true;
     fz.pump(31000, &black, 65);   /* blank at 15 fps from the start */
     ok("blank at full rate from the start: frozen after 30 s, the slot never asked for",
        fz.st().state == "frozen" && fz.port.requests == 0 && !fz.map_layer()->params.visible);

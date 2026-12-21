@@ -48,7 +48,7 @@ var SRC = fs.readFileSync(BIN), SRCCONF = fs.readFileSync(CONF);
  * libNmeAndroidAuto.so 523deb44). */
 var AA_LIB = process.env.CINEMO_AA_LIB || '';
 process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
-var LOC = locator.locate(SRC);
+var LOC = (process.env.WOC_SCANS ? require('./reuse_scan.js').lookup(require.resolve('../aapd_locate.js'), 'locate') : locator).locate(SRC);
 if (!LOC.ok) { process.stdout.write('FAIL AAPD_BIN is not located: ' + LOC.reason + '\n'); process.exit(1); }
 var REGIONS = locator.EDITS.map(function (e) { return [LOC[e].offset, LOC[e].len]; });
 /* The reference with its GNU build-id changed: a build no list names

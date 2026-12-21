@@ -131,8 +131,9 @@ ok('source is the known pristine build', sha256(SRC) === ORIG_SHA, sha256(SRC));
 
 var dir = tmp.dir();
 var tgt = path.join(dir, 'carplay');
-fs.writeFileSync(tgt, fs.readFileSync(SRC));
 var SRCBUF = fs.readFileSync(SRC);
+fs.writeFileSync(tgt, SRCBUF);
+function pristine(file) { return fs.readFileSync(file).equals(SRCBUF); }
 
 
 /* `plan` of target with args into a fresh plan file: {code, out, plan}
@@ -442,7 +443,7 @@ try {
     r = run(['verify', '--target', e12]);
     ok('edit-1/2-only: verify FAILS as partially patched', r.code !== 0 && /partially patched/.test(r.out), r.out);
     r = run(['revert', '--target', e12, '--yes']);
-    ok('edit-1/2-only: revert restores byte-exact stock', r.code === 0 && sha256(e12) === ORIG_SHA);
+    ok('edit-1/2-only: revert restores byte-exact stock', r.code === 0 && pristine(e12));
 
     /* The pre-resolution patch shape (variant + sink + self-start, stock
      * geometry): verify calls it partial on the high panel; revert restores
@@ -460,7 +461,7 @@ try {
     r = run(['verify', '--target', e123]);
     ok('pre-resolution patch: verify FAILS as partially patched', r.code !== 0 && /partially patched/.test(r.out) && /res original/.test(r.out), r.out);
     r = run(['revert', '--target', e123, '--yes']);
-    ok('pre-resolution patch: revert restores byte-exact stock', r.code === 0 && sha256(e123) === ORIG_SHA, r.out);
+    ok('pre-resolution patch: revert restores byte-exact stock', r.code === 0 && pristine(e123), r.out);
 
     /* The patch of each earlier release (every other edit; the URL edits'
      * ranges stock before 0.9.11, the map URL of 0.9.11-0.10.1, the URL with
@@ -483,12 +484,12 @@ try {
         r = run(['verify', '--target', e1234]);
         ok(t[0] + ': verify passes, says so', r.code === 0 && t[3].test(r.out), r.out);
         r = run(['revert', '--target', e1234, '--yes']);
-        ok(t[0] + ': revert restores byte-exact stock', r.code === 0 && sha256(e1234) === ORIG_SHA, r.out);
+        ok(t[0] + ': revert restores byte-exact stock', r.code === 0 && pristine(e1234), r.out);
         fs.writeFileSync(e1234, rel);
         var bakAside = fs.readFileSync(e1234 + '.woc-orig'), metaAside = fs.readFileSync(e1234 + '.woc-orig.json');
         [e1234 + '.woc-orig', e1234 + '.woc-orig.json'].forEach(function (f) { fs.unlinkSync(f); });
         r = run(['revert', '--target', e1234, '--yes']);
-        ok(t[0] + ', no backup: revert rebuilds the shipped file', r.code === 0 && /shipped bytes/.test(r.out) && sha256(e1234) === ORIG_SHA, r.out);
+        ok(t[0] + ', no backup: revert rebuilds the shipped file', r.code === 0 && /shipped bytes/.test(r.out) && pristine(e1234), r.out);
         fs.writeFileSync(e1234 + '.woc-orig', bakAside, { mode: 0o600 }); fs.writeFileSync(e1234 + '.woc-orig.json', metaAside, { mode: 0o600 });
     });
     /* The ranges holding different forms (a log string of one, the lea of
@@ -501,7 +502,7 @@ try {
         var what = 'the ' + (f[0] === 2 ? 'log string' : 'log string with ETA') + ' with the ' + (f[1] === 2 ? 'lea' : 'lea at the URL with ETA');
         ok(what + ': not known, restorable', /^mapurl:\s+UNKNOWN \(map URL: partly patched\)$/m.test(r.out) && /^restorable:\s+yes$/m.test(r.out), r.out);
         r = run(['revert', '--target', e1234, '--yes']);
-        ok(what + ': revert writes the whole backup', r.code === 0 && sha256(e1234) === ORIG_SHA, r.out);
+        ok(what + ': revert writes the whole backup', r.code === 0 && pristine(e1234), r.out);
     });
 
     /* One map URL range patched and the other stock (a write of ours cut
@@ -518,7 +519,7 @@ try {
     r = run(['verify', '--target', e1234]);
     ok('half a map URL edit: verify fails', r.code !== 0 && /map URL: partly patched/.test(r.out), r.out);
     r = run(['revert', '--target', e1234, '--yes']);
-    ok('half a map URL edit: revert writes the whole backup', r.code === 0 && sha256(e1234) === ORIG_SHA, r.out);
+    ok('half a map URL edit: revert writes the whole backup', r.code === 0 && pristine(e1234), r.out);
 
     /* The ShowUI URL edit with one range written, or a range cut short at
      * any byte (either way round), the rest of the patch in place:
@@ -543,7 +544,7 @@ try {
         var vfail = r.code !== 0;
         r = run(['revert', '--target', e1234, '--yes']);
         ok('ShowUI URL with ' + t[0] + ' written: unknown and restorable, verify fails, revert writes the whole backup',
-            known && vfail && r.code === 0 && sha256(e1234) === ORIG_SHA, r.out);
+            known && vfail && r.code === 0 && pristine(e1234), r.out);
     });
 
     /* Another tool's bytes in the log string (neither stock nor ours): an
@@ -603,7 +604,7 @@ try {
      [['--panel', 'high', '--safe', '600x400'], /--safe needs/, 'malformed --safe'],
      [['--panel', 'mid', '--safe', 'full'], /--panel high/, '--safe with --panel mid']].forEach(function (t) {
         r = plan(pt, t[0]);
-        ok(t[2] + ': plan refused, no plan', r.code !== 0 && t[1].test(r.out) && !r.plan && sha256(pt) === ORIG_SHA, r.out);
+        ok(t[2] + ': plan refused, no plan', r.code !== 0 && t[1].test(r.out) && !r.plan && pristine(pt), r.out);
     });
 
     /* An earlier release's patch at 1088x480 with the whole frame as the safe
@@ -622,7 +623,7 @@ try {
     r = run(['verify', '--target', fs1]);
     ok('full-frame safe: verify passes', r.code === 0 && /res 1088x480/.test(r.out), r.out);
     r = run(['revert', '--target', fs1, '--yes']);
-    ok('full-frame safe: revert restores byte-exact stock', r.code === 0 && sha256(fs1) === ORIG_SHA, r.out);
+    ok('full-frame safe: revert restores byte-exact stock', r.code === 0 && pristine(fs1), r.out);
 
     /* The safe area 0.10.6 wrote (476x306 at 306,72) reads as patched, and
      * revert restores stock from it. */
@@ -637,7 +638,7 @@ try {
     r = run(['verify', '--target', rel]);
     ok('0.10.6 safe: verify passes', r.code === 0 && /res 1088x480/.test(r.out), r.out);
     r = run(['revert', '--target', rel, '--yes']);
-    ok('0.10.6 safe: revert restores byte-exact stock', r.code === 0 && sha256(rel) === ORIG_SHA, r.out);
+    ok('0.10.6 safe: revert restores byte-exact stock', r.code === 0 && pristine(rel), r.out);
     /* A safe area that overruns the frame is not this tool's geometry. */
     run(['apply', '--target', fs1, '--panel', 'high', '--yes']);
     var bad = Buffer.from(fs.readFileSync(fs1));
@@ -774,7 +775,7 @@ function codingAndRecord() {
             r = plan(ct, ['--panel', 'high']);
             var sum = summaryOf(r.out) || {};
             ok('coding: ' + c[1] + ' planned as 7, the coding unreadable', r.code === 0 && !!r.plan && sum.coding === 'unreadable' && sum.variant === null &&
-                sha256(ct) === ORIG_SHA && rec() === 'none', r.out);
+                pristine(ct) && rec() === 'none', r.out);
             car.coding(7);
         });
         [[0, 'not supported on this car (kombi nicht_aktiv: no cluster display is coded)'],
@@ -787,7 +788,7 @@ function codingAndRecord() {
             [[], ['--unproven']].forEach(function (extra) {
                 r = plan(ct, ['--panel', 'high'].concat(extra));
                 ok('coding: KI_KOMBI_VARIANT ' + c[0] + ' refused' + (extra.length ? ' with --unproven too' : '') + ', no plan, nothing written',
-                    r.code !== 0 && r.out.indexOf('error: refusing: ' + c[1] + '\n') >= 0 && !r.plan && sha256(ct) === ORIG_SHA, r.out);
+                    r.code !== 0 && r.out.indexOf('error: refusing: ' + c[1] + '\n') >= 0 && !r.plan && pristine(ct), r.out);
             });
         });
         car.coding(7);
@@ -806,7 +807,7 @@ function codingAndRecord() {
         r = run(['revert', '--target', ct, '--yes']);
         /* the ShowUI URL with ETA is not what this version writes: false */
         var HEALTHY = { patched: false, healthy: true, mapurl: 'maps:/car/instrumentcluster/map', showui: false, res: GEOM_KEY };
-        ok('record: its revert remembers it ran healthy, with the URLs', r.code === 0 && sha256(ct) === ORIG_SHA && rec() === want(HEALTHY), r.out + rec());
+        ok('record: its revert remembers it ran healthy, with the URLs', r.code === 0 && pristine(ct) && rec() === want(HEALTHY), r.out + rec());
         r = run(['revert', '--target', ct, '--yes']);
         ok('record: a revert with nothing to do keeps that', /already at the original/.test(r.out) && rec() === want(HEALTHY), r.out + rec());
 
@@ -816,7 +817,7 @@ function codingAndRecord() {
          ['with the URL with ETA (0.10.2-0.10.3)', 'eta', { mapurl: false, showui: false }]].forEach(function (t) {
             earlierHealthy(t[1]);
             r = run(['revert', '--target', ct, '--yes']);
-            ok('record: the revert of a healthy patch ' + t[0] + ' records the URLs it held as this version writes them', r.code === 0 && sha256(ct) === ORIG_SHA &&
+            ok('record: the revert of a healthy patch ' + t[0] + ' records the URLs it held as this version writes them', r.code === 0 && pristine(ct) &&
                 rec() === want({ patched: false, healthy: true, mapurl: t[2].mapurl, showui: t[2].showui, res: GEOM_KEY }), r.out + rec());
         });
         /* The patch of 0.10.6 (the safe area 476x306) that ran healthy: its
@@ -827,7 +828,7 @@ function codingAndRecord() {
         fs.renameSync(ct + '.tmp', ct);
         record.write(ct, { patched: true, proven: true });
         r = run(['revert', '--target', ct, '--yes']);
-        ok('record: the revert of a healthy patch with 0.10.6\'s safe area records that geometry', r.code === 0 && sha256(ct) === ORIG_SHA &&
+        ok('record: the revert of a healthy patch with 0.10.6\'s safe area records that geometry', r.code === 0 && pristine(ct) &&
             rec() === want({ patched: false, healthy: true, mapurl: 'maps:/car/instrumentcluster/map', showui: false, res: GEOM_KEY_0106 }), r.out + rec());
     } finally {
         car.coding(7);

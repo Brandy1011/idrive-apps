@@ -863,17 +863,21 @@ code can be reused between fast runs. CI and filtered runs bypass saved passes.
 tests share firmware scans and SHA-256 work on byte-identical inputs.
 The first command of each kind through the CLI helper and the first
 install and removal hooks in each group use real subprocesses. Repeated
-hooks run the same code in a worker local to the test process. Each hook
-loads fresh modules and fixture settings. Repeated systemctl queries
-for the same simulated service state reuse the fixture script's answer.
-The worker exits with the test. Nothing runs between suites.
+hooks and their repeated reverts run in a worker local to the test.
+It reloads modules that depend on the fixture and keeps the scanners.
+Repeated systemctl queries for the same simulated service state reuse
+the fixture script's answer. The worker exits with the test. Nothing
+runs between suites.
 
 Socket daemons with the CLI helper run each patcher's first status, plan
 and overlay read per test group in a separate process, then use a worker.
-Rollback tests do the same for repeated plans made by this checkout.
-Plans made by older releases always run in separate processes. For fixtures
-with missing targets, the runner can execute the status command directly.
-Fault injection, hook deadline cases and boot processes stay separate.
+The rollback parts count as one group. They can reuse a worker for a
+release with the same patch files as this checkout. Other releases plan
+in their own processes. Read-only rollback scenarios share a plan only
+while the stock files and saved state match. For missing targets, tests
+can run status directly. The boot history table reuses a worker for
+repeated JavaScript reference runs. Native boots, signals, fault
+injection and hook deadline cases use separate processes.
 Use `make test WOC_REAL_CLI=1` for the same checks with separate processes
 throughout and no shared scans.
 Boot recovery, logging and capture tests run independent cases side by
