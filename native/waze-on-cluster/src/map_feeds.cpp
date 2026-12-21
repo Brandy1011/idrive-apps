@@ -139,6 +139,12 @@ void MapFeeds::set_turn_card(bool on, bool top)
     send_card();
 }
 
+void MapFeeds::set_turn_card_size(unsigned pct)
+{
+    card_size_pct_ = pct;
+    send_card();
+}
+
 void MapFeeds::set_maneuver(const Maneuver &m)
 {
     if (m == maneuver_)
@@ -159,9 +165,9 @@ void MapFeeds::send_card()
     /* below the arrow the compact card, clear of the phone's street name
      * (turn_card.h) */
     const bool compact = !card_top_;
-    render_turn_card(maneuver_, &card_, compact);
-    cluster_->set_card(&card_, kTurnCardW, compact ? kTurnCardCompactH : kTurnCardH, kTurnCardX,
-                       card_top_ ? kTurnCardTopY : kTurnCardBottomY);
+    const unsigned w = render_turn_card(maneuver_, &card_, compact, card_size_pct_);
+    cluster_->set_card(&card_, w, compact ? kTurnCardCompactH : kTurnCardH, kTurnCardX + (int)(kTurnCardW - w) / 2,
+                       card_top_ ? kTurnCardTopY : kTurnCardBottomY, card_size_pct_, compact);
 }
 
 void MapFeeds::set_guide_hold(bool hold)

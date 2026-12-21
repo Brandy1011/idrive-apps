@@ -97,7 +97,8 @@ std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const 
            (s.hud_standard_pct ? ",\"hud_standard_pct\":" + std::to_string(s.hud_standard_pct) : std::string()) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name())) +
+           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name()) +
+            ",\"turn_card_size_pct\":" + std::to_string(card.size_pct())) +
            (card.offers_phone() ? (card.phone() ? ",\"carplay_card\":1" : ",\"carplay_card\":0") : "") +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
@@ -131,6 +132,8 @@ public:
         } else if (cmd == "turn_card" && msg.count("mode") && card_->set(msg.at("mode"))) {
             log_info("turn card: %s", msg.at("mode").c_str());
             feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
+        } else if (cmd == "turn_card_size" && msg.count("pct") && card_->set_size(msg.at("pct"), now_ms())) {
+            feeds_->set_turn_card_size(card_->size_pct());
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -145,7 +148,7 @@ public:
                     m.road = msg.at("road");
                 if (msg.count("exit"))
                     m.exit_deg = (int)std::strtol(msg.at("exit").c_str(), nullptr, 10) % 360;
-                choice_.set_example(m, now_ms());
+                choice_.set_example(m, now_ms(), msg.count("if_idle") && msg.at("if_idle") == "1");
                 show_maneuver();
             }
         } else if (cmd == "layout") {
@@ -215,11 +218,15 @@ public:
         show_maneuver();
     }
 
-    /* Each pass of the main loop: the app's example ends once its time is
-     * up, whether or not the app's own end came. */
-    void tick(int64_t now)
+    /* Each pass of the main loop, with whether the navigation guides: saves
+     * a size due; the app's example ends once its time is up, whether or not
+     * the app's own end came, and a slider's example once the navigation
+     * guides. */
+    void tick(int64_t now, bool guiding)
     {
-        if (choice_.expire(now)) {
+        card_->tick(now);
+        const bool yielded = choice_.set_guiding(guiding);
+        if (choice_.expire(now) || yielded) {
             log_info("turn card: the app's example ends");
             show_maneuver();
         }
@@ -591,7 +598,10 @@ int serve(Config cfg)
     }
     MapFeeds feed(fc, !id8 && cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    if (!id8) feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    if (!id8) {
+        feed.set_turn_card_size(card.size_pct());
+        feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    }
     Server server(&feed, &guide, &card, id8);
     Control control(&server);
     server.set_control(&control);
@@ -687,7 +697,7 @@ int serve(Config cfg)
         if (guided && guidance.take(&next))   /* each pass: it also subscribes once due */
             server.set_guided(next);
         const int64_t now = now_ms();
-        server.tick(now);
+        server.tick(now, guided && guidance.guiding() == 1);
         feed.set_bmw_route(guided && guidance.bmw_route());
         /* Hosts choose their own layout. A HUD on its own keeps the map alone. */
         const bool phone = card.phone() && feed.cluster() && !feed.cluster()->hosted();

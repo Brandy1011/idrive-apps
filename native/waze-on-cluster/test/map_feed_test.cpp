@@ -1948,6 +1948,20 @@ static void turn_card()
         for (const auto &kv : g->shown.buffers)
             pixels = pixels || kv.second.px == card;
     ok("turn card: its pixels in the map's scene", pixels);
+    r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardTopY, 150);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: grows around top centre without changing the map",
+       c && c->params.sx == 1.5f && c->params.sy == 1.5f && c->params.px == 180 && c->params.py == 0 &&
+       c->params.rect.x == kTurnCardX && c->params.rect.y == kTurnCardTopY && r.st().state == "showing");
+    r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardBottomY, 75, true);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: shrinks around bottom centre", c && c->params.sx == 0.75f && c->params.sy == 0.75f && c->params.py == kTurnCardH);
+    r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardBottomY);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: and at 100% again", c && c->params.sx == 1 && c->params.sy == 1);
     m.distance = "150 m";
     std::vector<uint8_t> next;
     render_turn_card(m, &next);
@@ -1974,13 +1988,24 @@ static void turn_card()
     c = card_layer(&r);
     ok("turn card: and back at the top, two lines again",
        c && c->params.rect.y == kTurnCardTopY && c->params.rect.h == 56 && c->params.visible);
+    m.road = "North Circular Road / Great Cambridge Road";
+    std::vector<uint8_t> wide;
+    const unsigned w150 = render_turn_card(m, &wide, false, 150);
+    r.feed->set_card(&wide, w150, kTurnCardH, kTurnCardX + (int)(kTurnCardW - w150) / 2, kTurnCardTopY, 150);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: at 150% a narrower picture, 450 px wide on the map, centred where it was",
+       c && c->params.rect.w == 300 && c->params.rect.h == 56 && c->params.sx == 1.5f &&
+           c->params.rect.x + c->params.px == 544 && c->params.rect.y == kTurnCardTopY);
     r.feed->set_stream(true, false, Picture::Blank);
     r.pump(300, &f);
     ok("turn card: no layer while the map is hidden", !card_layer(&r) && !r.feed->card_drawn() && r.st().state == "idle");
     r.feed->set_stream(true, false, Picture::Shown);
     r.pump(1500, &f);
     c = card_layer(&r);
-    ok("turn card: shown again with the map", c && c->params.visible && r.st().state == "showing");
+    ok("turn card: shown again with the map, at its size",
+       c && c->params.visible && r.st().state == "showing" && c->params.rect.w == 300 && c->params.rect.h == 56 &&
+       c->params.sx == 1.5f && c->params.rect.x + c->params.px == 544);
     /* The video stalls (no frame for stall_ms) with the card set: the card
      * goes, so nothing keeps the slot, which the map releases after its
      * linger; frames again bring both back. */

@@ -171,6 +171,13 @@ card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
 
+**Size** (`turn_card_size`, 75-150%, kept in `turn_card_state_file.size`)
+scales the card's layer around its horizontal centre and its top edge (the
+compact card's bottom edge). Above 125% the card is drawn narrower, so it
+stays within 450 pixels of the map, the part the cluster shows in full.
+The app's slider sends a `maneuver` example with `if_idle` while it moves:
+shown only while the navigation does not guide, ended once it does.
+
 **From map app (CarPlay)** selects the full cluster page with a 504x368
 safe area and turns off the overlay. The phone decides which directions
 to include. This choice (`carplay_card = phone`) leaves the overlay

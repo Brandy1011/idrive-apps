@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
+
 ## 0.10.1
 
 On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and

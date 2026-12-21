@@ -109,6 +109,9 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   what to show. The card can cover more of the map, Waze may omit it and
   Yandex may put the arrow to the left. Pick any of the other three choices
   to return to the centred layout. The Android Auto setting is preserved.
+- **Size** scales our card from 75% to 150%. Without directions, moving
+  it shows an example for 10 seconds. It does not resize directions drawn
+  by the phone.
 - **Show an example** previews our card on the cluster for 10 seconds.
   This button is hidden when the map app draws the card.
 - While our turn card is on and the navigation guides with the map on the
