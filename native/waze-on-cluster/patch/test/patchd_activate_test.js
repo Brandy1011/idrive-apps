@@ -195,7 +195,7 @@ var mountSeen = 0;
 /* The remounts since the last call. */
 function remounts() { var all = fs.readFileSync(MOUNT_CALLS, 'utf8').split('\n').filter(Boolean), n = all.slice(mountSeen); mountSeen = all.length; return n; }
 function verify() {
-    return cp.spawnSync(process.execPath, [PATCHER, 'verify', '--target', TGT], { encoding: 'utf8' }).stdout;
+    return require('./fast_cli.js').execute([PATCHER, 'verify', '--target', TGT]).stdout;
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function patcher(args) {
@@ -266,7 +266,7 @@ function daemonStatus() { return daemonCommand(null, function (m) { return m.ev 
  * and the first event after that done(event) accepts. */
 function daemonCommand(msg, done) {
     return new Promise(function (resolve, reject) {
-        var d = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: ['ignore', 'ignore', 'inherit'] });
+        var d = cp.spawn(process.execPath, [PATCHD], { env: require('./fast_cli.js').daemonEnv(ENV), stdio: ['ignore', 'ignore', 'inherit'] });
         var sock = path.join(SOCKDIR, 'patch.sock');
         var tries = 0;
         (function connect() {

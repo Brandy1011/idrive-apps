@@ -151,7 +151,6 @@ test-node:
 CARGO        ?= cargo
 DAEMON_BIN = $(abspath $(BUILD))/cargo/host/release
 # Host tools only. The release builds retain their own clean target trees.
-RUSTC_WRAPPER ?= $(shell command -v sccache 2>/dev/null)
 HOST_CARGO = RUSTC_WRAPPER="$(RUSTC_WRAPPER)" CARGO_TARGET_DIR=$(abspath $(BUILD))/cargo/host CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 $(CARGO)
 # Cargo and rustdoc need Make's jobserver descriptors open. A literal "+"
 # would also execute Cargo during dry runs, queries and touch-only builds.
@@ -178,7 +177,7 @@ node-aapd.%:
 	umask 077 && $(NODE) patch/test/aapd_test.js $* $(record_pass)
 
 node-rollback.%:
-	umask 077 && $(NODE) patch/test/rollback_test.js --part $*/$(words $(ROLLBACK_PART_IDS)) $(record_pass)
+	umask 077 && $(NODE) $(ROLLBACK_NODE_FLAGS) patch/test/rollback_test.js --part $*/$(words $(ROLLBACK_PART_IDS)) $(record_pass)
 
 node-%:
 	umask 077 && $(WATCHER_ENV) $(NODE) patch/test/$*_test.js $(record_pass)

@@ -128,6 +128,8 @@ if (require.main === module) {
         env.NODE_OPTIONS = '--require=' + JSON.stringify(path.join(__dirname, 'reuse_scan.js'));
     }
     if (versions && plan.args.some(a => a.startsWith('node-rollback.'))) {
+        // Node 24 can block joining the baseline compiler on worker shutdown.
+        if (process.versions.node.startsWith('24.')) env.ROLLBACK_NODE_FLAGS = '--no-concurrent-sparkplug';
         const history = prepare(mode === 'all', versions);
         env.WOC_HISTORY = path.join(tmp.dir(), 'history.json');
         fs.writeFileSync(env.WOC_HISTORY, JSON.stringify(history));
