@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1
+
 Maps on cluster reuses the checked Android Auto display settings when
 verifying a change. The supported densities and turn card options stay
 the same. CarPlay keeps the map view status intact when it stops sharing
