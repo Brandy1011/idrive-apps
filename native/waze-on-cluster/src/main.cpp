@@ -218,9 +218,10 @@ public:
         show_maneuver();
     }
 
-    /* Each pass of the main loop, with whether the navigation guides: the
-     * app's example ends once its time is up, whether or not the app's own
-     * end came. */
+    /* Each pass of the main loop, with whether the navigation guides: saves
+     * a size due; the app's example ends once its time is up, whether or not
+     * the app's own end came, and a slider's example once the navigation
+     * guides. */
     void tick(int64_t now, bool guiding)
     {
         card_->tick(now);

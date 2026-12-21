@@ -14,7 +14,7 @@ const float kPi = 3.14159265f;
 
 struct Canvas {
     std::vector<uint8_t> *px;
-    unsigned h, w;   /* rows: kTurnCardH, or kTurnCardCompactH */
+    unsigned h, w;   /* kTurnCardH or kTurnCardCompactH rows, render_turn_card's width */
 
     /* colour over what is there, at coverage a (0-1). */
     void blend(int x, int y, uint8_t r, uint8_t g, uint8_t b, float a)

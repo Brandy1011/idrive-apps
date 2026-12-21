@@ -125,10 +125,10 @@ test('turn card size: range, immediate choice, phone mode and older tools', asyn
     await until('size reported', () => c.turnCardSize() === 100);
     assert(c.canSetTurnCardSize());
     for (const step of [-1, 16, 1.5, '5']) c.setTurnCardSizeStep(step);
-    assert.strictEqual(render.count('turn_card_size'), 0);
     c.setTurnCardSizeStep(15);
     assert.strictEqual(c.turnCardSize(), 150);
     await until('150 acknowledged', () => render.turnCardSize === 150 && c._turnCardSizeAsked === null);
+    assert.strictEqual(render.count('turn_card_size'), 1, 'only the valid step sent');
     c.setTurnCardSizeStep(0);
     await until('75 acknowledged', () => render.turnCardSize === 75 && c._turnCardSizeAsked === null);
     render.carplayCard = 1;
