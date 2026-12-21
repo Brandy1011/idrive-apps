@@ -1206,7 +1206,6 @@ async function coding() {
                 '), the backup dropped, nothing planned, / read-only',
                 r.code === 0 && stockBytes() && !fs.existsSync(BAK) && m === null && !armed() && r.result.conflict === NOT(v) && /put back as it ships/.test(r.result.status || '') && ro(),
                 JSON.stringify([r.result, m]));
-            hook('deactivate');
         });
     });
     earlierOnDisk(true, false);

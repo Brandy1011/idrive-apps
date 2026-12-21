@@ -41,10 +41,10 @@ function synthetic(seed) {
 }
 
 const SYSTEMCTL = `#!/bin/sh
-D="$(dirname "$0")"
+D=\${0%/*}
 echo "$*" >> "$D/calls"
 case "$1" in
-show) cat "$D/units/$2" 2>/dev/null ;;
+show) [ ! -f "$D/units/$2" ] || exec cat "$D/units/$2" ;;
 esac
 exit 0
 `;
@@ -86,6 +86,7 @@ function world(impl) {
     delete w.env.WOC_RECOVERY_STATE;
     const stateOf = (name) => p('var', name === 'aapd' ? 'aa-boot-recovery.json' : 'boot-recovery.json');
     /* the counter as a boot left it (fields over a count of nothing) */
+    w.saved = (name) => readJson(stateOf(name));
     w.state = (name, fields) => fs.writeFileSync(stateOf(name), JSON.stringify(Object.assign({ fails: 0, unknown: 0, arm: null, prev: null, starts: null, ended: null, log: [] }, fields)) + '\n');
     /* an armed boot's record: the previous boot's unless boot is given */
     w.arm = (fields) => Object.assign({ boot: PREV, at: Date.now() - 600e3, patch: 'proven', crashes: 0, ran: false, confirmed: false, clean: false, crashKey: null, own: false, inmem: true }, fields);
@@ -121,6 +122,14 @@ function world(impl) {
         child.stdout.on('data', (d) => { w.out += d; });
         child.stderr.on('data', (d) => { w.out += d; });
         return { child, exit: new Promise((r) => child.on('exit', (code, signal) => r({ code, signal }))) };
+    };
+    // Only the boot history table reuses the JS reference. Native boots,
+    // signals, lock contention and time bounds exercise real processes.
+    w.history = (name) => {
+        if (impl.name !== 'js' || !process.env.WOC_SCANS || require('./fast_cli.js').first('boot', name)) return w.run(name);
+        const r = require('./hook_worker.js')({ boot: name }, w.env, 90000);
+        w.status = r.status;
+        w.out = r.stdout + r.stderr;
     };
     w.run = (name) => new Promise((resolve) => {
         const c = impl.boot(w.env, name);
@@ -194,7 +203,7 @@ test('this boot\'s arm saved, its start not armed (a step cut short): armed', 'n
     await w.run('carplay');
 });
 
-for (const [what, mark, arm, extra, setup] of [
+for (const [what, mark, arm, extra, setup, peerCrash] of [
     ['ran healthy, ended with no record', null, { confirmed: true, ran: true }],
     ['ran healthy, ended in a switch-off', 'running up 300', { confirmed: true, ran: true }],
     ['two crashes the watcher saw', null, { crashes: 2, ran: true }],
@@ -207,11 +216,11 @@ for (const [what, mark, arm, extra, setup] of [
     ['stopped in order', null, { ran: true, clean: true }],
     ['a restart asked for in the Store', null, { ran: true }, null, (w) => fs.writeFileSync(w.p('mgu-deploy', 'restart-requested'), PREV + '\n')],
     ['a restart asked for in patchd', null, { ran: true }, null, (w) => fs.writeFileSync(w.p('var', 'restart-requested'), PREV + '\n')],
-    ['the other service\'s crash', null, { ran: true }, null, (w) => w.state('aapd', { fails: 1, prev: w.arm({ crashes: 1 }) })],
-    ['the other service failed at the shutdown', null, { ran: true }, null, (w) => {
-        w.state('aapd', { arm: w.arm({}) });
-        fs.writeFileSync(w.p('var', 'shutdown-aapd'), PREV + ' failed up 9\n');
-    }],
+    ['the other service\'s crash', null, { ran: true }, null, (w, peer) => w.state(peer, { fails: 1, prev: w.arm({ crashes: 1 }) }), true],
+    ['the other service failed at the shutdown', null, { ran: true }, null, (w, peer) => {
+        w.state(peer, { arm: w.arm({}) });
+        w.mark(peer, 'failed up 9');
+    }, true],
     ['a crash in recmgr\'s table since the arm', null, { confirmed: true, ran: true, crashKey: 5 }, null, (w) => {
         fs.writeFileSync(w.p('sin', 'recmgr', 'recmgr_stats.db'), 'db');
         fs.writeFileSync(w.p('sqlite3'), '#!/bin/sh\n[ "$1" = "file:' + w.p('sin', 'recmgr', 'recmgr_stats.db') + '?mode=ro" ] && echo 7\n', { mode: 0o755 });
@@ -234,8 +243,13 @@ for (const [what, mark, arm, extra, setup] of [
         w.inmem(name, { proven: false, trial: true });
         w.state(name, Object.assign({ fails: 1, unknown: 0, arm: w.arm(arm) }, extra));
         if (mark) w.mark(name, mark);
-        if (setup) setup(w);
-        await w.run(name);
+        if (setup) setup(w, name === 'aapd' ? 'carplay' : 'aapd');
+        await w.history(name);
+        if (peerCrash) {
+            const saved = w.saved(name);
+            assert.strictEqual(saved.fails, 1);
+            assert.match(saved.log.at(-1), /ended for the other service's crash/);
+        }
     });
 }
 

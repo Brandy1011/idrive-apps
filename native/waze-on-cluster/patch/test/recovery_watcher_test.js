@@ -49,7 +49,7 @@ function synthetic(seed) {
 }
 
 const SYSTEMCTL = `#!/bin/sh
-D="$(dirname "$0")"
+D=\${0%/*}
 echo "$*" >> "$D/calls"
 case "$1" in
 show)
@@ -64,7 +64,10 @@ show)
     case "$u" in -p) break;; esac
     [ $first = 1 ] || echo
     first=0
-    tee "$D/units/$u.shown" < "$D/units/$u"
+    while IFS= read -r line; do
+      printf '%s\\n' "$line"
+      printf '%s\\n' "$line" >&3
+    done < "$D/units/$u" 3> "$D/units/$u.shown"
   done ;;
 is-system-running) if [ -e "$D/stopping" ]; then echo stopping; else echo running; fi ;;
 start)
@@ -238,9 +241,8 @@ function world(impl, opts) {
     };
     w.stop = async () => {
         w.child.kill('SIGTERM');
-        const r = await Promise.race([w.exit, sleep(10000).then(() => null)]);
-        if (!r) w.child.kill('SIGKILL');
-        return r;
+        const timer = setTimeout(() => w.child.kill('SIGKILL'), 10000);
+        try { return await w.exit; } finally { clearTimeout(timer); }
     };
     /* the watcher's first look at carplay */
     w.probed = (unit) => until(() => w.calls().some((c) => c.indexOf('show') === 0 && c.indexOf(unit || 'carplay.service') > 0 && /InvocationID/.test(c)), 8000, 'a probe');
@@ -478,7 +480,8 @@ test('aapd\'s patch in memory on trial: a healthy run records it proven and make
     await until(() => { const r = w.record('aapd'), s = w.state('aapd'); return r && r.proven === true && s && s.starts && s.starts.n === 0; }, 10000, 'proven, starts again quick');
     w.ends('aapd', 'run-a1', 5001, 'crash');
     await until(() => w.started().indexOf('aapd.service') >= 0, 8000, 'the start');
-    await sleep(300);
+    await w.observed('aapd', 'run-a2', 5002);
+    await until(() => w.state('aapd')?.starts?.n === 0, 8000, 'healthy stock restart resets the delay');
     assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
     const rec = w.record('aapd');
     assert(rec.enabled === false && rec.by === 'recovery' && rec.fails === 1 && rec.why === 'crash' && rec.future === 'kept', JSON.stringify(rec));
