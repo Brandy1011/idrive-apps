@@ -97,7 +97,8 @@ std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const 
            (s.hud_standard_pct ? ",\"hud_standard_pct\":" + std::to_string(s.hud_standard_pct) : std::string()) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name())) +
+           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name()) +
+            ",\"turn_card_size_pct\":" + std::to_string(card.size_pct())) +
            (card.offers_phone() ? (card.phone() ? ",\"carplay_card\":1" : ",\"carplay_card\":0") : "") +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
@@ -130,7 +131,9 @@ public:
             feeds_->set_guide_hold(guide_->hide());
         } else if (cmd == "turn_card" && msg.count("mode") && card_->set(msg.at("mode"))) {
             log_info("turn card: %s", msg.at("mode").c_str());
-            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
+            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top, card_->size_pct());
+        } else if (cmd == "turn_card_size" && msg.count("pct") && card_->set_size(msg.at("pct"), now_ms())) {
+            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top, card_->size_pct());
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -145,7 +148,7 @@ public:
                     m.road = msg.at("road");
                 if (msg.count("exit"))
                     m.exit_deg = (int)std::strtol(msg.at("exit").c_str(), nullptr, 10) % 360;
-                choice_.set_example(m, now_ms());
+                choice_.set_example(m, now_ms(), msg.count("if_idle") && msg.at("if_idle") == "1");
                 show_maneuver();
             }
         } else if (cmd == "layout") {
@@ -219,6 +222,7 @@ public:
      * up, whether or not the app's own end came. */
     void tick(int64_t now)
     {
+        card_->tick(now);
         if (choice_.expire(now)) {
             log_info("turn card: the app's example ends");
             show_maneuver();
@@ -591,7 +595,7 @@ int serve(Config cfg)
     }
     MapFeeds feed(fc, !id8 && cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    if (!id8) feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    if (!id8) feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top, card.size_pct());
     Server server(&feed, &guide, &card, id8);
     Control control(&server);
     server.set_control(&control);
@@ -735,7 +739,7 @@ int serve(Config cfg)
             map_aa = alt_state != AltScreen::Connected && ((seq_w == 1280 && seq_h == 720) || (seq_w == 1920 && seq_h == 1080));
         if (!id8 && card.set_projection(map_aa, layouts.has_phone_layout())) {
             log_info("turn card: %s on %s", card.phone() ? "phone" : card.name(), map_aa ? "Android Auto" : "CarPlay");
-            feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+            feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top, card.size_pct());
         }
         /* Stream 15 is shared. Only mirror known CarPlay cluster pictures. */
         const bool live = id8 ? native.live(alt_state, producer.last_frame_ms(), now, vc.stall_ms) &&

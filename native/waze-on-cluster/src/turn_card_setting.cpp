@@ -33,6 +33,17 @@ bool known(const std::string &value, TurnCardSetting::Mode *out)
     return true;
 }
 
+bool size_value(const std::string &value, unsigned *out)
+{
+    for (unsigned pct = 75; pct <= 150; pct += 5) {
+        if (value == std::to_string(pct)) {
+            *out = pct;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* A mode's name as the mode; anything else counts as off, with a warning
  * naming where it came from. */
 TurnCardSetting::Mode parse(const std::string &value, const std::string &from)
@@ -48,6 +59,11 @@ TurnCardSetting::Mode parse(const std::string &value, const std::string &from)
 TurnCardSetting::TurnCardSetting(const std::string &conf, const std::string &state_path) : path_(state_path)
 {
     conf_mode_ = parse(conf, "settings");
+    std::ifstream size_file(path_ + ".size");
+    std::string size;
+    if (std::getline(size_file, size) && !size_value(size, &size_pct_))
+        log_warn("turn card: invalid saved size: using 100%%");
+    saved_size_pct_ = size_pct_;
     if (access(path_.c_str(), F_OK) != 0)
         return;
     std::ifstream f(path_);
@@ -75,6 +91,48 @@ TurnCardSetting::TurnCardSetting(const std::string &conf, const std::string &sta
 const char *TurnCardSetting::name() const
 {
     return position(mode());
+}
+
+TurnCardSetting::~TurnCardSetting()
+{
+    flush_size();   // An orderly stop must not lose the last slider movement.
+}
+
+bool TurnCardSetting::set_size(const std::string &value, int64_t now)
+{
+    unsigned pct;
+    if (!size_value(value, &pct))
+        return false;
+    if (pct == size_pct_)
+        return true;
+    size_pct_ = pct;
+    size_dirty_ = size_pct_ != saved_size_pct_;
+    size_save_at_ = now + 500;
+    return true;
+}
+
+void TurnCardSetting::tick(int64_t now)
+{
+    if (size_dirty_ && now >= size_save_at_)
+        flush_size();
+}
+
+void TurnCardSetting::flush_size()
+{
+    if (!size_dirty_)
+        return;
+    size_dirty_ = false;
+    const std::string path = path_ + ".size", tmp = path + ".tmp", text = std::to_string(size_pct_) + "\n";
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    const bool whole = fd >= 0 && write(fd, text.data(), text.size()) == (ssize_t)text.size() && fsync(fd) == 0;
+    if (fd >= 0)
+        close(fd);
+    if (!whole || rename(tmp.c_str(), path.c_str()) != 0) {
+        unlink(tmp.c_str());
+        log_warn("turn card: cannot write %s; size %u%% lasts until the service stops", path.c_str(), size_pct_);
+    } else {
+        saved_size_pct_ = size_pct_;
+    }
 }
 
 bool TurnCardSetting::set_projection(bool aa, bool phone_layout)

@@ -84,7 +84,7 @@ public:
      * shows (kind None: none) and where (top: at the top of the map; else
      * below the phone's position arrow), or no card at all while !on. Kept
      * for a cluster feed made later. */
-    void set_turn_card(bool on, bool top);
+    void set_turn_card(bool on, bool top, unsigned size_pct = 100);
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
 
@@ -157,6 +157,7 @@ private:
     bool live_ = false, frozen_ = false;
     Picture picture_ = Picture::None;
     bool card_on_ = false, card_top_ = false;
+    unsigned card_size_pct_ = 100;
     Maneuver maneuver_;
     std::vector<uint8_t> card_;
 };

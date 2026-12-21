@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Resize the turn card over the iDrive 7 map from 75% to 150% in 5% steps.
+The original layout stays unchanged at 100%. With no active directions,
+adjusting the size briefly shows an example. Real directions take priority.
+
 ## 0.18.7
 
 Maps on cluster checks Android Auto’s display configuration faster when

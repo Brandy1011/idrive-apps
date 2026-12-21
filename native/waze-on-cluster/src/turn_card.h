@@ -85,9 +85,15 @@ struct Maneuver {
  * false for another name. */
 bool maneuver_kind(const std::string &name, Maneuver::Kind *out);
 
-/* The card for m as kTurnCardW * kTurnCardH * 4 bytes of RGBA; compact,
- * kTurnCardW * kTurnCardCompactH, all on one line. */
-void render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact = false);
+const unsigned kTurnCardMaxW = 450;
+struct TurnCardSize {
+    unsigned w, h;
+};
+
+/* The layer scales this RGBA texture. Above 125%, reduce the available
+ * text width to keep the displayed card within 450 px. */
+TurnCardSize render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact = false,
+                              unsigned size_pct = 100);
 
 }  // namespace woc
 

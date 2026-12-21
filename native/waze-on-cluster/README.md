@@ -938,3 +938,24 @@ GPL-3.0-or-later (`LICENSE`); `js/cluster_map_layouts.js` and
 apps may copy them. `abi/include/mfx/` is a subset of the Intel
 Media SDK headers under the MIT license (`abi/include/mfx/LICENSE`).
 Third-party files keep their own licenses.
+
+### Turn card size
+
+`{"cmd":"turn_card_size","pct":150}` scales the overlay immediately; accepted
+values are 75–150 in steps of 5, with 100 as the default. Status reports
+`turn_card_size_pct`. The size is saved atomically in `turn_card_state_file`
+with `.size` appended, independently of position and the phone-card choice.
+Writes are coalesced until 500 ms after the last size change, and flushed
+on orderly shutdown. An abrupt stop before that write can lose the last change.
+The layer scales around its horizontal centre and its top or bottom edge,
+so resizing does not move that edge or change the map stream. Its final width is capped at 450 pixels: above 125% the RGBA texture
+gets narrower and the text is laid out again before the renderer applies
+the scale. The top card keeps the arrival time and duration on the right.
+The compact bottom card keeps one line; at larger sizes it can cover the phone's street
+name. Phone-drawn cards and the HUD are unaffected.
+
+With `if_idle: 1`, the `maneuver` example is ignored while a real maneuver is available, and cancelled as
+soon as one arrives. The size slider uses this mode; the explicit example
+button retains its deliberate override. The app ends its example after
+10 seconds; the native 12-second backstop still applies if the app stops
+sending commands.

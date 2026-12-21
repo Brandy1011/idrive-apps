@@ -269,7 +269,8 @@ void MapFeed::make_layer()
     sync_card();
 }
 
-void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y)
+void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y,
+                       unsigned size_pct, bool bottom_anchor)
 {
     card_refused_ = false;
     if (!rgba || !w || !h || rgba->size() != (size_t)w * h * 4) {
@@ -312,6 +313,8 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
     card_h_ = h;
     card_x_ = x;
     card_y_ = y;
+    card_size_pct_ = size_pct >= 75 && size_pct <= 150 ? size_pct : 100;
+    card_bottom_anchor_ = bottom_anchor;
     sync_card();
 }
 
@@ -346,6 +349,11 @@ void MapFeed::sync_card()
     lo.y = lo_.y + card_y_;
     lo.w = card_w_;
     lo.h = card_h_;
+    // Keep the horizontal centre and the edge nearest the cluster frame fixed.
+    lo.sx = lo.sy = card_size_pct_ / 100.0f;
+    lo.pivot = true;
+    lo.px = card_w_ / 2.0f;
+    lo.py = card_bottom_anchor_ ? card_h_ : 0;
     if (!card_layer_) {
         cr::ImageOptions io;
         io.w = card_w_;
@@ -361,7 +369,8 @@ void MapFeed::sync_card()
         log_info("render: turn card on %s, %ux%u at %d,%d", lo.target.c_str(), lo.w, lo.h, lo.x, lo.y);
         return;
     }
-    if (lo.x != card_lo_.x || lo.y != card_lo_.y) {
+    if (lo.x != card_lo_.x || lo.y != card_lo_.y || lo.sx != card_lo_.sx || lo.sy != card_lo_.sy ||
+        lo.px != card_lo_.px || lo.py != card_lo_.py) {
         card_lo_ = lo;
         client_.set(card_layer_, lo);
     }
