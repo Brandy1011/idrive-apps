@@ -399,11 +399,11 @@ if (selected('patcher')) (function patcherTests() {
     ok('status after a plan: the files as they ship', /^gate:\s+ORIGINAL$/m.test(s) && /^geometry:\s+ORIGINAL$/m.test(s) && /restorable:\s+no/.test(s), s);
     o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', t.conf]).out;
     ok('overlay with aapd.conf as it ships for the copy: refused', /^overlay:\s+NO — /m.test(o), o);
-    var planSha = sha(p.plan), every = true;
-    conf.DENSITIES.forEach(function (d) {
-        var x = plan(t, ['--dpi', String(d)]);
-        if (x.code || sha(x.plan) !== planSha || density(fs.readFileSync(x.copy, 'utf8')) !== d) every = false;
-    });
+    var every = true;
+    for (var dpi = 150; dpi <= 400; dpi += 10) {
+        var step = plan(t, ['--dpi', String(dpi)]);
+        if (step.code || fs.readFileSync(step.plan, 'utf8') !== want || density(fs.readFileSync(step.copy, 'utf8')) !== dpi) every = false;
+    }
     ok('density: every step from 150 to 400 plans the same edits with its own copy', every);
 
     /* The turn card: hidden is the whole picture as UI with the safe area
@@ -670,6 +670,8 @@ if (selected('patcher')) (function patcherTests() {
 /* ---- patchd: hooks and socket, next to carplay ---- */
 var HAVE_CP = fs.existsSync(CARPLAY);
 var cpStock = HAVE_CP && fs.readFileSync(CARPLAY);
+// Keep the actual pair for every hook and the socket's dual-service checks.
+var spareCarplay = process.env.WOC_SCANS && HAVE_CP && section === 'socket' && require('./synthetic_carplay.js').build({}).buf;
 /* A unit for patchd: aapd's main process in a fake /proc (carplay_proc.js)
  * with its PID in aapd.pid (0: none), started by the fake systemctl from the file
  * on disk, armed when this boot's env file is there. */
@@ -679,7 +681,7 @@ function patchdUnit(opts) {
     ['shm', 'var', 'proc', 'units', 'bin', 'run'].forEach(function (x) { fs.mkdirSync(path.join(d, x)); });
     fs.writeFileSync(path.join(d, 'bin', 'journalctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     t.carplay = path.join(d, 'carplay');
-    fs.writeFileSync(t.carplay, HAVE_CP ? fs.readFileSync(CARPLAY) : 'not a carplay build\n', { mode: 0o755 });
+    fs.writeFileSync(t.carplay, (spareCarplay && !opts ? spareCarplay : cpStock) || 'not a carplay build\n', { mode: 0o755 });
     t.calls = path.join(d, 'calls');
     fs.writeFileSync(t.calls, '');
     t.mounts = path.join(d, 'mounts');
@@ -789,7 +791,12 @@ function renderStarts(t) {
  * starts, and a running render reads the crop override again. */
 function nextStart(t, pid) {
     ['aa-pending', 'activation-pending'].forEach(function (n) { try { fs.unlinkSync(path.join(t.shm, n)); } catch (e) {} });
-    cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    var cli = require('./fast_cli.js');
+    var preload = (process.env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(require.resolve('./fast_cli.js'));
+    var boot = process.env.WOC_SCANS && t.env.NODE_OPTIONS === preload && !cli.first('boot', 'aapd')
+        ? require('./hook_worker.js')({ boot: 'aapd' }, t.env, HANG_MS, 'aapd')
+        : cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    if (boot.status !== 0) throw boot.error || Error('aapd boot failed: ' + boot.stderr);
     var started = aapdStarts(t, pid);   /* the fake /proc holds the new aapd only */
     if (fs.existsSync(t.renderPid)) renderStarts(t);
     return started;

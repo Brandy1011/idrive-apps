@@ -2389,24 +2389,33 @@ function inmemRevert(t, noRestart, removal, done, run) {
 /* What t runs against what is wanted (action): nothing to do, a restart
  * where allowed (restartBlocked), else pending until the next start. */
 function activate(t, action, noRestart, done, planText, keepPending, run) {
-    memOf(t, function (pid, mem) {
-        if (action === 'apply' ? runsPatch(t, pid, mem) : mem === 'stock' || !pid) {
-            if (!keepPending) unlinkQuiet(t.pending);
+    activateWith(activationIO, t, action, noRestart, done, planText, keepPending, run);
+}
+
+var activationIO = {
+    memOf: memOf, runsPatch: runsPatch, unlinkQuiet: unlinkQuiet, restartBlocked: restartBlocked,
+    writePending: writePending, restartUnit: restartUnit, afterStart: afterStart, log: log
+};
+
+function activateWith(io, t, action, noRestart, done, planText, keepPending, run) {
+    io.memOf(t, function (pid, mem) {
+        if (action === 'apply' ? io.runsPatch(t, pid, mem) : mem === 'stock' || !pid) {
+            if (!keepPending) io.unlinkQuiet(t.pending);
             done(null, null, null);
             return;
         }
-        (noRestart ? function (cb) { cb('installing'); } : function (cb) { restartBlocked(t, cb); })(function (blocked) {
+        (noRestart ? function (cb) { cb('installing'); } : function (cb) { io.restartBlocked(t, cb); })(function (blocked) {
             if (blocked) {
-                log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
-                writePending(t, action, run);
+                io.log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
+                io.writePending(t, action, run);
                 done(null, null, 'deferred');
                 return;
             }
-            restartUnit(t, function (rErr) {
+            io.restartUnit(t, function (rErr) {
                 if (rErr) { done(rErr, null, null); return; }
-                afterStart(t, action, function (pid2, mem2) {
-                    var good = action === 'apply' ? runsPatch(t, pid2, mem2) : mem2 === 'stock';
-                    log(t.name + ' restarted (MainPID ' + pid2 + '); its memory reads ' + (mem2 || 'unreadable') + ' at the edit sites');
+                io.afterStart(t, action, function (pid2, mem2) {
+                    var good = action === 'apply' ? io.runsPatch(t, pid2, mem2) : mem2 === 'stock';
+                    io.log(t.name + ' restarted (MainPID ' + pid2 + '); its memory reads ' + (mem2 || 'unreadable') + ' at the edit sites');
                     done(good ? null : new Error(t.name + ' restarted but runs ' + (mem2 || 'unknown') + ' bytes at the edit sites; see ' + inmem.paths(t.name).result), null, 'restarted');
                 }, 0, planText);
             });
@@ -2666,6 +2675,20 @@ function aaApply(noRestart, done, preSt) {
             });
         }, run, st);
     }, preSt);
+}
+
+function aaChoice(msg, elapsed, spacing) {
+    var density = msg.cmd === 'aa-density', value = density ? Number(msg.value) : String(msg.value);
+    if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(value) < 0) {
+        return { error: density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
+            : 'card must be ' + aapdConf.CARDS.join(' or ') };
+    }
+    if (elapsed < spacing) return { error: 'changed moments ago; try again in a few seconds' };
+    return { density: density, value: value };
+}
+
+function aaNeedsPlan(st, rec) {
+    return (rec && rec.enabled === true) || st.state === 'patched' || st.binary === 'patched' || st.pending === 'apply';
 }
 
 /* A conflict a new plan may clear: a plan the library or the overlay
@@ -3258,13 +3281,9 @@ function handle(line, sock) {
     } else if (msg.cmd === 'aa-revert') {
         operate('aa', 'reverting', function (cb) { aaRevert(false, false, cb); });
     } else if (msg.cmd === 'aa-density' || msg.cmd === 'aa-card') {
-        var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = monoMs();
-        if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(v) < 0) {
-            refuse(density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
-                : 'card must be ' + aapdConf.CARDS.join(' or '));
-            return;
-        }
-        if (now - lastDensityAt < DENSITY_SPACING_MS) { refuse('changed moments ago; try again in a few seconds'); return; }
+        var now = monoMs(), choice = aaChoice(msg, now - lastDensityAt, DENSITY_SPACING_MS);
+        if (choice.error) { refuse(choice.error); return; }
+        var density = choice.density, v = choice.value;
         /* Busy from here on. A conflict Patch is refused for refuses the
          * choice too, before it is saved; otherwise a patch of ours on disk
          * gets the new geometry, and without one the choice waits for the
@@ -3284,7 +3303,7 @@ function handle(line, sock) {
             log('Android Auto: ' + (density ? 'density ' + v + ' dpi' : 'turn card ' + v) + ' chosen');
             invalidateStatusCache(AA);
             var arec = inmem.readRecord('aapd');
-            if ((arec && arec.enabled === true) || aa.state === 'patched' || aa.binary === 'patched' || aa.pending === 'apply') {
+            if (aaNeedsPlan(aa, arec)) {
                 operate('aa', 'applying', aaEnable);
                 return;
             }
@@ -3579,8 +3598,7 @@ function main() {
     process.on('SIGINT', quit);
 }
 
-/* editState: for the tests, which require this file without starting it. */
-module.exports = { editState: editState };
+module.exports = { editState: editState, aaChoice: aaChoice, aaNeedsPlan: aaNeedsPlan, activateWith: activateWith };
 
 if (require.main === module) {
     if (process.argv[2] === 'activate' || process.argv[2] === 'deactivate') oneShot(process.argv[2]);

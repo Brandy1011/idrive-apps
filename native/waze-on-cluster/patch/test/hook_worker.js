@@ -9,13 +9,21 @@ const { Worker, MessageChannel, receiveMessageOnPort, parentPort, workerData } =
 const patch = path.dirname(__dirname);
 const daemon = path.join(patch, 'patchd.js');
 const recovery = path.join(patch, 'recovery.js');
-let worker;
+let worker, serviceFixture, release;
 
 // The fixture helpers inspect files immediately after a hook returns.
 // Only this test thread waits. The worker runs the asynchronous hook.
 function hook(command, env, timeout, fixture) {
+    // Node keys require.cache by real path, even under a symlinked temp directory.
+    const root = command.release ? fs.realpathSync(command.release) : patch;
+    if (worker && (serviceFixture !== fixture || release !== root)) {
+        worker.terminate();
+        worker = null;
+    }
     if (!worker) {
-        worker = new Worker(__filename, { workerData: fixture });
+        serviceFixture = fixture;
+        release = root;
+        worker = new Worker(__filename, { workerData: { fixture, root } });
         worker.unref();
     }
     const { port1, port2 } = new MessageChannel();
@@ -79,8 +87,9 @@ const shared = new Set(['aapd_conf', 'elf', 'x86_flow', 'aapd_locate', 'carplay_
 
 function serve() {
     const cli = require('./fast_cli.js');
-    cli.install(true);
-    if (workerData) service(workerData);
+    const { fixture, root } = workerData;
+    cli.install(true, false, root);
+    if (fixture) service(fixture);
     const scripts = new Map();
 
     parentPort.on('message', ({ command, env, done, port }) => {
@@ -106,13 +115,20 @@ function serve() {
         }
         try {
             for (const file of Object.keys(require.cache)) {
-                if (path.dirname(file) === patch && !shared.has(file)) delete require.cache[file];
+                if (path.dirname(file) === root && !shared.has(file)) delete require.cache[file];
             }
             for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
             Object.assign(process.env, env);
             process.once('uncaughtException', fail);
+            if (command.restore) {
+                const rec = require(path.join(root, 'recovery.js'));
+                rec.restoreTarget(rec.TARGETS[command.restore], false, 3, (err, result) => {
+                    reply({ restore: err ? 'error ' + err.message : 'ok ' + (result || '') });
+                });
+                return;
+            }
             if (command.plan) {
-                require('../inmem.js').makePlan(command.plan, command.args, 60000, err => {
+                require(path.join(root, 'inmem.js')).makePlan(command.plan, command.args, 60000, err => {
                     reply({ plan: err ? 'ERR ' + err.message : 'OK' });
                 });
                 return;
