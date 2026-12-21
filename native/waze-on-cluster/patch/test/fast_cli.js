@@ -6,6 +6,32 @@ const path = require('path');
 const fs = require('fs');
 const patch = path.dirname(__dirname);
 const commands = new Map();
+const exercised = new Set();
+
+// In a fresh suite keep a real process boundary for each command in
+// each test group. Fault fixtures supply their own NODE_OPTIONS.
+function first(file, command) {
+    if (!process.env.WOC_SCANS || process.env.WOC_TRACE) return false;
+    const key = file + ':' + command;
+    if (exercised.has(key)) return false;
+    exercised.add(key);
+    return true;
+}
+
+// On Node 24 a hook exiting with process.exit can join a background
+// baseline compiler that is itself waiting for GC on the main thread.
+function hookArgs(script, command) {
+    const argv = [script, command];
+    if (process.versions.node.startsWith('24.')) argv.unshift('--no-concurrent-sparkplug');
+    return argv;
+}
+
+function hookEnv(env, command) {
+    if (!first('hook', command)) return env;
+    const preload = ' --require=' + JSON.stringify(__filename);
+    if (env.NODE_OPTIONS !== process.env.NODE_OPTIONS + preload) return env;
+    return { ...env, NODE_OPTIONS: process.env.NODE_OPTIONS };
+}
 
 // The CLI entry points are synchronous. Give each call fresh argument,
 // output and exit state. Reuse only compiled code and its dependencies.
@@ -52,7 +78,7 @@ function install(oneShot) {
     cp.execFile = function (file, args, opts, cb) {
         if (file !== process.execPath || !Array.isArray(args) || !files.includes(args[0]) ||
             !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function' ||
-            (pause && fs.existsSync(pause))) {
+            (pause && fs.existsSync(pause)) || (!oneShot && first(args[0], args[1]))) {
             return execFile.apply(this, arguments);
         }
         const timeout = () => { throw Error('Timed out running ' + args[0] + ' ' + args[1]); };
@@ -97,7 +123,7 @@ if (process.argv[1] === path.join(patch, 'patchd.js')) {
 }
 
 function invoke(argv, env = process.env) {
-    if (process.env.WOC_SCANS) {
+    if (process.env.WOC_SCANS && !first(argv[0], argv[1])) {
         const r = run(argv, env);
         return { code: r.code, out: r.stdout + r.stderr };
     }
@@ -105,4 +131,4 @@ function invoke(argv, env = process.env) {
     if (r.error) throw r.error;
     return { code: r.status, out: r.stdout + r.stderr };
 }
-module.exports = { run, invoke, install };
+module.exports = { run, invoke, install, hookArgs, hookEnv };

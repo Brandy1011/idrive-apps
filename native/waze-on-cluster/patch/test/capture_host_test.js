@@ -207,8 +207,12 @@ async function failingCapture() {
     ok('hosted: a restore that throws: the service starts again, the daemon stays up, DLT still as the capture left it',
         alive(h) && (h.out.match(/starts again/g) || []).length >= before + 2 && state().owned === true && !!tcpOpen(), h.out.slice(-400));
     fs.rmdirSync(STATE + '.tmp');
-    ok('hosted: started again, it restores the capture it left', await until(function () { return state().state === 'closed' && !tcpOpen(); }) &&
-        modes[modes.length - 1] === 2 && alive(h) && !!(await command('status')), JSON.stringify(state()) + ' ' + h.out.slice(-300));
+    // The restore can publish 'closed' before the new socket is listening.
+    async function restored() {
+        return state().state === 'closed' && !tcpOpen() && !!(await command('status'));
+    }
+    ok('hosted: started again, it restores the capture it left', await until(restored) &&
+        modes[modes.length - 1] === 2 && alive(h), JSON.stringify(state()) + ' ' + h.out.slice(-300));
 
     /* 4b. A restore that keeps failing past 20 restarts: the service keeps
      * trying, and restores the capture once it can. */
@@ -221,7 +225,7 @@ async function failingCapture() {
         alive(h) && (h.out.match(/starts again/g) || []).length >= before + 25 && state().owned === true && !!tcpOpen() &&
         !/stays off/.test(h.out), h.out.slice(-300));
     fs.rmdirSync(STATE + '.tmp');
-    ok('hosted: after them it restores the capture it left', await until(function () { return state().state === 'closed' && !tcpOpen(); }, 5000) &&
+    ok('hosted: after them it restores the capture it left', await until(restored) &&
         modes[modes.length - 1] === 2 && alive(h), JSON.stringify(state()) + ' ' + h.out.slice(-300));
     h.kill('SIGTERM');
     await h.done;

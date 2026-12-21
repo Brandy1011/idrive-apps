@@ -80,7 +80,7 @@ var crypto = require('crypto');
 var path = require('path');
 var conf = require('./aapd_conf.js');
 var locator = require('./aapd_locate.js');
-var cpLocate = require('./carplay_locate.js'), buildId = cpLocate.buildId;
+var elfReader = require('./elf.js'), buildId = elfReader.buildId;
 var headUnit = require('./head_unit.js');
 var record = require('./patch_record.js');
 var fileMode = require('./file_mode.js');
@@ -94,7 +94,7 @@ var report = require('./patch_report.js');
  * shipped file's; stock, the shipped
  * bytes at every offset an earlier release wrote; loads and unloaded, the
  * SHA-256 of each loaded segment of the shipped file and of the bytes none
- * loads (carplay_locate.js loadedParts), which the probe names where a file
+ * loads (elf.js loadedParts), which the probe names where a file
  * differs. Whether a build is patched never depends on it. */
 var SHIPPED = {
     /* aapd 22.39.3+gitrAUTOINC+d5a1db18c4-r0 */
@@ -217,7 +217,7 @@ function trusted(file) {
 
 function binOther(cur, orig) {
     var a = buildId(cur), b = buildId(orig);
-    if (a && b && a !== b) return cpLocate.BUILD_ID_DIFFERS;
+    if (a && b && a !== b) return elfReader.BUILD_ID_DIFFERS;
     if (cur.length !== orig.length) return 'its size differs';
     if (a && b) return null;
     for (var i = 0, n = 0; i < cur.length; i++) if (cur[i] !== orig[i] && ++n > SAME_BUILD_MAX_DIFF) return 'more than ' + SAME_BUILD_MAX_DIFF + ' bytes differ';
@@ -261,7 +261,7 @@ function undos(t, bin, preC) {
             var so;
             if (f[1]) {
                 var id = preC ? preC.loc.buildId : buildId(cur), ship = id && SHIPPED[id];
-                so = ship && (preC ? preC.sha256 : sha256(cur)) === ship.sha256 ? cur : cpLocate.stockOriginal(SHIPPED, cur);
+                so = ship && (preC ? preC.sha256 : sha256(cur)) === ship.sha256 ? cur : elfReader.stockOriginal(SHIPPED, cur);
             } else {
                 so = conf.stockOriginal(cur.toString('utf8'));
             }
@@ -399,7 +399,7 @@ function cmdStatus(t) {
     line('restorable', why ? 'no (' + why + ')' : 'yes');
     /* aapd another build than its backup by its build-id (a car software
      * update replaced it), and nothing else in the way of a revert */
-    line('replaced', why && us[0].p && us[0].p.other === cpLocate.BUILD_ID_DIFFERS && !(us[1].p && (us[1].p.err || us[1].p.other)) ? 'yes' : 'no');
+    line('replaced', why && us[0].p && us[0].p.other === elfReader.BUILD_ID_DIFFERS && !(us[1].p && (us[1].p.err || us[1].p.other)) ? 'yes' : 'no');
     line('undo', undoLine(us));
     var modified = !c.bad.length && notPristine(c);
     line('known', c.bad.length ? 'NO — ' + c.bad[0] : modified ? 'yes, modified build (' + modified + ')' : 'yes, pristine ' + label(c));
@@ -428,7 +428,7 @@ function cmdProbe(t, file) {
     line('sha256', c.sha256);
     line('build-id', c.loc.buildId || 'none');
     line('version', c.loc.version || 'unknown');
-    var d = SHIPPED[c.loc.buildId] && cpLocate.partsDiffering(SHIPPED[c.loc.buildId], buf);
+    var d = SHIPPED[c.loc.buildId] && elfReader.partsDiffering(SHIPPED[c.loc.buildId], buf);
     if (d && d.length) line('differs', d.join(', '));
     line('patch-rev', String(PATCH_REV));
     SITES.forEach(function (e) {
@@ -459,7 +459,7 @@ function cmdRevert(t, yes, force, dropBackup) {
         /* Another build by its build-id (a car software update replaced
          * it): with --drop-backup its backup, of a build no longer there,
          * goes and the file stays. */
-        if (x.p.other && !force && dropBackup && x.p.other === cpLocate.BUILD_ID_DIFFERS) { process.stdout.write(x.file + ' is another build than its backup (' + x.p.other + '); left as it is\n'); return; }
+        if (x.p.other && !force && dropBackup && x.p.other === elfReader.BUILD_ID_DIFFERS) { process.stdout.write(x.file + ' is another build than its backup (' + x.p.other + '); left as it is\n'); return; }
         if (x.p.other && !force) { left.push(x.file + ' is another build than its backup (' + x.p.other + '); left as it is (--force overwrites it)'); return; }
         if (!yes) die('pass --yes to proceed');
         /* At its original already: only the mode and owner. */

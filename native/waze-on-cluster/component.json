@@ -65,6 +65,11 @@
       "mode": "0644"
     },
     {
+      "path": "elf.js",
+      "from": "patch/elf.js",
+      "mode": "0644"
+    },
+    {
       "path": "carplay_locate.js",
       "from": "patch/carplay_locate.js",
       "mode": "0644"
@@ -178,6 +183,11 @@
       "path": "woc-patch.sh",
       "from": "patch/woc-patch.sh",
       "mode": "0755"
+    },
+    {
+      "path": "dlt_policy.js",
+      "from": "patch/dlt_policy.js",
+      "mode": "0644"
     },
     {
       "path": "dlt_capture.js",

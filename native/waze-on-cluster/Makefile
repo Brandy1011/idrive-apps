@@ -100,11 +100,13 @@ SYNC = $(if $(filter output-sync,$(.FEATURES)),--output-sync=target)
 HISTORY = latest
 test-history: override HISTORY = all
 test test-history:
-	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) run-daemon-tests $(INDEPENDENT) $(CPP_RUNS)
+	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) run-daemon-tests $(INDEPENDENT) $(OTHER_RUNS)
 
 # Fast runs need the host executables before deciding which tests to reuse.
-test-fast: daemons-host
-	$(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(NODE_RUNS) test-daemon $(CPP_RUNS)
+CACHE_BINARIES = $(if $(filter-out cargo ../cluster-render,$(CARGO) $(CR)),,$(CPP_TESTS))
+test-fast:
+	$(MAKE) -j$(JOBS) $(SYNC) daemons-host test-bin
+	HOST_TEST_BINARIES="$(CACHE_BINARIES)" HOST_TEST_TOOLS="$(CXX) $(CXXFLAGS)" $(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(COMBINED) test-daemon $(OTHER_RUNS)
 
 test-rollback:
 	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) $(ROLLBACK_RUNS)
@@ -125,13 +127,16 @@ QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_wr
 	patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
 	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
-NODE_RUNS = $(addprefix node-,$(SLOW_TESTS)) $(ROLLBACK_RUNS) $(addprefix node-,$(QUICK_TESTS))
+NODE_RUNS = $(filter node-%,$(COMBINED))
+# Keep the long native checks off the tail of the combined suite.
+COMBINED = $(addprefix node-,$(SLOW_TESTS)) run-map_feed run-linux run-packet_queue $(ROLLBACK_RUNS) $(addprefix node-,$(QUICK_TESTS))
+OTHER_RUNS = $(filter-out run-map_feed run-linux run-packet_queue,$(CPP_RUNS))
 
 # Make may leave a target with a pending prerequisite until it has
 # exhausted all independent goals. A submake shares the jobserver and can
 # start the watcher tests as soon as the binaries are available.
 DAEMON_RUNS = $(filter $(addprefix node-,$(DAEMON_TESTS)),$(NODE_RUNS))
-INDEPENDENT = $(filter-out $(DAEMON_RUNS),$(NODE_RUNS))
+INDEPENDENT = $(filter-out $(DAEMON_RUNS),$(COMBINED))
 .PHONY: run-daemon-tests
 run-daemon-tests:
 	$(MAKE) daemons-host

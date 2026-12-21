@@ -69,7 +69,7 @@ function wrapper(name, real, hold) {
     var f = path.join(dir, name + '-wrap.js');
     fs.writeFileSync(f, [
         "var fs = require('fs'), cp = require('child_process');",
-        "var nice = fs.readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[16];",
+        "var nice = String(require('os').getPriority());",
         "fs.appendFileSync(" + JSON.stringify(CALLS) + ", " + JSON.stringify(name) + " + ' ' + process.argv[2] + ' ' + nice + '\\n');",
         "function go() {",
         "    if (" + JSON.stringify(!!hold) + " && fs.existsSync(" + JSON.stringify(HOLD) + ")) return setTimeout(go, 50);",
@@ -85,7 +85,7 @@ function wrapper(name, real, hold) {
 }
 var WRAPPED = { WOC_CARPLAY_PATCHER: wrapper('carplay', CP), WOC_AAPD_PATCHER: wrapper('aapd', AA, true) };
 function calls() { try { return fs.readFileSync(CALLS, 'utf8').trim().split('\n').filter(Boolean); } catch (err) { return []; } }
-var OWN_NICE = fs.readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[16];
+var OWN_NICE = String(require('os').getPriority());
 function targetsIn() { try { return JSON.parse(fs.readFileSync(report.FILE, 'utf8')).targets.length; } catch (err) { return 0; } }
 
 var part = require('./part.js')(['others', 'start']);
