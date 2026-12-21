@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0
+
 Resize the turn card over the iDrive 7 map from 75% to 150%. Without
 directions, moving the size shows an example.
 
