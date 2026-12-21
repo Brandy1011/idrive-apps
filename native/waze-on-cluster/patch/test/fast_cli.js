@@ -26,11 +26,17 @@ function hookArgs(script, command) {
     return argv;
 }
 
-function hookEnv(env, command) {
-    if (!first('hook', command)) return env;
-    const preload = ' --require=' + JSON.stringify(__filename);
-    if (env.NODE_OPTIONS !== process.env.NODE_OPTIONS + preload) return env;
-    return { ...env, NODE_OPTIONS: process.env.NODE_OPTIONS };
+function hook(command, env, timeout, fixture) {
+    const script = path.join(patch, 'patchd.js');
+    const base = process.env.NODE_OPTIONS;
+    const preload = fixture ? ' --require=' + JSON.stringify(__filename) : '';
+    if (process.env.WOC_SCANS && env.NODE_OPTIONS === base + preload) {
+        if (!first('hook', command) && !env.WOC_HOOK_DEADLINE_MS) {
+            return require('./hook_worker.js')(command, env, timeout, fixture);
+        }
+        env = { ...env, NODE_OPTIONS: base };
+    }
+    return require('child_process').spawnSync(process.execPath, hookArgs(script, command), { env, encoding: 'utf8', timeout });
 }
 
 // The CLI entry points are synchronous. Give each call fresh argument,
@@ -38,14 +44,20 @@ function hookEnv(env, command) {
 function run(argv, env = process.env) {
     const file = argv[0];
     if (!commands.has(file)) {
-        const locator = require('./reuse_scan.js').cached(file);
-        const local = require('module').createRequire(file);
+        const scans = require('./reuse_scan.js');
+        const locator = scans.cached(file);
+        const crypto = Object.create(require('crypto'), { createHash: { value: scans.createHash } });
         const name = './' + path.basename(file, '_patch.js') + '_locate.js';
-        const load = id => id === name ? locator : local(id);
         const source = fs.readFileSync(file, 'utf8').replace(/^#!.*/, '');
         const invoke = require('vm').compileFunction(source,
             ['process', 'require', 'module', '__dirname', '__filename'], { filename: file });
         commands.set(file, cli => {
+            const local = require('module').createRequire(file);
+            const load = id => {
+                if (id === name) return locator;
+                if (id === 'crypto') return crypto;
+                return local(id);
+            };
             load.main = { exports: {} };
             invoke(cli, load, load.main, path.dirname(file), file);
         });
@@ -69,7 +81,7 @@ function run(argv, env = process.env) {
 // still use real processes, as do all reads while the file
 // WOC_FAST_CLI_PAUSE names exists. Low-priority reads and every other
 // command are left alone.
-function install(oneShot) {
+function install(oneShot, absentOnly = false) {
     const cp = require('child_process');
     const execFile = cp.execFile;
     const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(patch, name));
@@ -78,6 +90,7 @@ function install(oneShot) {
     cp.execFile = function (file, args, opts, cb) {
         if (file !== process.execPath || !Array.isArray(args) || !files.includes(args[0]) ||
             !['status', 'plan', 'overlay'].includes(args[1]) || typeof cb !== 'function' ||
+            (absentOnly && (args[1] !== 'status' || args[2] !== '--target' || !args[3] || fs.existsSync(args[3]))) ||
             (pause && fs.existsSync(pause)) || (!oneShot && first(args[0], args[1]))) {
             return execFile.apply(this, arguments);
         }
@@ -116,14 +129,16 @@ function install(oneShot) {
 // A worker has no script in argv while NODE_OPTIONS preloads run, and its
 // own script later. Other processes skip worker_threads.
 if (process.argv[1] === path.join(patch, 'patchd.js')) {
-    install(['activate', 'deactivate'].includes(process.argv[2]));
+    if (process.env.NODE_OPTIONS && process.env.NODE_OPTIONS.includes(JSON.stringify(__filename))) {
+        install(['activate', 'deactivate'].includes(process.argv[2]));
+    }
 } else if (!process.argv[1] || process.argv[1] === __filename) {
     const { workerData, parentPort } = require('worker_threads');
     if (workerData === __filename) parentPort.on('message', ({ args, port }) => port.postMessage(run(args)));
 }
 
-function invoke(argv, env = process.env) {
-    if (process.env.WOC_SCANS && !first(argv[0], argv[1])) {
+function invoke(argv, env = process.env, reuse = true) {
+    if (reuse && process.env.WOC_SCANS && !first(argv[0], argv[1])) {
         const r = run(argv, env);
         return { code: r.code, out: r.stdout + r.stderr };
     }
@@ -131,4 +146,4 @@ function invoke(argv, env = process.env) {
     if (r.error) throw r.error;
     return { code: r.status, out: r.stdout + r.stderr };
 }
-module.exports = { run, invoke, install, hookArgs, hookEnv };
+module.exports = { run, invoke, install, hook };

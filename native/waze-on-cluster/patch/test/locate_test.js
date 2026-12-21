@@ -34,7 +34,6 @@ require('./head_unit_env.js');   /* a HIGH head unit for every patcher and patch
 var fs = require('fs');
 var path = require('path');
 var tmp = require('./tmp.js');
-var cp = require('child_process');
 var locator = require('../carplay_locate.js');
 var synthetic = require('./synthetic_carplay.js');
 var earlier = require('./earlier_patcher.js');
@@ -48,10 +47,23 @@ function ok(name, cond, detail) {
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function run(args) {
-    var r = cp.spawnSync(process.execPath, [earlier.scriptFor(args, SCRIPT)].concat(args), { encoding: 'utf8' });
-    return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    return require('./fast_cli.js').invoke([earlier.scriptFor(args, SCRIPT)].concat(args));
 }
 function json(x) { return JSON.stringify(x); }
+
+(function fixtureHashes() {
+    var create = require('./reuse_scan.js').createHash;
+    var original = Buffer.alloc(1024 * 1024, 17), b = Buffer.from(original);
+    function digest(buf) { return require('crypto').createHash('sha256').update(buf).digest('hex'); }
+    var prefix = create('sha256').update(b);
+    var extended = create('sha256').update(original).update('tail');
+    b[b.length - 1] ^= 1;
+    ok('firmware snapshots keep separate hash state for changed bytes and appended data',
+        create('sha256').update(b).digest('hex') === digest(b) &&
+        extended.digest('hex') === digest(Buffer.concat([original, Buffer.from('tail')])) &&
+        prefix.digest('hex') === digest(original) &&
+        create('sha256').update(original).digest('hex') === digest(original));
+})();
 
 /* The sites the locator reports, in the fixture's terms. */
 function sites(loc) {
@@ -798,7 +810,7 @@ try {
     });
 
 } finally {
-    cp.execFileSync('rm', ['-rf', dir]);
+    fs.rmSync(dir, { recursive: true, force: true });
 }
 
 /* carplay 22.28.3's stock bytes of the map URL sites, for a revert without

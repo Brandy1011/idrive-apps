@@ -143,7 +143,7 @@ function world(impl, opts) {
     };
     /* The run ends: its process gone, the unit as systemd leaves it. */
     w.ends = (name, run, pid, how) => {
-        cp.execFileSync('rm', ['-rf', p('proc', String(pid))]);
+        fs.rmSync(p('proc', String(pid)), { recursive: true, force: true });
         const end = { crash: ['failed', 'core-dump', '3', '11'], kill: name === 'aapd' ? ['failed', 'signal', '2', '9'] : ['inactive', 'success', '2', '9'],
             exit: ['inactive', 'success', '1', '0'] }[how];
         w.unit(name, { InvocationID: run, ExecMainStartTimestampMonotonic: '1000', MainPID: 0, ActiveState: end[0], Result: end[1], ExecMainCode: end[2],

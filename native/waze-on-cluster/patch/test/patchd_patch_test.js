@@ -211,7 +211,7 @@ function libResult() { try { return JSON.parse(fs.readFileSync(path.join(RUN, 'c
 /* Nothing of the patch in memory: no record, no plan, nothing armed. */
 function noInmem() {
     [path.join(STATE, 'inmem-carplay.json'), path.join(STATE, 'inmem-carplay.plan')].forEach(function (f) { try { fs.unlinkSync(f); } catch (e) {} });
-    cp.execFileSync('rm', ['-rf', RUN]);
+    fs.rmSync(RUN, { recursive: true, force: true });
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function patcher(args) {

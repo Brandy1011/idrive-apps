@@ -118,7 +118,7 @@ function writeInmem(fields) {
 }
 function clearInmem() {
     fs.readdirSync(INMEM_DIR).forEach((f) => { try { fs.unlinkSync(path.join(INMEM_DIR, f)); } catch (e) {} });
-    cp.execFileSync('rm', ['-rf', RUN_DIR]);
+    fs.rmSync(RUN_DIR, { recursive: true, force: true });
 }
 const armedNow = () => fs.existsSync(IP.env);
 
@@ -152,7 +152,7 @@ function makeWorld(opts) {
             Object.assign(s, { pid: 0, state: 'inactive', result: 'success', code, status });
         };
         /* The head unit goes down: /run (this boot's arming) with it. */
-        s.down = () => { s.alive.clear(); Object.assign(s, { run: '', pid: 0, state: 'inactive', result: 'success' }); if (name === 'carplay') cp.execFileSync('rm', ['-rf', RUN_DIR]); };
+        s.down = () => { s.alive.clear(); Object.assign(s, { run: '', pid: 0, state: 'inactive', result: 'success' }); if (name === 'carplay') fs.rmSync(RUN_DIR, { recursive: true, force: true }); };
     });
     /* What the service runs at its next start: the patch (in its file, or
      * the original with this boot's start armed) or the original. */
@@ -373,7 +373,7 @@ test('a process runs a file by its exe, or by mapping it (a translator such as R
     } finally {
         delete process.env.WOC_PROC;
         delete require.cache[require.resolve('../remount_lock.js')];
-        cp.execFileSync('rm', ['-rf', dir]);
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });
 
@@ -1889,7 +1889,7 @@ test('the restore defers to patchd\'s remount lock, and the boot step waits for 
 
 /* A process runs file: a fake /proc/<pid>/exe holding its inode. */
 function runs(pid, file) { fs.mkdirSync(path.join(ROOT, 'proc', pid)); fs.linkSync(file, path.join(ROOT, 'proc', pid, 'exe')); }
-function noProcs() { fs.readdirSync(path.join(ROOT, 'proc')).forEach((p) => cp.execFileSync('rm', ['-rf', path.join(ROOT, 'proc', p)])); }
+function noProcs() { fs.readdirSync(path.join(ROOT, 'proc')).forEach((p) => fs.rmSync(path.join(ROOT, 'proc', p), { recursive: true, force: true })); }
 
 test('the patched binary a process runs stays linked so / can go read-only; the watcher links it always', async () => {
     for (const [onlyIfRunning, running] of [[true, true], [false, false], [true, false]]) {
@@ -2573,6 +2573,11 @@ function bootStepAsync(w, name, bootId, during) {
     if (during) during();
     return new Promise((resolve) => child.on('exit', (code) => resolve({ code, out, ms: Date.now() - t0 })));
 }
+function preparePatch(argv, env) {
+    const r = require('./fast_cli.js').invoke(argv, env);
+    assert.strictEqual(r.code, 0, r.out);
+}
+
 test('the real boot step waits for a cluster coding not published yet only with an enabled plan, and compares it once it is there', async () => {
     try {
         let w = makeWorld();
@@ -2729,7 +2734,7 @@ test('a backup without its record: restored when it is the proven build\'s shipp
     if (!fs.existsSync(CARPLAY_BIN) || !fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) { console.log('     (the proven builds skipped: CARPLAY_BIN, AAPD_BIN, AAPD_CONF not set)'); return synthetic; }
     const x = makeWorld(), tgt = x.T.carplay.target;
     fs.copyFileSync(CARPLAY_BIN, tgt);
-    cp.execFileSync(process.execPath, [earlier.scriptFor(['apply'], CARPLAY_PATCH), 'apply', '--panel', 'high', '--yes', '--target', tgt], { stdio: 'ignore' });
+    preparePatch([earlier.scriptFor(['apply'], CARPLAY_PATCH), 'apply', '--panel', 'high', '--yes', '--target', tgt]);
     fs.unlinkSync(tgt + '.woc-orig.json');
     aapdPatcher(x)(['apply', '--dpi', '170', '--yes']);
     fs.unlinkSync(x.T.aapd.target + '.woc-orig.json');
@@ -2749,7 +2754,7 @@ test('a carplay backup whose record names another build-id is refused (the patch
     if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
     const w = makeWorld(), tgt = w.T.carplay.target;
     fs.copyFileSync(CARPLAY_BIN, tgt);
-    cp.execFileSync(process.execPath, [earlier.script(), 'apply', '--panel', 'high', '--yes', '--target', tgt], { stdio: 'ignore' });
+    preparePatch([earlier.script(), 'apply', '--panel', 'high', '--yes', '--target', tgt]);
     const meta = JSON.parse(fs.readFileSync(tgt + '.woc-orig.json', 'utf8'));
     meta.buildId = '00' + meta.buildId.slice(2);
     fs.writeFileSync(tgt + '.woc-orig.json', JSON.stringify(meta));
@@ -2793,7 +2798,7 @@ function unprovenCarplay(buf) {
 test('an earlier release\'s patch of carplay (its record on trial) is put back at the boot step at once, never proven; this version\'s revert records a healthy run, and the record goes with the backup', async () => {
     if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
     const w = makeWorld();
-    const tgt = w.T.carplay.target, patcher = (args) => cp.execFileSync(process.execPath, [earlier.scriptFor(args, CARPLAY_PATCH)].concat(args, ['--target', tgt]), { encoding: 'utf8' });
+    const tgt = w.T.carplay.target, patcher = (args) => preparePatch([earlier.scriptFor(args, CARPLAY_PATCH)].concat(args, ['--target', tgt]));
     fs.copyFileSync(CARPLAY_BIN, tgt);
     patcher(['apply', '--panel', 'high', '--yes']);
     assert.deepStrictEqual([record.current(tgt).patched, record.current(tgt).proven, record.current(tgt).trial], [true, false, true], 'the earlier release\'s first patch is on trial');
@@ -2826,8 +2831,8 @@ function aapdPatcher(w) {
     fs.copyFileSync(AAPD_BIN, w.T.aapd.target);
     fs.copyFileSync(AAPD_CONF, w.T.aapd.files[1]);
     /* an apply is an earlier release's (this version writes no patch) */
-    return (args) => cp.execFileSync(process.execPath, [earlier.aaScriptFor(args, AAPD_PATCH)].concat(args, ['--target', w.T.aapd.target, '--conf', w.T.aapd.files[1], '--coding', coding]),
-        { encoding: 'utf8', env: Object.assign({}, process.env, { WOC_DF: path.join(w.dir, 'df') }) });
+    return (args) => preparePatch([earlier.aaScriptFor(args, AAPD_PATCH)].concat(args, ['--target', w.T.aapd.target, '--conf', w.T.aapd.files[1], '--coding', coding]),
+        Object.assign({}, process.env, { WOC_DF: path.join(w.dir, 'df') }));
 }
 
 test('an earlier release\'s aapd patch is recorded (its proven build), and this version\'s revert records the put-back', () => {
@@ -2847,7 +2852,7 @@ test('the real boot step puts back an earlier release\'s patch of a carplay copy
     fs.writeFileSync(cpt, unprovenCarplay(fs.readFileSync(CARPLAY_BIN)));
     fs.chmodSync(cpt, 0o755);
     const unpatched = fs.readFileSync(cpt);
-    cp.execFileSync(process.execPath, [earlier.script(), 'apply', '--panel', 'high', '--unproven', '--yes', '--target', cpt], { stdio: 'ignore' });
+    preparePatch([earlier.script(), 'apply', '--panel', 'high', '--unproven', '--yes', '--target', cpt]);
     aapdPatcher(w)(['apply', '--dpi', '170', '--yes']);
     assert(!fs.readFileSync(w.T.aapd.target).equals(fs.readFileSync(AAPD_BIN)) && !fs.readFileSync(w.T.aapd.files[1]).equals(fs.readFileSync(AAPD_CONF)), 'both patched');
 
@@ -3182,7 +3187,7 @@ async function main() {
             try { await t.fn(); console.log(`ok   ${t.name}`); }
             catch (err) { failed++; console.log(`FAIL ${t.name}\n     ${err && err.stack}`); }
         }
-    } finally { cp.execFileSync('rm', ['-rf', ROOT]); }
+    } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
     console.log(`${run.length - failed}/${run.length} passed`);
     process.exit(failed ? 1 : 0);
 }

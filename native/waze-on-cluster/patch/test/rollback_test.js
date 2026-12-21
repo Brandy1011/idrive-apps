@@ -193,8 +193,8 @@ function snapshot() { var o = {}; FILES.forEach(function (s) { try { o[s] = fs.r
 function put(snap) { clear(); Object.keys(snap).forEach(function (s) { fs.writeFileSync(TGT + s, snap[s], { mode: s ? 0o600 : 0o755 }); }); }
 
 function patcher(d, args) {
-    var r = cp.spawnSync(process.execPath, [path.join(d, 'carplay_patch.js')].concat(args), { encoding: 'utf8', env: ENV });
-    return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    var argv = [path.join(d, 'carplay_patch.js')].concat(args);
+    return require('./fast_cli.js').invoke(argv, ENV, d === NEW || (!NEXT && d === history.dirs[NEWEST]));
 }
 /* The patch each version writes: the app's (high panel, stock AVB sink),
  * --unproven on a synthetic build (Patch button). */
@@ -766,8 +766,8 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
         return a && c ? (b ? 'stock, backups' : 'stock') : !a && !c ? 'patched' : !a ? 'aapd patched' : 'aapd.conf patched';
     }
     function aPatcher(d, args) {
-        var r = cp.spawnSync(process.execPath, [path.join(d, 'aapd_patch.js')].concat(args, ['--target', A, '--conf', AC, '--coding', car.CODING]), { encoding: 'utf8', env: AENV });
-        return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+        var argv = [path.join(d, 'aapd_patch.js')].concat(args, ['--target', A, '--conf', AC, '--coding', car.CODING]);
+        return require('./fast_cli.js').invoke(argv, AENV, d === NEW || (!NEXT && d === history.dirs[NEWEST]));
     }
     var ADRIVER = path.join(dir, 'recover-aa.js');
     fs.writeFileSync(ADRIVER, [
