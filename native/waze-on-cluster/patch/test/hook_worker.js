@@ -24,7 +24,7 @@ function hook(command, env, timeout, fixture) {
         if (Atomics.wait(done, 0, 0, timeout) === 'timed-out') {
             worker.terminate();
             worker = null;
-            throw Error('Timed out running ' + command);
+            throw Error('Timed out running ' + (command.plan ? command.plan + ' plan' : command));
         }
         const { message } = receiveMessageOnPort(port1);
         if (message.status) worker = null;
@@ -77,7 +77,14 @@ function serve() {
         ['process', 'require', 'module', '__dirname', '__filename'], { filename: script });
 
     parentPort.on('message', ({ command, env, done, port }) => {
+        // The parent blocks on Atomics.wait, so a worker error event alone
+        // cannot wake it. Report the exception before discarding the worker.
+        function fail(error) {
+            reply({ status: 1, error: error && error.stack || String(error) });
+            process.exit(1);
+        }
         function reply(message) {
+            if (command.plan) process.removeListener('uncaughtException', fail);
             port.postMessage(message);
             port.close();
             Atomics.store(done, 0, 1);
@@ -91,6 +98,13 @@ function serve() {
             }
             for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
             Object.assign(process.env, env);
+            if (command.plan) {
+                process.once('uncaughtException', fail);
+                require('../inmem.js').makePlan(command.plan, command.args, 60000, err => {
+                    reply({ plan: err ? 'ERR ' + err.message : 'OK' });
+                });
+                return;
+            }
             const result = { stdout: '', stderr: '' };
             const proc = Object.create(process, {
                 argv: { value: [process.execPath, script, command] },
@@ -106,7 +120,7 @@ function serve() {
             const load = require('module').createRequire(script);
             load.main = { exports: {} };
             main(proc, load, load.main, patch, script);
-        } catch (e) { reply({ error: e.stack }); }
+        } catch (e) { fail(e); }
     });
 }
 

@@ -115,7 +115,7 @@ function take() { return units++ % PARTS === PART; }
 function unit(fn) { if (!take()) return; inUnit++; try { fn(); } finally { inUnit--; } }
 async function unitAsync(fn) { if (!take()) return; inUnit++; try { await fn(); } finally { inUnit--; } }
 
-var fails = 0;
+var fails = 0, workerErrors = 0;
 function ok(name, cond, detail) {
     if (PART !== 0 && !inUnit) return;   /* part 0 reports what every part works out alike */
     process.stdout.write((cond ? 'ok   ' : 'FAIL ') + name + (detail !== undefined && !cond ? '  — ' + detail : '') + '\n');
@@ -271,7 +271,7 @@ var IENV = Object.assign({}, ENV, { WOC_STATE_DIR: SD, WOC_PRELOAD_DIR: path.joi
 function clearInmem() { fs.readdirSync(SD).forEach(function (f) { try { fs.unlinkSync(path.join(SD, f)); } catch (e) {} }); }
 /* Each worker owns a world. Bind its record readers before loading any
  * overlay, which also imports inmem.js. kind() reads the live files each
- * time. Recovery, planning and command-line operations stay isolated. */
+ * time. Recovery always runs in a separate process. */
 Object.assign(process.env, {
     WOC_CARPLAY: TGT, WOC_STATE_DIR: SD, WOC_PRELOAD_DIR: IENV.WOC_PRELOAD_DIR,
     WOC_AAPD: path.join(W, 'aapd'), WOC_AAPD_CONF: path.join(W, 'aapd.conf'),
@@ -279,13 +279,29 @@ Object.assign(process.env, {
 });
 function recordKind(d, name) { return String(require(path.join(d || NEW, 'inmem.js')).kind(name)); }
 function inmemKind(d) { return recordKind(d, 'carplay'); }
+function planFor(d, name, args, env) {
+    var file = path.join(d || NEW, 'inmem.js');
+    if (process.env.WOC_SCANS && (!d || d === NEW) && !require('./fast_cli.js').first(file, name)) {
+        try {
+            return require('./hook_worker.js')({ plan: name, args: args }, env, 120000).plan;
+        } catch (e) {
+            // An infrastructure error can also fail the calling assertion.
+            workerErrors++;
+            process.stderr.write('FAIL ' + name + ' plan worker: ' + e.message + '\n');
+            return 'ERR ' + e.message;
+        }
+    }
+    var r = cp.spawnSync(process.execPath, ['-e',
+        'require(process.argv[1]).makePlan(process.argv[2], JSON.parse(process.argv[3]), 60000, function (e) { console.log(e ? "ERR " + e.message : "OK"); })',
+        file, name, JSON.stringify(args)], { encoding: 'utf8', env: env, timeout: 120000 });
+    return (r.stdout || '').trim() || (r.stderr || '').trim().slice(-200);
+}
 /* A release's plan with the arguments its patchd gives (the coding image
  * by --coding); this version's with patchd's, which name no coding. */
 function makePlan(d) {
     var args = d && d !== NEW ? ['--panel', 'high', '--coding', car.CODING] : ['--panel', 'high'];
-    var r = cp.spawnSync(process.execPath, ['-e', 'require(process.argv[1]).makePlan("carplay", JSON.parse(process.argv[2]).concat(process.argv[3] ? ["--unproven"] : []), 60000, function (e) { console.log(e ? "ERR " + e.message : "OK"); })',
-        path.join(d || NEW, 'inmem.js'), JSON.stringify(args), BIN ? '' : '1'], { encoding: 'utf8', env: IENV });
-    return (r.stdout || '').trim();
+    if (!BIN) args.push('--unproven');
+    return planFor(d, 'carplay', args, IENV);
 }
 /* This version's plan turned into one still to make (inmem.js planFailed,
  * as a car software update or a failed plan leaves it), with its own
@@ -784,13 +800,9 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
     }
     /* The in-memory Android Auto patch by the inmem.js in folder d (default
      * this version's): its kind, and a plan over the files as they are. */
-    function aInmem(fn, d) {
-        var r = cp.spawnSync(process.execPath, ['-e', fn, path.join(d || NEW, 'inmem.js'), car.CODING], { encoding: 'utf8', env: AENV, timeout: 120000 });
-        return (r.stdout || '').trim() || (r.stderr || '').trim().slice(-200);
-    }
     function aKind(d) { return recordKind(d, 'aapd'); }
     function aPlan(d) {
-        return aInmem('require(process.argv[1]).makePlan("aapd", ["--conf", process.env.WOC_AAPD_CONF, "--coding", process.argv[2]], 60000, function (e) { console.log(e ? "ERR " + e.message : "OK"); })', d);
+        return planFor(d, 'aapd', ['--conf', AC, '--coding', car.CODING], AENV);
     }
     /* The activate of this version or of a release that patches Android Auto
      * in memory (folder d), as patchd's inmemApply steps it: files with
@@ -1057,6 +1069,9 @@ ok('this version runs the capture in patchd, with no capture unit and its recmgr
     });
     await dlt.close();
 })().catch(function (e) { ok('part 8 ran', false, e.stack || e); }).then(function () {
-    process.stdout.write((BIN || !history.all ? '' : '\n(group A needs CARPLAY_BIN)\n') + (fails ? ('\n' + fails + ' check(s) failed\n') : '\nall checks passed\n'));
-    process.exit(fails ? 1 : 0);
+    if (!BIN && history.all) process.stdout.write('\n(group A needs CARPLAY_BIN)\n');
+    process.exitCode = fails || workerErrors ? 1 : 0;
+    if (workerErrors) process.stdout.write('\n' + workerErrors + ' plan worker error(s)\n');
+    if (fails) process.stdout.write('\n' + fails + ' check(s) failed\n');
+    if (!process.exitCode) process.stdout.write('\nall checks passed\n');
 });

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Maps on cluster checks Android Auto’s display configuration faster when
+preparing or removing the map.
+
 ## 0.18.6
 
 Maps on cluster reads the diagnostic app IDs without starting up the

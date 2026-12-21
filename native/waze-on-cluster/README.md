@@ -869,7 +869,9 @@ for the same simulated service state reuse the fixture script's answer.
 The worker exits with the test. Nothing runs between suites.
 
 Socket daemons with the CLI helper run each patcher's first status, plan
-and overlay read in a separate process, then use a worker. For fixtures
+and overlay read per test group in a separate process, then use a worker.
+Rollback tests do the same for repeated plans made by this checkout.
+Plans made by older releases always run in separate processes. For fixtures
 with missing targets, the runner can execute the status command directly.
 Fault injection, hook deadline cases and boot processes stay separate.
 Use `make test WOC_REAL_CLI=1` for the same checks with separate processes
@@ -901,8 +903,9 @@ removed between runs.
 
 The host suite starts long tests early. The renderer kit and Cargo share
 Make's job pool with the other tests. Host C++ builds use ccache when
-installed and host Cargo builds can use sccache. The head-unit release
-builds are independent of these caches.
+installed. Pass `RUSTC_WRAPPER=sccache` to opt in to a persistent cache
+server for host Cargo builds. The head-unit release builds are independent
+of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

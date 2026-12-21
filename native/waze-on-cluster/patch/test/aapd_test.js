@@ -1077,7 +1077,7 @@ if (selected('hooks')) (function hooks() {
 /* patchd's socket: one connection, its status events and replies. */
 function daemon(t) {
     try { fs.unlinkSync(t.env.WOC_PATCH_SOCK); } catch (e) {}
-    var c = cp.spawn(process.execPath, [path.join(PATCH, 'patchd.js')], { env: t.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    var c = cp.spawn(process.execPath, [path.join(PATCH, 'patchd.js')], { env: require('./fast_cli.js').daemonEnv(t.env), stdio: ['ignore', 'pipe', 'pipe'] });
     var log = '';
     c.stdout.on('data', function (b) { log += b; });
     c.stderr.on('data', function (b) { log += b; });

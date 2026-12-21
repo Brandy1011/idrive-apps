@@ -66,8 +66,12 @@ function createHash(...args) {
 
 function cached(script) {
     const file = path.join(path.dirname(script), path.basename(script, '_patch.js') + '_locate.js');
+    return lookup(file, 'locate');
+}
+
+function lookup(file, method) {
     const locator = require(file);
-    const scan = locator.locate;
+    const scan = locator[method];
     let id;
     function locate(buf) {
         if (arguments.length !== 1 || !Buffer.isBuffer(buf)) return scan.apply(this, arguments);
@@ -97,7 +101,7 @@ function cached(script) {
         entry.data = data;
         return result;
     }
-    return { ...locator, locate };
+    return { ...locator, [method]: locate };
 }
 
 const script = path.resolve(process.argv[1] || '');
@@ -105,7 +109,7 @@ if (/^(carplay|aapd)_patch\.js$/.test(path.basename(script)) && path.dirname(scr
     const locator = require(script.replace(/_patch\.js$/, '_locate.js'));
     locator.locate = cached(script).locate;
 }
-module.exports = { cached, createHash };
+module.exports = { cached, createHash, lookup };
 
 // Only the runner's unmodified preloads may accelerate absent targets.
 // Fault injection and alternative patchers must keep their own processes.

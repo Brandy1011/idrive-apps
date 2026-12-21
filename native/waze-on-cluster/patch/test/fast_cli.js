@@ -15,7 +15,20 @@ function first(file, command) {
     const key = file + ':' + command;
     if (exercised.has(key)) return false;
     exercised.add(key);
+    // A group can boot many isolated socket daemons. Keep one real
+    // subprocess for each read in that group, including simultaneous boots.
+    if (process.env.WOC_TEST_READS) {
+        try { fs.mkdirSync(path.join(process.env.WOC_TEST_READS, path.basename(file) + '-' + command)); }
+        catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+    }
     return true;
+}
+
+let reads;
+function daemonEnv(env) {
+    if (!process.env.WOC_SCANS || process.env.WOC_TRACE) return env;
+    if (!reads) reads = require('./tmp.js').dir();
+    return { ...env, WOC_TEST_READS: reads };
 }
 
 // On Node 24 a hook exiting with process.exit can join a background
@@ -47,6 +60,7 @@ function run(argv, env = process.env) {
         const scans = require('./reuse_scan.js');
         const locator = scans.cached(file);
         const crypto = Object.create(require('crypto'), { createHash: { value: scans.createHash } });
+        const libraries = new Map();
         const name = './' + path.basename(file, '_patch.js') + '_locate.js';
         const source = fs.readFileSync(file, 'utf8').replace(/^#!.*/, '');
         const invoke = require('vm').compileFunction(source,
@@ -55,6 +69,10 @@ function run(argv, env = process.env) {
             const local = require('module').createRequire(file);
             const load = id => {
                 if (id === name) return locator;
+                if (/^\.\/cinemo_(view|layouts|aa_layouts)_locate\.js$/.test(id)) {
+                    if (!libraries.has(id)) libraries.set(id, scans.lookup(local.resolve(id), 'lib'));
+                    return libraries.get(id);
+                }
                 if (id === 'crypto') return crypto;
                 return local(id);
             };
@@ -137,13 +155,17 @@ if (process.argv[1] === path.join(patch, 'patchd.js')) {
     if (workerData === __filename) parentPort.on('message', ({ args, port }) => port.postMessage(run(args)));
 }
 
-function invoke(argv, env = process.env, reuse = true) {
+function execute(argv, env = process.env, reuse = true) {
     if (reuse && process.env.WOC_SCANS && !first(argv[0], argv[1])) {
-        const r = run(argv, env);
-        return { code: r.code, out: r.stdout + r.stderr };
+        return run(argv, env);
     }
     const r = require('child_process').spawnSync(process.execPath, argv, { encoding: 'utf8', env });
     if (r.error) throw r.error;
-    return { code: r.status, out: r.stdout + r.stderr };
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
-module.exports = { run, invoke, install, hook };
+
+function invoke(argv, env, reuse) {
+    const r = execute(argv, env, reuse);
+    return { code: r.code, out: r.stdout + r.stderr };
+}
+module.exports = { run, execute, invoke, install, hook, daemonEnv, first };

@@ -182,7 +182,7 @@ try {
     function shaOf(b) { return crypto.createHash('sha256').update(b).digest('hex'); }
     r = plan(tgt, ['--panel', 'high']);
     var appPatch = r.plan ? require('../carplay_patch.js').overlay(SRCBUF, fs.readFileSync(r.plan, 'utf8')) : { err: 'no plan' };
-    ok('the app\'s plan: made, the file untouched', r.code === 0 && !appPatch.err && sha256(tgt) === ORIG_SHA, r.out + (appPatch.err || ''));
+    ok('the app\'s plan: made, the file untouched', r.code === 0 && !appPatch.err && fs.readFileSync(tgt).equals(SRCBUF), r.out + (appPatch.err || ''));
     ok('the app\'s plan: the max FPS edit at 0x207a24, 30 frames a second', r.plan && fs.readFileSync(r.plan, 'utf8').split('\n').indexOf('edit fps-1 207a24 e8776bffff8b00 b81e0000006690') >= 0 &&
         /"writes":\{[^}]*"fps":true/.test(r.out), r.out);
     var ov = r.plan ? run(['overlay', '--target', tgt, '--plan', r.plan]) : { out: '' };
@@ -231,7 +231,7 @@ try {
         '99aefe0b40be8c607f077d643086ac52e7d35d99b33fcdbcc757706cf228ba91');
     ok('the app\'s patch with the safe area 476x306: the patch 0.10.6 wrote', shaOf(safe0106(fs.readFileSync(tgt))) ===
         'dcc5f89c3d8b27ae0a8873f08b2d40dafe57a19018c9f3450b396629a25d5356');
-    ok('backup is pristine', sha256(tgt + '.woc-orig') === ORIG_SHA);
+    ok('backup is pristine', fs.readFileSync(tgt + '.woc-orig').equals(SRCBUF));
     var d = diffs(SRCBUF, fs.readFileSync(tgt));
     ok('avb-mode diff stays in the slot, the call rel32, the res immediates and the URL edits\' ranges', d.length >= 2 &&
         d.every(function (x) { return (x >= SLOT && x < SLOT + 4) || (x >= CALL && x < CALL + CALL_LEN) || inResRegion(x) || inUrls(x); }),
@@ -253,7 +253,7 @@ try {
     ok('plan refuses a patched file: it needs the pristine build on disk, no plan written', r.code !== 0 && /in memory needs the pristine build on disk/.test(r.out) && !r.plan, r.out);
 
     r = run(['revert', '--target', tgt, '--yes']);
-    ok('revert restores byte-exact original (every edit)', r.code === 0 && sha256(tgt) === ORIG_SHA && callBytes(fs.readFileSync(tgt)) === CALL_STOCK &&
+    ok('revert restores byte-exact original (every edit)', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF) && callBytes(fs.readFileSync(tgt)) === CALL_STOCK &&
         JSON.stringify(resImmediates(fs.readFileSync(tgt))) === JSON.stringify(RES_STOCK) && mapUrlIs(fs.readFileSync(tgt), 1) && showUiIs(fs.readFileSync(tgt), 1));
 
     /* Without a backup, the URL edits' ranges are rebuilt from the proven
@@ -263,7 +263,7 @@ try {
     r = run(['status', '--target', tgt]);
     ok('no backup: the patch with the URL edits is restorable', /^restorable:\s+yes$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
-    ok('no backup: revert rebuilds the shipped file, the URL edits\' ranges included', r.code === 0 && /shipped bytes/.test(r.out) && sha256(tgt) === ORIG_SHA, r.out);
+    ok('no backup: revert rebuilds the shipped file, the URL edits\' ranges included', r.code === 0 && /shipped bytes/.test(r.out) && fs.readFileSync(tgt).equals(SRCBUF), r.out);
 
     /* An earlier release's mid patch with the FIFO sink */
     var fifo = '/run/woc/alt.h264';
@@ -284,7 +284,7 @@ try {
     r = run(['verify', '--target', tgt]);
     ok('verify: patched exits 0, slot matches live IC target, self-start on, res stock', r.code === 0 && /IC_MID/.test(r.out) && /self-start on/.test(r.out) && /res stock/.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
-    ok('revert undoes both edits byte-exact', r.code === 0 && sha256(tgt) === ORIG_SHA);
+    ok('revert undoes both edits byte-exact', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF));
 
     /* The plan's sinks: the FIFO and the stream sink, read back over stock;
      * a path too long for the slot, an unknown scheme or a flag without its
@@ -296,7 +296,7 @@ try {
     r = overlaid(tgt, ['--panel', 'high', '--sink', udp]);
     ok('plan high + udp sink: IC_HIGH, REDIRECTED udp://', r.code === 0 && /variant:\s+PATCHED -> IC_HIGH/.test(r.out) && /sink:\s+REDIRECTED -> udp:\/\//.test(r.out), r.out);
     r = plan(tgt, ['--panel', 'high', '--capture', '/run/woc/' + 'x'.repeat(60) + '.h264']);
-    ok('over-long capture path: plan refused, no plan', r.code !== 0 && /too long/.test(r.out) && !r.plan && sha256(tgt) === ORIG_SHA, r.out);
+    ok('over-long capture path: plan refused, no plan', r.code !== 0 && /too long/.test(r.out) && !r.plan && fs.readFileSync(tgt).equals(SRCBUF), r.out);
     r = plan(tgt, ['--panel', 'high', '--sink', 'ws://x']);
     ok('unknown sink scheme: plan refused, no plan', r.code !== 0 && /--sink needs/.test(r.out) && !r.plan, r.out);
     r = plan(tgt, ['--panel', 'high', '--capture']);
@@ -311,7 +311,7 @@ try {
     r = run(['verify', '--target', tgt]);
     ok('verify: udp sink exits 0', r.code === 0 && /udp:\/\//.test(r.out), r.out);
     run(['revert', '--target', tgt, '--yes']);
-    ok('revert after udp mode restores original', sha256(tgt) === ORIG_SHA);
+    ok('revert after udp mode restores original', fs.readFileSync(tgt).equals(SRCBUF));
 
     /* carplay 22.28.3's build-id with other bytes than the shipped file: the
      * locator's checks at the sites decide, not the whole file's SHA-256;
@@ -370,7 +370,7 @@ try {
     r = run(['status', '--target', tgt]);
     ok('status: an unrecognised binary of the backup\'s build is restorable', /known:\s+NO/.test(r.out) && /restorable:\s+yes/.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes', '--drop-backup']);
-    ok('revert restores it whole, without --force, and drops the backup', r.code === 0 && sha256(tgt) === ORIG_SHA &&
+    ok('revert restores it whole, without --force, and drops the backup', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF) &&
         !fs.existsSync(tgt + '.woc-orig') && !fs.existsSync(tgt + '.woc-orig.json'), r.out);
 
     /* Another build over the backup (a firmware update replaced carplay and
@@ -386,7 +386,7 @@ try {
     ok('revert refuses another build, keeping it and the backup', r.code !== 0 && /another build/.test(r.out) &&
         fs.readFileSync(tgt).equals(replaced) && fs.existsSync(tgt + '.woc-orig'), r.out);
     r = run(['revert', '--target', tgt, '--yes', '--force']);
-    ok('revert --force restores it to the backed-up original', r.code === 0 && sha256(tgt) === ORIG_SHA, r.out);
+    ok('revert --force restores it to the backed-up original', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF), r.out);
 
     /* Another tool's edit outside our regions, made after our patch: status
      * says foreign; revert restores our regions only and keeps it; with only
@@ -409,18 +409,18 @@ try {
     r = run(['revert', '--target', tgt, '--yes']);
     ok('revert with only their edit left: nothing to do, the file untouched', r.code === 0 && /nothing to do/.test(r.out) && fs.readFileSync(tgt).equals(expect), r.out);
     r = run(['revert', '--target', tgt, '--yes', '--force']);
-    ok('revert --force writes the whole original', r.code === 0 && sha256(tgt) === ORIG_SHA, r.out);
+    ok('revert --force writes the whole original', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF), r.out);
 
     /* --drop-backup (a removal of the tool): the backup goes once the target
      * is the original, whether the revert restored it or found it so. */
     run(['apply', '--target', tgt, '--panel', 'high', '--yes']);
     r = run(['revert', '--target', tgt, '--yes', '--drop-backup']);
-    ok('revert --drop-backup restores, then drops the backup and its record', r.code === 0 && sha256(tgt) === ORIG_SHA &&
+    ok('revert --drop-backup restores, then drops the backup and its record', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF) &&
         !fs.existsSync(tgt + '.woc-orig') && !fs.existsSync(tgt + '.woc-orig.json'), r.out);
     run(['apply', '--target', tgt, '--panel', 'high', '--yes']);
     run(['revert', '--target', tgt, '--yes']);
     r = run(['revert', '--target', tgt, '--yes', '--drop-backup']);
-    ok('revert --drop-backup on the original drops the backup', r.code === 0 && sha256(tgt) === ORIG_SHA &&
+    ok('revert --drop-backup on the original drops the backup', r.code === 0 && fs.readFileSync(tgt).equals(SRCBUF) &&
         !fs.existsSync(tgt + '.woc-orig'), r.out);
     run(['apply', '--target', tgt, '--panel', 'high', '--yes']);
     fs.writeFileSync(tgt, Buffer.concat([fs.readFileSync(tgt).slice(0, 0x9f9a0), Buffer.from('e900000000', 'hex'), fs.readFileSync(tgt).slice(0x9f9a5)]));

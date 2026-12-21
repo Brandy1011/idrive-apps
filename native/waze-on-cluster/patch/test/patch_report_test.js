@@ -38,7 +38,7 @@ function ok(name, cond, detail) {
     if (!cond) fails++;
 }
 function status(script, args) {
-    var r = cp.spawnSync(process.execPath, [script, 'status'].concat(args), { encoding: 'utf8' });
+    var r = require('./fast_cli.js').execute([script, 'status'].concat(args));
     return { out: r.stdout || '', report: report.parse(r.stdout) };
 }
 function write(name, buf) { var f = path.join(dir, name); fs.writeFileSync(f, buf); return f; }
