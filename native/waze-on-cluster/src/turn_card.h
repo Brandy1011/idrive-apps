@@ -85,15 +85,14 @@ struct Maneuver {
  * false for another name. */
 bool maneuver_kind(const std::string &name, Maneuver::Kind *out);
 
+/* The widest the card shows on the map, its layer scaled by the owner's
+ * size (75-150%): within the part the cluster shows in full. */
 const unsigned kTurnCardMaxW = 450;
-struct TurnCardSize {
-    unsigned w, h;
-};
 
-/* The layer scales this RGBA texture. Above 125%, reduce the available
- * text width to keep the displayed card within 450 px. */
-TurnCardSize render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact = false,
-                              unsigned size_pct = 100);
+/* The card for m as RGBA, kTurnCardH rows (compact: kTurnCardCompactH, all
+ * on one line); returns its width: kTurnCardW, or above 125% narrower, so
+ * that at size_pct it stays within kTurnCardMaxW. */
+unsigned render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact = false, unsigned size_pct = 100);
 
 }  // namespace woc
 

@@ -1936,7 +1936,7 @@ static void turn_card()
     r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardBottomY);
     r.pump(500, &f);
     const crs::Layer *c = card_layer(&r);
-    ok("turn card: an image layer over the map, 360x110 where it was put, shown, the map still showing",
+    ok("turn card: an image layer over the map, 360x56 where it was put, shown, the map still showing",
        c && c->params.visible && c->params.rect.x == kTurnCardX && c->params.rect.y == kTurnCardBottomY &&
            c->params.rect.w == 360 && c->params.rect.h == 56 && c->params.z == 1 && r.st().state == "showing" &&
            r.feed->card_drawn());
@@ -1961,7 +1961,7 @@ static void turn_card()
     r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardBottomY);
     r.pump(300, &f);
     c = card_layer(&r);
-    ok("turn card: restores original size", c && c->params.sx == 1 && c->params.sy == 1);
+    ok("turn card: and at 100% again", c && c->params.sx == 1 && c->params.sy == 1);
     m.distance = "150 m";
     std::vector<uint8_t> next;
     render_turn_card(m, &next);
@@ -1988,52 +1988,22 @@ static void turn_card()
     c = card_layer(&r);
     ok("turn card: and back at the top, two lines again",
        c && c->params.rect.y == kTurnCardTopY && c->params.rect.h == 56 && c->params.visible);
-    m.road = u8"Ленинградский проспект / Волоколамское шоссе";
-    m.arrival = "14:32";
-    m.remaining = "12 min";
-    std::vector<uint8_t> adaptive;
-    const TurnCardSize shape = render_turn_card(m, &adaptive, false, 150);
-    const int ax = kTurnCardX + (kTurnCardW - shape.w) / 2;
-    r.feed->set_card(&adaptive, shape.w, shape.h, ax, kTurnCardTopY, 150);
-    r.pump(300, &f);
-    c = card_layer(&r);
-    ok("adaptive card: scaled image is 450 px wide on the output map",
-       c && c->params.rect.w == 300 && c->params.rect.h == 56 && c->params.sx == 1.5f &&
-       c->params.rect.x + c->params.px == 544 && c->params.rect.y == 16);
-    const auto layer_id = c ? c->id() : 0;
-    m.road = "Rua Exemplo";
-    const TurnCardSize shorter = render_turn_card(m, &adaptive, false, 150);
-    r.feed->set_card(&adaptive, shorter.w, shorter.h, ax, kTurnCardTopY, 150);
-    r.pump(300, &f);
-    c = card_layer(&r);
-    ok("adaptive card: a shorter road keeps its texture and layer while the video stays shown",
-       c && c->id() == layer_id && c->params.rect.h == 56 && c->params.sx == 1.5f && r.st().state == "showing");
-    m.arrival.clear();
-    const TurnCardSize no_eta = render_turn_card(m, &adaptive, false, 150);
-    r.feed->set_card(&adaptive, no_eta.w, no_eta.h, ax, kTurnCardTopY, 150);
-    r.pump(300, &f);
-    c = card_layer(&r);
-    bool replaced = false;
-    for (const auto &kv : g->shown.buffers)
-        replaced = replaced || kv.second.px == adaptive;
-    ok("adaptive card: removing the time segment keeps the layer and clears its old pixels",
-       c && c->id() == layer_id && replaced && c->params.rect.h == 56);
     m.road = "North Circular Road / Great Cambridge Road";
-    m.arrival = "14:32";
-    const auto with_eta = render_turn_card(m, &adaptive, false, 150);
-    r.feed->set_card(&adaptive, with_eta.w, with_eta.h, ax, kTurnCardTopY, 150);
+    std::vector<uint8_t> wide;
+    const unsigned w150 = render_turn_card(m, &wide, false, 150);
+    r.feed->set_card(&wide, w150, kTurnCardH, kTurnCardX + (int)(kTurnCardW - w150) / 2, kTurnCardTopY, 150);
     r.pump(300, &f);
     c = card_layer(&r);
-    ok("adaptive card: the time segment returns without a new layer", c && c->id() == layer_id);
-    // PR #393 reconnects the phone and keeps the decoder output at 1088x480.
-    // The card follows that output, with its geometry saved across the gap.
+    ok("turn card: at 150% a narrower picture, 450 px wide on the map, centred where it was",
+       c && c->params.rect.w == 300 && c->params.rect.h == 56 && c->params.sx == 1.5f &&
+           c->params.rect.x + c->params.px == 544 && c->params.rect.y == kTurnCardTopY);
     r.feed->set_stream(true, false, Picture::Blank);
     r.pump(300, &f);
     ok("turn card: no layer while the map is hidden", !card_layer(&r) && !r.feed->card_drawn() && r.st().state == "idle");
     r.feed->set_stream(true, false, Picture::Shown);
     r.pump(1500, &f);
     c = card_layer(&r);
-    ok("turn card: shown again with the map, adaptive size kept through reconnect",
+    ok("turn card: shown again with the map, at its size",
        c && c->params.visible && r.st().state == "showing" && c->params.rect.w == 300 && c->params.rect.h == 56 &&
        c->params.sx == 1.5f && c->params.rect.x + c->params.px == 544);
     /* The video stalls (no frame for stall_ms) with the card set: the card

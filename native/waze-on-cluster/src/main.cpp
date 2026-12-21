@@ -131,9 +131,9 @@ public:
             feeds_->set_guide_hold(guide_->hide());
         } else if (cmd == "turn_card" && msg.count("mode") && card_->set(msg.at("mode"))) {
             log_info("turn card: %s", msg.at("mode").c_str());
-            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top, card_->size_pct());
+            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
         } else if (cmd == "turn_card_size" && msg.count("pct") && card_->set_size(msg.at("pct"), now_ms())) {
-            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top, card_->size_pct());
+            feeds_->set_turn_card_size(card_->size_pct());
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -218,12 +218,14 @@ public:
         show_maneuver();
     }
 
-    /* Each pass of the main loop: the app's example ends once its time is
-     * up, whether or not the app's own end came. */
-    void tick(int64_t now)
+    /* Each pass of the main loop, with whether the navigation guides: the
+     * app's example ends once its time is up, whether or not the app's own
+     * end came. */
+    void tick(int64_t now, bool guiding)
     {
         card_->tick(now);
-        if (choice_.expire(now)) {
+        const bool yielded = choice_.set_guiding(guiding);
+        if (choice_.expire(now) || yielded) {
             log_info("turn card: the app's example ends");
             show_maneuver();
         }
@@ -595,7 +597,10 @@ int serve(Config cfg)
     }
     MapFeeds feed(fc, !id8 && cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    if (!id8) feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top, card.size_pct());
+    if (!id8) {
+        feed.set_turn_card_size(card.size_pct());
+        feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    }
     Server server(&feed, &guide, &card, id8);
     Control control(&server);
     server.set_control(&control);
@@ -691,7 +696,7 @@ int serve(Config cfg)
         if (guided && guidance.take(&next))   /* each pass: it also subscribes once due */
             server.set_guided(next);
         const int64_t now = now_ms();
-        server.tick(now);
+        server.tick(now, guided && guidance.guiding() == 1);
         feed.set_bmw_route(guided && guidance.bmw_route());
         /* Hosts choose their own layout. A HUD on its own keeps the map alone. */
         const bool phone = card.phone() && feed.cluster() && !feed.cluster()->hosted();
@@ -739,7 +744,7 @@ int serve(Config cfg)
             map_aa = alt_state != AltScreen::Connected && ((seq_w == 1280 && seq_h == 720) || (seq_w == 1920 && seq_h == 1080));
         if (!id8 && card.set_projection(map_aa, layouts.has_phone_layout())) {
             log_info("turn card: %s on %s", card.phone() ? "phone" : card.name(), map_aa ? "Android Auto" : "CarPlay");
-            feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top, card.size_pct());
+            feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
         }
         /* Stream 15 is shared. Only mirror known CarPlay cluster pictures. */
         const bool live = id8 ? native.live(alt_state, producer.last_frame_ms(), now, vc.stall_ms) &&

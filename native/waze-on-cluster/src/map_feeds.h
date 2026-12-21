@@ -84,7 +84,9 @@ public:
      * shows (kind None: none) and where (top: at the top of the map; else
      * below the phone's position arrow), or no card at all while !on. Kept
      * for a cluster feed made later. */
-    void set_turn_card(bool on, bool top, unsigned size_pct = 100);
+    void set_turn_card(bool on, bool top);
+    /* The card's size, 75-150 (%), around its top or bottom edge. */
+    void set_turn_card_size(unsigned pct);
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
 

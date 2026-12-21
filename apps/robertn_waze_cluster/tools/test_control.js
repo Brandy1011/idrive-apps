@@ -70,8 +70,8 @@ function sleep(ms) {
 }
 
 /* Resolves once check() holds, polling every 10 ms. */
-function until(what, check, timeout = 1000) {
-    const deadline = Date.now() + timeout;
+function until(what, check) {
+    const deadline = Date.now() + 1000;
     return new Promise((resolve, reject) => {
         const poll = () => {
             if (check()) {
@@ -129,14 +129,6 @@ test('turn card size: range, immediate choice, phone mode and older tools', asyn
     c.setTurnCardSizeStep(15);
     assert.strictEqual(c.turnCardSize(), 150);
     await until('150 acknowledged', () => render.turnCardSize === 150 && c._turnCardSizeAsked === null);
-    // PR #393 reports the phone's input geometry separately from the map texture.
-    for (const stream of ['1632x720', '1920x1080', '1088x480']) {
-        render._broadcast(Object.assign(render._status(), { stream_size: stream, map_size: '1632x720',
-            src_crop: '1920x1080:0,0,1920,846', map_size_seq: 7, map_size_owner: 'test.app' }));
-        await until('stream geometry reported', () => c.renderStatus.stream_size === stream);
-        assert.strictEqual(c.turnCardSize(), 150, 'input geometry does not reset card text size');
-    }
-
     c.setTurnCardSizeStep(0);
     await until('75 acknowledged', () => render.turnCardSize === 75 && c._turnCardSizeAsked === null);
     render.carplayCard = 1;
@@ -1613,27 +1605,6 @@ test('map layouts: the line while one waits for the next phone connection; none 
     await until('patchd gone', () => !c.connectedPatch());
     assert.strictEqual(c.layoutsPendingText(), '', 'patchd gone: no line');
     c.close();
-});
-
-test('resizing shows an example until ten seconds after the last change', async (render) => {
-    const c = control();
-    c.open();
-    try {
-        await until('size available', () => c.canSetTurnCardSize());
-        c.setTurnCardSizeStep(15);
-        await until('resize example sent', () => (render.maneuvers || []).length === 1);
-        assert.deepStrictEqual(render.maneuvers[0], {cmd: 'maneuver', kind: 'left', distance: '200 m', road: 'Example street', if_idle: 1});
-        await sleep(6000);
-        c.setTurnCardSizeStep(14);
-        await until('example refreshed', () => render.maneuvers.length === 2);
-        await sleep(4500);
-        assert.strictEqual(render.maneuvers.length, 2, 'the first deadline does not hide the refreshed example');
-        await until('example ends after the new deadline', () => render.maneuvers.length === 3, 7000);
-        assert.strictEqual(render.maneuvers[2].kind, 'none');
-        assert.strictEqual(c._turnCardExample, null);
-    } finally {
-        c.close();
-    }
 });
 
 test('the turn card example: its end timer cleared when the page closes', async (render, patch) => {

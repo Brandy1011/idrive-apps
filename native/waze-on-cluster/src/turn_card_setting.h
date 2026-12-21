@@ -32,9 +32,11 @@ public:
     /* The app's choice, "off", "bottom", "top" or, on CarPlay, "phone". */
     bool set(const std::string &value);
     unsigned size_pct() const { return size_pct_; }
-    /* 75–150%, in steps of 5. Kept separately for rollback compatibility. */
+    /* The owner's size, "75".."150" (%) in steps of 5: at once, and saved
+     * 500 ms after the last change, in state_path + ".size" (an earlier
+     * version reads state_path whole). */
     bool set_size(const std::string &value, int64_t now);
-    /* Live immediately; persist once 500 ms after the last change. */
+    /* Saves a size whose time has come. */
     void tick(int64_t now);
     /* True when a change of map or available layouts changes the overlay. */
     bool set_projection(bool aa, bool phone_layout);

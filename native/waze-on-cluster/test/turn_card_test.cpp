@@ -564,14 +564,14 @@ int main()
         for (bool compact : {false, true}) {
             std::vector<uint8_t> original, px;
             render_turn_card(m, &original, compact);
+            bool fits = true, same = true;
             for (unsigned pct = 75; pct <= 150; pct += 5) {
-                const auto size = render_turn_card(m, &px, compact, pct);
-                ok("size: fixed rows, width capped on the map",
-                   size.h == (compact ? 34u : 56u) && size.w == (pct <= 125 ? 360u : 45000 / pct) &&
-                   px.size() == size.w * size.h * 4);
-                if (pct <= 125)
-                    ok("size: only layer scaling changes through 125 percent", px == original);
+                const unsigned w = render_turn_card(m, &px, compact, pct);
+                fits = fits && w * pct <= 450 * 100 && px.size() == (size_t)w * (compact ? 34 : 56) * 4;
+                same = same && (pct > 125 || (w == 360 && px == original));
             }
+            ok(compact ? "size: compact, 450 px wide at most on the map" : "size: 450 px wide at most on the map", fits);
+            ok(compact ? "size: compact, the 100% card up to 125%" : "size: the 100% card up to 125%", same);
         }
     }
 
@@ -608,10 +608,16 @@ int main()
         ok("choice: navigation starting ends an automatic preview immediately", ch.shown() == g && !ch.example());
         ch.set_guided(Maneuver());
         ok("choice: a cancelled automatic preview never comes back", ch.shown().kind == Maneuver::None);
+        ch.set_guiding(true);
+        ch.set_example(ex, 83000, true);
+        ok("choice: no automatic preview while the navigation guides between manoeuvres", !ch.example());
+        ch.set_guiding(false);
+        ch.set_example(ex, 83500, true);
+        ok("choice: the navigation starting to guide ends an automatic preview", ch.set_guiding(true) && !ch.example());
         ch.set_guided(g);
         ch.set_example(ex, 84000);
         ch.set_guided(g);
-        ok("choice: the explicit example button still overrides guidance", ch.shown() == ex);
+        ok("choice: the explicit example button still overrides guidance", !ch.set_guiding(true) && ch.shown() == ex);
     }
     const std::string path = "/tmp/woc-turn-card-test-" + std::to_string(getpid()) + ".conf";
     unlink(path.c_str());

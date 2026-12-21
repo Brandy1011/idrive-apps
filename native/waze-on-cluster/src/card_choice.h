@@ -21,11 +21,12 @@ public:
     /* A little past the app's own 10 s, so its end comes first. */
     static const int64_t kExampleMs = 12000;
 
-    /* The app's example at now; kind none ends it. An automatic resize
-     * example is idle-only and yields permanently when guidance arrives. */
+    /* The app's example at now; kind none ends it. if_idle (the size
+     * slider's): only while the navigation does not guide, and it ends once
+     * the navigation does. */
     void set_example(const Maneuver &m, int64_t now, bool if_idle = false)
     {
-        if (if_idle && guided_.kind != Maneuver::None)
+        if (if_idle && guides())
             return;
         example_ = m;
         automatic_ = if_idle;
@@ -35,8 +36,14 @@ public:
     void set_guided(const Maneuver &m)
     {
         guided_ = m;
-        if (automatic_ && m.kind != Maneuver::None)
-            example_ = Maneuver();
+        yield();
+    }
+    /* Whether the navigation guides, with a manoeuvre or between them:
+     * true when that ended an example (the card changes). */
+    bool set_guiding(bool guiding)
+    {
+        guiding_ = guiding;
+        return yield();
     }
     /* Ends an example past its time: true when it ended now (the card
      * changes). */
@@ -51,8 +58,17 @@ public:
     const Maneuver &shown() const { return example() ? example_ : guided_; }
 
 private:
+    bool guides() const { return guiding_ || guided_.kind != Maneuver::None; }
+    bool yield()
+    {
+        if (!automatic_ || !example() || !guides())
+            return false;
+        example_ = Maneuver();
+        return true;
+    }
+
     Maneuver example_, guided_;
-    bool automatic_ = false;
+    bool automatic_ = false, guiding_ = false;
     int64_t until_ = 0;
 };
 

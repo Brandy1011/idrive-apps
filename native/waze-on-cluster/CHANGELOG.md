@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-Resize the turn card over the iDrive 7 map from 75% to 150% in 5% steps.
-The original layout stays unchanged at 100%. With no active directions,
-adjusting the size briefly shows an example. Real directions take priority.
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
 
 ## 0.18.7
 

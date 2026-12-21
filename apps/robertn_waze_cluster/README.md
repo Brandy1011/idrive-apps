@@ -109,16 +109,9 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   what to show. The card can cover more of the map, Waze may omit it and
   Yandex may put the arrow to the left. Pick any of the other three choices
   to return to the centred layout. The Android Auto setting is preserved.
-- **Size**, below the turn card position, scales our card from 75% to 150%
-  in 5% steps; 100% is the original text size. It changes immediately and is
-  saved after 500 ms without a size change (also flushed on orderly service
-  shutdown). Moving the slider resizes active directions in place. Without
-  directions, it shows a full example for 10 seconds after the last change;
-  a real maneuver immediately replaces that automatic example. The top card
-  keeps the trip times on the right and shortens long street names.
-  The width stops growing at 450 pixels. Below the arrow the card stays
-  on one line; larger text can cover part of the phone's street name.
-  This setting does not resize directions drawn by the phone.
+- **Size** scales our card from 75% to 150%. Without directions, moving
+  it shows an example for 10 seconds. It does not resize directions drawn
+  by the phone.
 - **Show an example** previews our card on the cluster for 10 seconds.
   This button is hidden when the map app draws the card.
 - While our turn card is on and the navigation guides with the map on the

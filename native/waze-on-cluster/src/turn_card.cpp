@@ -14,8 +14,7 @@ const float kPi = 3.14159265f;
 
 struct Canvas {
     std::vector<uint8_t> *px;
-    unsigned h;
-    unsigned w;
+    unsigned h, w;   /* rows: kTurnCardH, or kTurnCardCompactH */
 
     /* colour over what is there, at coverage a (0-1). */
     void blend(int x, int y, uint8_t r, uint8_t g, uint8_t b, float a)
@@ -378,15 +377,13 @@ bool maneuver_kind(const std::string &name, Maneuver::Kind *out)
     return false;
 }
 
-TurnCardSize render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact, unsigned size_pct)
+unsigned render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compact, unsigned size_pct)
 {
-    if (size_pct < 75 || size_pct > 150)
-        size_pct = 100;
     const unsigned w = size_pct <= 125 ? kTurnCardW : kTurnCardMaxW * 100 / size_pct;
     const unsigned h = compact ? kTurnCardCompactH : kTurnCardH;
     rgba->assign((size_t)w * h * 4, 0);
     if (m.kind == Maneuver::None)
-        return {w, h};
+        return w;
     Canvas c{rgba, h, w};
     /* the plate: dark, a little see-through, its corners rounded */
     const float rad = compact ? 10 : 12;
@@ -451,7 +448,7 @@ TurnCardSize render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, boo
             if (!left.empty())
                 draw_line(&c, left, text_end - left_w, base, 176, 182, 190);
         }
-        return {w, h};
+        return w;
     }
     draw_icon(&c, m, 6, 4, 48);
     /* the text right of the arrow: the distance in bold on top, the road
@@ -471,7 +468,7 @@ TurnCardSize render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, boo
         if (!left.empty())
             draw_line(&c, left, text_end - left_w, 48, 176, 182, 190);
     }
-    return {w, h};
+    return w;
 }
 
 }  // namespace woc

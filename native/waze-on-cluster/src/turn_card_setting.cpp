@@ -44,6 +44,20 @@ bool size_value(const std::string &value, unsigned *out)
     return false;
 }
 
+/* text as the file at path, whole or not at all. */
+bool write_whole(const std::string &path, const std::string &text)
+{
+    const std::string tmp = path + ".tmp";
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    const bool whole = fd >= 0 && write(fd, text.data(), text.size()) == (ssize_t)text.size() && fsync(fd) == 0;
+    if (fd >= 0)
+        close(fd);
+    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
+        return true;
+    unlink(tmp.c_str());
+    return false;
+}
+
 /* A mode's name as the mode; anything else counts as off, with a warning
  * naming where it came from. */
 TurnCardSetting::Mode parse(const std::string &value, const std::string &from)
@@ -122,17 +136,10 @@ void TurnCardSetting::flush_size()
     if (!size_dirty_)
         return;
     size_dirty_ = false;
-    const std::string path = path_ + ".size", tmp = path + ".tmp", text = std::to_string(size_pct_) + "\n";
-    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    const bool whole = fd >= 0 && write(fd, text.data(), text.size()) == (ssize_t)text.size() && fsync(fd) == 0;
-    if (fd >= 0)
-        close(fd);
-    if (!whole || rename(tmp.c_str(), path.c_str()) != 0) {
-        unlink(tmp.c_str());
-        log_warn("turn card: cannot write %s; size %u%% lasts until the service stops", path.c_str(), size_pct_);
-    } else {
+    if (write_whole(path_ + ".size", std::to_string(size_pct_) + "\n"))
         saved_size_pct_ = size_pct_;
-    }
+    else
+        log_warn("turn card: cannot write %s.size; size %u%% lasts until the service stops", path_.c_str(), size_pct_);
 }
 
 bool TurnCardSetting::set_projection(bool aa, bool phone_layout)
@@ -161,15 +168,8 @@ bool TurnCardSetting::set(const std::string &value)
         text = std::string(kKey) + " = " + position(saved_mode_) + "\n";
     if (phone_)
         text += std::string(kPhone) + "\n";
-    const std::string tmp = path_ + ".tmp";
-    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    const bool whole = fd >= 0 && write(fd, text.data(), text.size()) == (ssize_t)text.size() && fsync(fd) == 0;
-    if (fd >= 0)
-        close(fd);
-    if (!whole || rename(tmp.c_str(), path_.c_str()) != 0) {
-        unlink(tmp.c_str());
+    if (!write_whole(path_, text))
         log_warn("turn card: cannot write %s; the choice (%s) lasts until the service stops", path_.c_str(), value.c_str());
-    }
     return true;
 }
 
