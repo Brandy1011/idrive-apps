@@ -8,7 +8,7 @@ var dir = require('./tmp.js').dir();
  * service of its own */
 var part = require('./part.js')(['earlier', 'later']);
 var helper = path.join(__dirname, '..', 'dlt_capture.js');
-var modeAt = [];
+var modeAt = [], holdRestore = null;
 var children = [], sockets = [], modes = [], levels = [], reqs = [], behavior = 'ok', tcp, level = 4, ctxDelay = 0, ctxReject = false, modeDelay = 0;
 // requests refused on top of behavior's, by their reqs entry
 var refuseIf = null;
@@ -185,6 +185,7 @@ async function setup() {
                 var mode = req[26]; modes.push(mode); reqs.push('mode ' + mode); modeAt.push([mode, Date.now()]);
                 if (behavior === 'hang' || (behavior === 'restore-hang' && mode !== 1)) return;
                 if (modeDelay) await delay(modeDelay);
+                if (mode === 0 && holdRestore) await holdRestore;
                 var rejectMode = behavior === 'reject' || (behavior === 'reject-on' && mode === 1) ||
                     (behavior === 'raise-and-restore-reject' && mode !== 1) || !!(refuseIf && refuseIf('mode ' + mode));
                 if (!rejectMode) {
@@ -438,10 +439,20 @@ async function earlier() {
     assert(tries >= 2 && tries <= 6, 'put-backs tried by the backoff only, not per command: ' + tries);
     ctxReject = false; await off();
     console.log('ok repeated unfollows do not cut the backoff short (' + tries + ' tries in 1.2 s)');
-    modeDelay = 300; await command('start'); await until(function() { return state().state === 'open'; });
-    await command('stop'); await delay(100);
-    assert.strictEqual((await command('status')).follow, 'off', 'a window closing is no follow closing');
-    modeDelay = 0; await until(function() { return state().state === 'closed'; });
+    // Hold only the restore acknowledgement. Delaying the open consumes
+    // the capture window before we can observe it.
+    await command('start'); await until(function() { return state().state === 'open'; });
+    from = reqs.length;
+    var releaseRestore;
+    holdRestore = new Promise(function (resolve) { releaseRestore = resolve; });
+    try {
+        await command('stop');
+        await until(function() { return reqs.indexOf('mode 0', from) >= 0; });
+        seen = await command('status');
+        assert.strictEqual(seen.state, 'closing');
+        assert.strictEqual(seen.follow, 'off', 'a window closing is no follow closing');
+    } finally { holdRestore = null; releaseRestore(); }
+    await until(function() { return state().state === 'closed'; });
     console.log('ok a window that closes with no follow shows no follow closing');
 
     /* a restart of the followed app (a new session for it): its contexts
