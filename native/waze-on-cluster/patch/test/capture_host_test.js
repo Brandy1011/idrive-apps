@@ -80,7 +80,13 @@ function hostDaemon() {
 async function openCapture(send) {
     trace(2);
     await send('start');
-    return until(function () { return state().state === 'open'; });
+    /* The first open snapshot can precede the final save in the same
+     * turn. Let the service finish before blocking its next .tmp write. */
+    return until(async function () {
+        if (state().state !== 'open') return false;
+        var reply = await send('status');
+        return reply && reply.state === 'open';
+    });
 }
 
 var PD = path.join(dir, 'patchd'), BIN = path.join(dir, 'bin'), PSOCK = path.join(PD, 'shm', 'patch.sock'), PENV = null;
