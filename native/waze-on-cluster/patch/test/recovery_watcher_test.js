@@ -64,10 +64,16 @@ show)
     case "$u" in -p) break;; esac
     [ $first = 1 ] || echo
     first=0
-    cat "$D/units/$u" 2>/dev/null
+    tee "$D/units/$u.shown" < "$D/units/$u"
   done ;;
 is-system-running) if [ -e "$D/stopping" ]; then echo stopping; else echo running; fi ;;
-start) echo "$2" >> "$D/started"; if [ -e "$D/start-fails" ]; then echo "Job for $2 failed." >&2; exit 1; fi; [ -x "$D/on-start" ] && "$D/on-start" "$2" ;;
+start)
+  echo "$2" >> "$D/started"
+  if [ -e "$D/start-fails" ]; then echo "Job for $2 failed." >&2; exit 1; fi
+  if [ -f "$D/units/$2.next" ]; then
+    pid=$(sed -n 's/^MainPID=//p' "$D/units/$2.next") || exit 1
+    mkdir "$D/proc/$pid" && mv "$D/units/$2.next" "$D/units/$2" || exit 1
+  fi ;;
 esac
 exit 0
 `;
@@ -126,7 +132,13 @@ function world(impl, opts) {
     w.armed = (name) => fs.existsSync(p('run', (name || 'carplay') + '.env'));
 
     /* The unit as systemctl shows it. */
-    w.unit = (name, props) => fs.writeFileSync(p('units', name + '.service'), Object.keys(props).map((k) => k + '=' + props[k]).join('\n') + '\n');
+    function unit(props) {
+        return Object.keys(props).map((k) => k + '=' + props[k]).join('\n') + '\n';
+    }
+    function active(run, pid, start) {
+        return unit({ InvocationID: run, ExecMainStartTimestampMonotonic: start, MainPID: pid, ActiveState: 'active', Result: 'success',
+            ExecMainCode: '0', ExecMainStatus: '0', User: 'me', Group: 'mine' });
+    }
     /* A run of the service, its process in /proc running its file. */
     w.runs = (name, run, pid) => {
         const target = name === 'aapd' ? w.aapd : w.carplay, d = p('proc', String(pid)), st = fs.statSync(target);
@@ -137,8 +149,7 @@ function world(impl, opts) {
         fs.writeSync(mem, Buffer.from('2233', 'hex'), 0, 2, BASE + 0x10);
         fs.closeSync(mem);
         fs.writeFileSync(path.join(d, 'environ'), 'PATH=/bin\0' + (w.patchId[name] ? 'WOC_PATCH_ID=' + w.patchId[name] + '\0' : ''));
-        w.unit(name, { InvocationID: run, ExecMainStartTimestampMonotonic: '1000', MainPID: pid, ActiveState: 'active', Result: 'success', ExecMainCode: '0',
-            ExecMainStatus: '0', User: 'me', Group: 'mine' });
+        fs.writeFileSync(p('units', name + '.service'), active(run, pid, 1000));
         fs.writeFileSync(p('run', name + '.result'), JSON.stringify({ v: 1, pid, applied: true, edits: ['variant'] }) + '\n');
     };
     /* The run ends: its process gone, the unit as systemd leaves it. */
@@ -146,8 +157,10 @@ function world(impl, opts) {
         fs.rmSync(p('proc', String(pid)), { recursive: true, force: true });
         const end = { crash: ['failed', 'core-dump', '3', '11'], kill: name === 'aapd' ? ['failed', 'signal', '2', '9'] : ['inactive', 'success', '2', '9'],
             exit: ['inactive', 'success', '1', '0'] }[how];
-        w.unit(name, { InvocationID: run, ExecMainStartTimestampMonotonic: '1000', MainPID: 0, ActiveState: end[0], Result: end[1], ExecMainCode: end[2],
-            ExecMainStatus: end[3], User: 'me', Group: 'mine' });
+        const file = p('units', name + '.service');
+        fs.writeFileSync(file + '.end', unit({ InvocationID: run, ExecMainStartTimestampMonotonic: '1000', MainPID: 0,
+            ActiveState: end[0], Result: end[1], ExecMainCode: end[2], ExecMainStatus: end[3], User: 'me', Group: 'mine' }));
+        fs.renameSync(file + '.end', file);
     };
     /* carplay's patch in memory as patchd leaves it, and this boot armed
      * with it as the boot step leaves it (fields: proven, trial). */
@@ -204,11 +217,15 @@ function world(impl, opts) {
     w.mark = (name, text) => fs.writeFileSync(p('var', name === 'aapd' ? 'shutdown-aapd' : 'shutdown'), BOOT + ' ' + text + '\n');
     /* `systemctl start` runs the unit again as run, pid */
     w.onStart = (name, run, pid) => {
-        fs.writeFileSync(p('on-start'), `#!/bin/sh\n[ "$1" = "${name}.service" ] || exit 0\nnode -e ${JSON.stringify(`
-            var fs = require('fs'), d = ${JSON.stringify(dir)};
-            fs.writeFileSync(d + '/units/${name}.service', 'InvocationID=${run}\\nExecMainStartTimestampMonotonic=2000\\nMainPID=${pid}\\nActiveState=active\\nResult=success\\nExecMainCode=0\\nExecMainStatus=0\\nUser=me\\nGroup=mine\\n');
-            fs.mkdirSync(d + '/proc/${pid}');`)}\n`, { mode: 0o755 });
+        fs.writeFileSync(p('units', name + '.service.next'), active(run, pid, 2000));
     };
+    // A logged show request alone doesn't tell us which run it returned.
+    w.observed = (name, run, pid) => until(() => {
+        const shown = p('units', name + '.service.shown');
+        if (!fs.existsSync(shown) || !fs.existsSync(p('proc', String(pid)))) return false;
+        const lines = fs.readFileSync(shown, 'utf8').split('\n');
+        return lines.includes('InvocationID=' + run) && lines.includes('MainPID=' + pid) && lines.includes('ActiveState=active');
+    }, 5000, name + ' running as ' + run);
 
     w.out = '';
     w.start = () => {
@@ -313,16 +330,10 @@ test('a proven patch: the first crash starts carplay again, the second in the sa
     w.runs('carplay', 'run-1', 4001);
     w.onStart('carplay', 'run-2', 4002);
     w.start();
-    await w.probed();
-    await sleep(200);
+    await w.observed('carplay', 'run-1', 4001);
     w.ends('carplay', 'run-1', 4001, 'crash');
     await until(() => w.started().length === 1, 9000, 'the first start');
-    // Probes of the first run can outnumber those of the new one under load.
-    await until(() => {
-        const calls = w.calls(), start = calls.indexOf('start carplay.service');
-        return start >= 0 && calls.slice(start + 1).some(c => /^show carplay\.service .*InvocationID/.test(c));
-    }, 5000, 'the new run probed');
-    await sleep(200);
+    await w.observed('carplay', 'run-2', 4002);
     w.ends('carplay', 'run-2', 4002, 'crash');
     await until(() => { const r = w.record(); return r && r.enabled === false; }, 5000, 'turned off');
     await sleep(300);
