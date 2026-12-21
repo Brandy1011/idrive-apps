@@ -105,10 +105,10 @@ function run(argv, env = process.env) {
 // still use real processes, as do all reads while the file
 // WOC_FAST_CLI_PAUSE names exists. Low-priority reads and every other
 // command are left alone.
-function install(oneShot, absentOnly = false) {
+function install(oneShot, absentOnly = false, root = patch) {
     const cp = require('child_process');
     const execFile = cp.execFile;
-    const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(patch, name));
+    const files = ['carplay_patch.js', 'aapd_patch.js'].map(name => path.join(root, name));
     const pause = process.env.WOC_FAST_CLI_PAUSE;
     let worker;
     cp.execFile = function (file, args, opts, cb) {

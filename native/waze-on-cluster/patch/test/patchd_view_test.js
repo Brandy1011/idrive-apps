@@ -235,10 +235,9 @@ function report(text) { fs.writeFileSync(STATE, text); }
     report(stateText(1, 0));
     await c.status();
 
-    /* the folder emptied (a removal): both files again at the next status */
-    fs.unlinkSync(SETTINGS);
-    fs.unlinkSync(STATE);
-    fs.rmdirSync(RUN);
+    /* Unlinking files individually lets the watcher recreate them before
+     * rmdir. Remove the whole directory from the watched path at once. */
+    fs.renameSync(RUN, RUN + '.removed');
     s = await c.status();
     ok('the folder emptied: both files written again at the next status', read(SETTINGS) === settings('day', 1) && read(STATE) === '' &&
         fs.statSync(STATE).uid === UID && s.carplay_view.supported === null);

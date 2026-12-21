@@ -36,6 +36,8 @@ function check(name, fn) {
     try { fn(); passed++; console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e.stack || e)); }
 }
 
+require('./decisions.js')(patchd, check);
+
 /* ---- the locator ---- */
 var s = S.build(), loc = L.locate(s.buf);
 check('a build reading carplay.conf: the variant found; sink and geometry the build\'s own; no self-start, map URL or ShowUI URL site', function () {

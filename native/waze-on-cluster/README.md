@@ -878,15 +878,24 @@ runs between suites.
 
 Socket daemons with the CLI helper run each patcher's first status, plan
 and overlay read per test group in a separate process, then use a worker.
-The rollback parts count as one group. They can reuse a worker for a
-release with the same patch files as this checkout. Other releases plan
-in their own processes. Read-only rollback scenarios share a plan only
-while the stock files and saved state match. For missing targets, tests
-can run status directly. The boot history table reuses a worker for
-repeated JavaScript reference runs. Native boots, signals, fault
-injection and hook deadline cases use separate processes.
-Use `make test WOC_REAL_CLI=1` for the same checks with separate processes
-throughout and no shared scans.
+The rollback parts count as one group. This checkout and the latest
+release (0.18.7 or later) each run repeated plans and restores in an
+isolated worker loaded from that version. Each scenario gets private
+copies of the saved plan and state. Reuse requires unchanged stock bytes
+and file identity. Older releases run in separate processes.
+
+The tests exercise density and card decisions directly. At every density
+from 150 to 400 the CLI must write the expected binary edits and a copy
+of the configuration with that density. Android Auto socket cases that
+need only a second service use a small synthetic CarPlay image.
+Dual-service checks use both originals.
+Recovery trip sequences share serialized state in memory between boots
+under a controlled clock. File durability, native boots, signals, fault
+injection and hook deadlines retain their integration tests.
+
+Use `make test WOC_REAL_CLI=1` to run the CLI in separate processes, use
+real firmware where supplied and keep state on disk, without worker reuse
+or shared scans.
 Boot recovery, logging and capture tests run independent cases side by
 side, each with its own temporary files.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,

@@ -238,7 +238,26 @@ function fresh(buf) {
 }
 /* The patch an earlier release's install wrote to the file (IC_HIGH, the
  * stock AVB sink), with our backup and its record. */
-function earlierPatch() { patcher(['apply', '--target', TGT, '--panel', 'high', '--coding', headUnit.CODING, '--yes']); }
+var earlierImage;
+function earlierPatch() {
+    var record = require('../patch_record.js');
+    var clean = process.env.WOC_SCANS && !fs.existsSync(BAK) && !fs.existsSync(BAK + '.json') &&
+        !fs.existsSync(record.recordPath(TGT)) && stockBytes() && fs.existsSync(headUnit.CODING) &&
+        fs.readFileSync(headUnit.CODING).equals(headUnit.codingImage(7)) && fs.existsSync(process.env.WOC_CMDLINE) &&
+        fs.readFileSync(process.env.WOC_CMDLINE, 'utf8') === headUnit.HIGH;
+    if (clean && earlierImage) {
+        // Replace the inode. The running process must still see the stock bytes.
+        fs.unlinkSync(TGT);
+        earlierImage();
+        return;
+    }
+    patcher(['apply', '--target', TGT, '--panel', 'high', '--coding', headUnit.CODING, '--yes']);
+    if (clean) {
+        var image = require('./snapshot.js')([TGT, BAK, BAK + '.json']);
+        var fields = record.current(TGT);
+        if (fields) earlierImage = function () { image(); record.write(TGT, fields); };
+    }
+}
 /* An earlier release's app patch `b` (carplay 22.28.3) with this version's
  * bytes where they differ: the safe area 8x368 at (534,72), the ShowUI
  * URL asking for the map alone and the cluster display's max FPS 30

@@ -216,6 +216,21 @@ function makeWorld(opts) {
         log: (l) => w.logs.push(l),
     }, extra || {}));
     w.state = (name) => readJson(T[name].state);
+    if (opts.memory && process.env.WOC_SCANS) {
+        // A new boot step and watcher share only serialized state. Keep the
+        // real store for persistence, concurrency, error and restore tests.
+        const open = w.recovery, states = new Map();
+        w.recovery = (name, boot, extra) => {
+            const r = open(name, boot, extra);
+            r._readState = () => {
+                if (!states.has(name)) throw Object.assign(Error('no state'), { code: 'ENOENT' });
+                return states.get(name);
+            };
+            r._writeState = (_, text) => states.set(name, text);
+            return r;
+        };
+        w.state = name => states.has(name) ? JSON.parse(states.get(name)) : null;
+    }
     /* The patch's record, the fields the tests read: carplay's in memory
      * while one is there, else the file's (patch_record.js). */
     w.rec = (name) => {
@@ -323,6 +338,33 @@ async function loop(w, name, kind, end, max, names) {
 }
 
 /* ---- thresholds ---- */
+
+test('a clock tick either side of one healthy minute separates a crash loop from short trips', async () => {
+    for (const ms of [59999, 60000, 60001]) {
+        const w = makeWorld({ memory: true });
+        w.runs = true;
+        w.install('carplay', 'proven');
+        const { watcher } = await bootUp(w, 'A');
+        w.now.advance(ms);
+        await tick(watcher);
+        END.powerCut(w);
+        await bootUp(w, 'B');
+        assert.strictEqual(w.state('carplay').unknown, ms < 60000 ? 1 : 0, String(ms));
+    }
+});
+
+test('restore limits distinguish service crashes, missing shutdown records and unwriteable state', () => {
+    for (const [kind, limit] of [['proven', 5], ['unproven', 3]]) {
+        let st = { fails: 0, unknown: 0 };
+        for (let i = 1; i <= 2 * limit; i++) {
+            st = recovery.tally(st, {}, {});
+            assert.strictEqual(recovery.restoreReason(st, kind, 1, true), i === 2 * limit ? 'boot' : null);
+        }
+        const crash = recovery.tally({ fails: 0, unknown: 0 }, {}, { state: 'failed' });
+        assert.strictEqual(recovery.restoreReason({ fails: crash.fails, prev: crash }, kind, 1, true), 'crash');
+        assert.strictEqual(recovery.restoreReason({ fails: 0 }, kind, 1, false), 'boot');
+    }
+});
 
 /* aapd's own crash restores at once, whatever the patch (crashThreshold). */
 for (const name of ['carplay', 'aapd']) {
@@ -834,7 +876,7 @@ async function trips(w, kind, runMs, end, offMs, max) {
 test('trips that run healthy and end with no record never turn the patch off, whatever the time off or the clock', async () => {
     for (const kind of ['proven', 'unproven']) {
         for (const [what, offMs, wallBase] of [['3 hours off', 3 * 3600000], ['30 s off', 30000], ['a clock before 2025', 30000, Date.UTC(2023, 7, 18)]]) {
-            const w = makeWorld({ wallBase });
+            const w = makeWorld({ wallBase, memory: true });
             w.runs = true;
             assert.strictEqual(await trips(w, kind, 2 * 60000, END.powerCut, offMs, 8), 0, kind + ', ' + what + ': 2-minute trips');
             assert.strictEqual((await bootUp(w, 'last')).step.action, 'armed', kind + ', ' + what + ': still on');
@@ -2520,14 +2562,14 @@ test('shutdown_mark.sh adds crash for a restart recmgr or crashhandler asked for
 
 /* ---- the boot step as the unit runs it ---- */
 
-function runBootStep(w, name, bootId, env) {
+function runBootStep(w, name, bootId, env, repeat) {
     fs.writeFileSync(path.join(w.dir, 'boot_id'), bootId + '\n');
     const t0 = Date.now();
-    const r = cp.spawnSync(process.execPath, [RECOVERY_PATH, 'boot', name], {
-        env: Object.assign({}, process.env, { WOC_CARPLAY: w.T.carplay.target, WOC_AAPD: w.T.aapd.target, WOC_AAPD_CONF: w.T.aapd.files[1],
-            WOC_RECOVERY_STATE: w.T.carplay.state, WOC_PATCH_SOCK: path.join(w.dir, 'shm', 'patch.sock'), WOC_BOOT_ID: path.join(w.dir, 'boot_id') }, env || {}),
-        encoding: 'utf8', timeout: 60000,
-    });
+    const vars = Object.assign({}, process.env, { WOC_CARPLAY: w.T.carplay.target, WOC_AAPD: w.T.aapd.target, WOC_AAPD_CONF: w.T.aapd.files[1],
+        WOC_RECOVERY_STATE: w.T.carplay.state, WOC_PATCH_SOCK: path.join(w.dir, 'shm', 'patch.sock'), WOC_BOOT_ID: path.join(w.dir, 'boot_id') }, env || {});
+    const r = repeat && process.env.WOC_SCANS && !require('./fast_cli.js').first(RECOVERY_PATH, repeat)
+        ? require('./hook_worker.js')({ boot: name }, vars, 60000)
+        : cp.spawnSync(process.execPath, [RECOVERY_PATH, 'boot', name], { env: vars, encoding: 'utf8', timeout: 60000 });
     r.ms = Date.now() - t0;
     r.own = Number((/ in (\d+) ms,/.exec(r.stdout) || [])[1]);
     return r;
@@ -2911,7 +2953,7 @@ test('the boot step restores what an older release patched where the locator now
         fs.chmodSync(w.T.carplay.target, 0o755);
         backup(w.T.carplay.target, f.original);
         fs.writeFileSync(w.T.carplay.state, JSON.stringify({ fails: THRESHOLD.unknown - 1, unknown: 0, arm: { boot: 'A', patch: 'unknown', crashes: 1 } }));
-        const r = runBootStep(w, 'carplay', 'B');
+        const r = runBootStep(w, 'carplay', 'B', null, 'old-release');
         assert(/carplay boot check: restored/.test(r.stdout), f.name + ': ' + r.stdout + r.stderr);
         assert(fs.readFileSync(w.T.carplay.target).equals(f.original), f.name + ': the original');
         assert(ro(), f.name);

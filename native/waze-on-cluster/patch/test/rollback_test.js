@@ -165,6 +165,9 @@ function shippedFiles(d, sub) {
     return out;
 }
 var NEWEST = RELEASES[RELEASES.length - 1], NEXT = null, NEW_FILES = shippedFiles(NEW).join('\n');
+function reusable(d) {
+    return d === NEW || (d === history.dirs[NEWEST] && cmp(NEWEST, '0.18.7') >= 0);
+}
 if (NEWEST && shippedFiles(history.dirs[NEWEST]).join('\n') !== NEW_FILES) {
     NEXT = semver(NEWEST).map(function (n, i) { return i === 2 ? n + 1 : n; }).join('.');
     history.dirs[NEXT] = NEW;
@@ -194,7 +197,7 @@ function put(snap) { clear(); Object.keys(snap).forEach(function (s) { fs.writeF
 
 function patcher(d, args) {
     var argv = [path.join(d, 'carplay_patch.js')].concat(args);
-    return require('./fast_cli.js').invoke(argv, ENV, d === NEW || (!NEXT && d === history.dirs[NEWEST]));
+    return require('./fast_cli.js').invoke(argv, ENV, reusable(d));
 }
 /* The patch each version writes: the app's (high panel, stock AVB sink),
  * --unproven on a synthetic build (Patch button). */
@@ -220,7 +223,12 @@ fs.writeFileSync(DRIVER, [
     '    if (!restorable) { process.stdout.write("RESULT not restorable\\n"); process.exit(0); }',
     '    if (rec.realRestore.length >= 2) rec.realRestore(false, done); else rec.realRestore(done);',
     '}'].join('\n'));
+// The boot drivers before the current restore API need their own process.
+function reuseRestore(d, name) {
+    return reusable(d) && process.env.WOC_SCANS && !require('./fast_cli.js').first(d + '/recovery.js', name);
+}
 function recover(d, g) {
+    if (reuseRestore(d, 'carplay')) return require('./hook_worker.js')({ restore: 'carplay', release: d }, ENV, 60000).restore;
     var r = cp.spawnSync(process.execPath, [DRIVER, d, g], { encoding: 'utf8', env: ENV, timeout: 60000 });
     var m = /^RESULT (.*)$/m.exec(r.stdout || '');
     return m ? m[1] : 'no result: ' + ((r.stdout || '') + (r.stderr || '')).slice(-200);
@@ -281,9 +289,9 @@ function recordKind(d, name) { return String(require(path.join(d || NEW, 'inmem.
 function inmemKind(d) { return recordKind(d, 'carplay'); }
 function planFor(d, name, args, env) {
     var file = path.join(d || NEW, 'inmem.js');
-    if (process.env.WOC_SCANS && (!d || d === NEW || (!NEXT && d === history.dirs[NEWEST])) && !require('./fast_cli.js').first(file, name)) {
+    if (process.env.WOC_SCANS && (!d || reusable(d)) && !require('./fast_cli.js').first(file, name)) {
         try {
-            return require('./hook_worker.js')({ plan: name, args: args }, env, 120000).plan;
+            return require('./hook_worker.js')({ plan: name, args: args, release: d || NEW }, env, 120000).plan;
         } catch (e) {
             // An infrastructure error can also fail the calling assertion.
             workerErrors++;
@@ -462,9 +470,9 @@ RELEASES.forEach(function (v) { unit(function () {
     }
 }); });
 
-// The record names the exact stock files. Keep them in place between
-// read-only consumers only if their bytes, identity and state still match.
-// A different fixture needs a new plan from the release itself.
+// A plan is bound to the exact stock inodes. Keep the executable in place
+// only while both its identity and its bytes match. Give each consumer
+// private copies of the release's original plan, record and side files.
 function repeatPlan(up, reset, files, stock, family) {
     if (!process.env.WOC_SCANS || up !== 'planned') return reset;
     function stamp() {
@@ -473,20 +481,32 @@ function repeatPlan(up, reset, files, stock, family) {
             return [st.dev, st.ino, st.ctimeNs, st.mtimeNs, st.size].join(':');
         }).join('/');
     }
-    function state() {
-        return fs.readdirSync(SD).filter(function (n) { return !family || n.includes(family); }).sort().map(function (n) {
-            return [n, fs.readFileSync(path.join(SD, n))];
-        });
-    }
-    var initial = stamp(), saved = state();
+    var initial = stamp();
+    var restore = require('./snapshot.js')(fs.readdirSync(SD).filter(function (n) {
+        return !family || n.includes(family);
+    }).map(function (n) { return path.join(SD, n); }));
     return function () {
         if (!stock() || stamp() !== initial) return reset();
-        var now = state();
-        if (now.length !== saved.length || now.some(function (f, i) {
-            return f[0] !== saved[i][0] || !f[1].equals(saved[i][1]);
-        })) return reset();
+        fs.readdirSync(SD).forEach(function (n) {
+            if (!family || n.includes(family)) fs.unlinkSync(path.join(SD, n));
+        });
+        restore();
         return 'planned';
     };
+}
+
+function stockPlan(plan, kind, files, stock, family) {
+    var again;
+    function reset() { return plan() === 'OK' ? 'planned' : 'failed'; }
+    return function () {
+        var up = again ? again() : reset();
+        if (!again) again = repeatPlan(up, reset, files, stock, family);
+        return up === 'planned' && kind() !== 'null';
+    };
+}
+
+function cleanCarplay() {
+    return holds() === 'stock' && FILES.slice(1).every(function (x) { return !fs.existsSync(TGT + x); });
 }
 
 /* 1 and 2 for a release that plans the patch in memory (I), as this
@@ -500,9 +520,7 @@ function repeatPlan(up, reset, files, stock, family) {
  * over stock. */
 function inMemRelease(v, d) {
     var up = plannedBy(d), relPlan = readPlan(), relKind = inmemKind(d), newKind = inmemKind();
-    var again = repeatPlan(up, function () { return plannedBy(d); }, [TGT], function () {
-        return holds() === 'stock' && FILES.slice(1).every(function (x) { return !fs.existsSync(TGT + x); });
-    });
+    var again = repeatPlan(up, function () { return plannedBy(d); }, [TGT], cleanCarplay);
     var rec = recover(d, 'I'), recH = holds(), recKind = inmemKind(d);
     var live = again() === 'planned'; r = removePatch(d); var rmH = r.code ? 'refused-' + holds() : holds(), rmKind = inmemKind(d);
     live = again() === 'planned' && live; r = uninstall(d); var unH = r.code ? 'refused-' + holds() : holds(), unKind = inmemKind(d);
@@ -698,9 +716,8 @@ REPS.forEach(function (p) { unit(function () {
         var mp = makePlan();
         ok('this version plans the patch in memory over stock carplay, writing nothing to it', mp === 'OK' && fs.readFileSync(TGT).equals(STOCK) && inmemKind() !== 'null', mp);
     });
-    /* Each case starts from carplay as this version leaves it, its record
-     * describing that very file (planned again after the file is put). */
-    function fresh() { clearInmem(); put({ '': STOCK }); return makePlan() === 'OK' && inmemKind() !== 'null'; }
+    var fresh = stockPlan(function () { clearInmem(); put({ '': STOCK }); return makePlan(); },
+        inmemKind, [TGT], cleanCarplay);
     RELEASES.forEach(function (v) { unit(function () {
         var vd = relDir(v), g = relGroup(v), live = true;
         if (g === 'I') {
@@ -813,7 +830,7 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
     }
     function aPatcher(d, args) {
         var argv = [path.join(d, 'aapd_patch.js')].concat(args, ['--target', A, '--conf', AC, '--coding', car.CODING]);
-        return require('./fast_cli.js').invoke(argv, AENV, d === NEW || (!NEXT && d === history.dirs[NEWEST]));
+        return require('./fast_cli.js').invoke(argv, AENV, reusable(d));
     }
     var ADRIVER = path.join(dir, 'recover-aa.js');
     fs.writeFileSync(ADRIVER, [
@@ -824,6 +841,7 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
         'if (rec.restoreTarget) { if (rec.restoreTarget.length >= 5) rec.restoreTarget(t, false, 3, done); else rec.restoreTarget(t, false, done); }',
         'else { var r = new rec.Recovery({ target: t }); if (r._restore.length >= 2) r._restore(3, done); else r._restore(done); }'].join('\n'));
     function aRecover(d) {
+        if (reuseRestore(d, 'aapd')) return require('./hook_worker.js')({ restore: 'aapd', release: d }, AENV, 60000).restore;
         var r = cp.spawnSync(process.execPath, [ADRIVER, d], { encoding: 'utf8', env: AENV, timeout: 60000 });
         var m = /^RESULT (.*)$/m.exec(r.stdout || '');
         return m ? m[1] : 'no result: ' + ((r.stdout || '') + (r.stderr || '')).slice(-200);
@@ -867,7 +885,10 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
         ok('this version plans Android Auto in memory over stock files, writing neither', mp0 === 'OK' && aHolds() === 'stock' && aKind() !== 'null', mp0);
         aClearInmem();
     });
-    function fresh() { aClearInmem(); aStock(); return aPlan() === 'OK' && aKind() !== 'null'; }
+    function cleanAa() {
+        return aHolds() === 'stock' && AFILES.slice(1).every(function (x) { return !fs.existsSync(A + x) && !fs.existsSync(AC + x); });
+    }
+    var fresh = stockPlan(function () { aClearInmem(); aStock(); return aPlan(); }, aKind, [A, AC], cleanAa, 'aapd');
     AA_RELEASES.forEach(function (v) { unit(function () {
         var d = history.dirs[v];
         if (aaInMem(v)) { aaInMemRelease(v, d); return; }
@@ -955,9 +976,7 @@ var AAPD_BIN = process.env.AAPD_BIN || '', AAPD_CONF = process.env.AAPD_CONF || 
      * its own edits). Neither writes the files. */
     function aaInMemRelease(v, d) {
         var up = aPlannedBy(d), relKind = aKind(d), newKind = aKind();
-        var again = repeatPlan(up, function () { return aPlannedBy(d); }, [A, AC], function () {
-            return aHolds() === 'stock' && AFILES.slice(1).every(function (x) { return !fs.existsSync(A + x) && !fs.existsSync(AC + x); });
-        }, 'aapd');
+        var again = repeatPlan(up, function () { return aPlannedBy(d); }, [A, AC], cleanAa, 'aapd');
         var rec = aRecover(d), recH = aHolds(), recKind = aKind(d);
         var live = again() === 'planned'; var r = aPatcher(d, ['revert', '--yes']); var rmH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), rmKind = aKind(d);
         live = again() === 'planned' && live; r = aPatcher(d, ['revert', '--yes', '--drop-backup']); var unH = r.code === 0 ? aHolds() : 'refused-' + aHolds(), unKind = aKind(d);

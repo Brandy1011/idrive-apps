@@ -282,7 +282,11 @@ function replaceNumbers(text, spans, keys, values) {
 function setNumbers(text, spans, w) {
     var keys = Object.keys(w);
     var out = replaceNumbers(text, spans, keys, w);
-    var check = numberSpans(out);
+    // The source passed strict layout validation. Keep the validated
+    // output for status and undo, which read back the same configuration.
+    var parsed = layout(out);
+    if (parsed.err) throw new Error(parsed.err);
+    var check = parsed.spans;
     keys.forEach(function (k) { if (check[k][2] !== Number(w[k])) throw new Error('edit of ' + k + ' did not take'); });
     return out;
 }
