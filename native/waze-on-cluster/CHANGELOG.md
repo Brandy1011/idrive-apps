@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.7
+
 Maps on cluster checks Android Auto’s display configuration faster when
 preparing or removing the map.
 
