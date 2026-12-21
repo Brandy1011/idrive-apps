@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Maps on cluster reads the diagnostic app IDs without starting up the
+capture service’s code. CarPlay and Android Auto share the same checks
+for firmware build IDs.
+
 ## 0.18.5
 
 Maps on cluster checks CarPlay and Android Auto compatibility faster.

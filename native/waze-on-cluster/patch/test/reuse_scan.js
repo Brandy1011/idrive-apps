@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Robert Nisipeanu
 'use strict';
 
-// test-fast only. Share only the pure one-buffer lookup. Each caller
+// Share only the pure one-buffer lookup. Each caller
 // gets a fresh result, and all file reads and state checks still run.
 const path = require('path');
 const fs = require('fs');

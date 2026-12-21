@@ -1296,7 +1296,7 @@ test('the state keeps a log of how each start was counted and of the restore, th
     assert.strictEqual((await bootUp(w, 'crash-8')).step.action, 'restored');
     log = w.state('carplay').log;
     assert(/boot boot-3 mark "running crash ran up 20"; healthy: failed 0 -> 1, no record 0 -> 0 \(ended in a restart for a crash\)$/.test(log[2]), log[2]);
-    assert(/^\S+Z boot crash-8 .*: carplay: boot crash-7 mark "running crash ran up 20"; ran: failed 4 -> 5/.test(log[6]), log[6]);
+    assert(/^\S+Z boot crash-8(?: up \d+ s)?: carplay: boot crash-7 mark "running crash ran up 20"; ran: failed 4 -> 5/.test(log[6]), log[6]);
     assert(/carplay: patch turned off after 5 failed starts or crashes$/.test(log[7]), log[7]);
     const st = JSON.parse(fs.readFileSync(w.T.carplay.state, 'utf8'));
     st.log = Array.from({ length: 40 }, (x, i) => 'old ' + i);

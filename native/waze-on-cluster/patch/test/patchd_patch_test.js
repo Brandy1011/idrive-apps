@@ -237,7 +237,7 @@ function edit123Only() {
 
 /* A crash restart cut across Remove patch: with CRASH_START, carplay starts
  * again while the patcher reads its status once this boot's next start is
- * disarmed. Under test-fast patchd answers its reads in a worker
+ * disarmed. With scan reuse patchd can answer reads in a worker
  * (fast_cli.js), except while CRASH_START exists. */
 var CRASH_START = path.join(dir, 'crash-start');
 var CRASH_HOOK = path.join(dir, 'crash-hook.js');

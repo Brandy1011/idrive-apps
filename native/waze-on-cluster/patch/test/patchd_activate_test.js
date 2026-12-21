@@ -174,7 +174,8 @@ if (process.env.WOC_SCANS) ENV.NODE_OPTIONS = (ENV.NODE_OPTIONS || '') + ' --req
 
 /* One hook run: { code, result (the last stdout line as JSON), out }. */
 function hook(which) {
-    var r = cp.spawnSync(process.execPath, [PATCHD, which], { env: ENV, encoding: 'utf8', timeout: 60000 });
+    var cli = require('./fast_cli.js');
+    var r = cp.spawnSync(process.execPath, cli.hookArgs(PATCHD, which), { env: cli.hookEnv(ENV, which), encoding: 'utf8', timeout: 60000 });
     var lines = (r.stdout || '').split('\n').filter(function (l) { return l.trim(); });
     var result = null;
     try { result = JSON.parse(lines[lines.length - 1]); } catch (e) {}

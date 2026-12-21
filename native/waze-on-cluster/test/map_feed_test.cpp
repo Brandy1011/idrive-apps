@@ -96,6 +96,7 @@
  * - iDrive 8 (idrive8_hud): the HUD map alone, by default 85 % of the
  *   353x203 HUD, the status native for the cluster with the HUD's part as
  *   the HUD feed's, no layer on the cluster. */
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -1272,10 +1273,19 @@ struct OldRenderer {
     std::string targets = "map:1088x480,panel:1920x720";   /* its hello's */
     std::string backend = "id7";
 
+    static int nonblocking(int fd)
+    {
+        if (fd >= 0 && fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
+            close(fd);
+            return -1;
+        }
+        return fd;
+    }
+
     OldRenderer()
     {
         unlink(path.c_str());
-        lfd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+        lfd = nonblocking(socket(AF_UNIX, SOCK_STREAM, 0));
         sockaddr_un a{};
         a.sun_family = AF_UNIX;
         std::snprintf(a.sun_path, sizeof a.sun_path, "%s", path.c_str());
@@ -1292,7 +1302,7 @@ struct OldRenderer {
     void poll()
     {
         if (cfd < 0)
-            cfd = accept4(lfd, nullptr, nullptr, SOCK_NONBLOCK);
+            cfd = nonblocking(accept(lfd, nullptr, nullptr));
         if (cfd < 0)
             return;
         char buf[65536];

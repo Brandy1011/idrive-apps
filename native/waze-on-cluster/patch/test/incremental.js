@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Robert Nisipeanu
 'use strict';
 
-// Local developer shortcut. Only test-fast reads previous passes. Build,
-// native tests and Clippy always run. No cached code or test output.
+// Local developer shortcut. Only test-fast reads previous passes. The host build
+// always runs. No cached code or test output.
 //
 // A Node target's pass is keyed by the toolchain, the environment, the
 // test drivers, the component's file list and the content of every
@@ -188,6 +188,13 @@ function writeAtomic(file, data) {
     fs.renameSync(temp, file);
 }
 
+// Shell startup can prepend a directory that is already on PATH.
+// Preserve precedence, relative entries and empty (current directory) entries.
+function searchPath() {
+    const entries = (process.env.PATH || '').split(path.delimiter);
+    return entries.filter((d, i) => !path.isAbsolute(d) || entries.indexOf(d) === i).join(path.delimiter);
+}
+
 function state() {
     const memo = new Map();
     // Each content is read at most once while its stamp holds.
@@ -207,7 +214,8 @@ function state() {
     const content = abs => known(abs).hash || crypto.randomUUID();
     const common = () => {
         const parts = [os.platform(), os.release(), os.arch(), JSON.stringify(process.versions), git('--version'), tags];
-        for (const name of ['PATH', 'LANG', 'LC_ALL', 'TZ', 'NODE_OPTIONS', 'NODE_PATH']) parts.push(process.env[name] || '');
+        parts.push(searchPath());
+        for (const name of ['LANG', 'LC_ALL', 'TZ', 'NODE_OPTIONS', 'NODE_PATH']) parts.push(process.env[name] || '');
         for (const name of FIXTURES) {
             parts.push(name);
             for (const fixture of (process.env[name] || '').split(':').filter(Boolean)) {
@@ -305,10 +313,12 @@ function plan(args, bin) {
         });
     };
     const reused = new Set(targets.filter(reusable));
-    const pending = args.filter(a => !reused.has(a));
+    const native = path.resolve(bin) === path.resolve('build/cargo/host/release') &&
+        require('./native_pass.js').plan(args, store, { sha, digest, walk, searchPath });
+    const pending = args.filter(a => !reused.has(a) && !(native && native.reused.has(a)));
     console.log('Reusing ' + reused.size + ' of ' + targets.length + ' Node targets');
     const ran = targets.filter(t => !reused.has(t));
-    if (!ran.length) return { args: pending, env: { NODE_COMPILE_CACHE: compiled } };
+    if (!ran.length) return { args: pending, native, env: { NODE_COMPILE_CACHE: compiled } };
 
     const tmp = require('./tmp.js');
     const scans = tmp.dir();
@@ -319,7 +329,7 @@ function plan(args, bin) {
     const traces = tmp.dir();
     const preload = file => '--require=' + JSON.stringify(path.join(__dirname, file));
     return {
-        args: pending,
+        args: pending, native,
         env: {
             NODE_COMPILE_CACHE: compiled, WOC_PASSES: passes, WOC_SCANS: scans, WOC_TRACE: traces,
             NODE_OPTIONS: preload('incremental.js') + ' ' + preload('reuse_scan.js')

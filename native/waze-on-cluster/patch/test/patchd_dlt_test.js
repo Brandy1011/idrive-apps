@@ -112,7 +112,7 @@ var SESSION = session(path.join(dir, 'session'), true);
  * opens the follow. */
 var DEFAULT_CAPTURE_SOCK = path.join(dir, 'capture-default.sock');
 
-function startPatchd(name, dltReceive, extraEnv) {
+function startPatchd(name, dltReceive, extraEnv, clock) {
     var sock = path.join(dir, name, 'patch.sock');
     var env = Object.assign({}, process.env, {
         PATH: BIN + path.delimiter + process.env.PATH,
@@ -125,7 +125,10 @@ function startPatchd(name, dltReceive, extraEnv) {
         WOC_SESSION_END_MS: '300',
         WOC_CAPTURE_SOCK: DEFAULT_CAPTURE_SOCK,
     }, SESSION, extraEnv || {});
-    var child = cp.spawn(process.execPath, [PATCHD], { env: env, stdio: ['ignore', 'ignore', 'inherit'] });
+    var args = clock ? ['--require', require.resolve('./capture_clock.js'), PATCHD] : [PATCHD];
+    var stdio = ['ignore', 'ignore', 'inherit'];
+    if (clock) stdio.push('ipc');
+    var child = cp.spawn(process.execPath, args, { env: env, stdio: stdio });
     if (FAULT) process.stdout.write('patchd pid ' + child.pid + '\n');
     return { sock: sock, child: child };
 }
@@ -253,6 +256,11 @@ function fakeCapture(sock) {
             if (cmd === 'start') f.state = 'opening';
             var reply = JSON.stringify({ state: f.state, follow: f.follow, contexts: 'at INFO: ACP/CCLG',
                 follow_error: f.follow === 'refused' ? 'Existing DLT listener active; capture refused' : null }) + '\n';
+            if (cmd === 'status' && f.hold) {
+                f.hold = false;
+                f.release = function () { c.end(reply); };
+                return;
+            }
             if (cmd === 'status' && f.delay) {
                 var ms = f.delay;
                 f.delay = 0;
@@ -280,47 +288,61 @@ function client(p) {
 
 async function capturePolls() {
     var fake = fakeCapture(path.join(dir, 'capture.sock'));
-    var p = startPatchd('e', path.join(dir, 'no-such-dlt-receive'), { WOC_CAPTURE_SOCK: path.join(dir, 'capture.sock') });
-    for (var i = 0; i < 200 && !fs.existsSync(p.sock); i++) await sleep(25);
-    await sleep(2200);
+    var p = startPatchd('e', path.join(dir, 'no-such-dlt-receive'), { WOC_CAPTURE_SOCK: path.join(dir, 'capture.sock') }, true);
+    var done = new Set(), n = 0;
+    p.child.on('message', function (id) { done.add(id); });
+    async function tick() {
+        var id = 'poll' + ++n;
+        p.child.send(id);
+        if (!await until(function () { return done.has(id); })) throw Error('capture did not finish ' + id);
+    }
+    async function twice() { await tick(); await tick(); }
+    ok('capture: one-second poll scheduled', await until(function () { return done.has(1000); }));
+    await until(function () { return fake.follows >= 2; });
+    await twice();
     ok('capture: asked for its follow while a session runs', fake.follows >= 2, fake.follows);
     ok('capture: its status asked at most once at start, then not while no client is connected and it is closed',
         fake.statuses <= 1, fake.statuses);
     var c = await client(p);
     fake.statuses = 0;
-    await sleep(2200);
+    await twice();
     ok('capture: asked each second while a client is connected', fake.statuses >= 2, fake.statuses);
+    await until(function () { return c.events.some(function (e) { return e.ev === 'capture'; }); });
     ok('capture: client told once while state is unchanged', c.events.filter(function (e) { return e.ev === 'capture'; }).length === 1,
         c.events.filter(function (e) { return e.ev === 'capture'; }).length);
     c.c.write('{"cmd":"capture-start"}\n');
-    await sleep(300);
+    await until(function () { return c.events.filter(function (e) { return e.ev === 'capture'; }).length >= 2; });
     ok('capture: client told again when state changes', c.events.filter(function (e) { return e.ev === 'capture'; }).length === 2,
         c.events.filter(function (e) { return e.ev === 'capture'; }).length);
     c.c.destroy();
     fake.state = 'open';
     fake.statuses = 0;
-    await sleep(2200);
+    await twice();
     ok('capture: asked each second while it opens and is open, with no client', fake.statuses >= 2, fake.statuses);
     fake.fail = 1;
-    await sleep(1500);
+    await tick();
     fake.statuses = 0;
-    await sleep(2200);
+    await twice();
     ok('capture: a status that fails while it is open keeps the asking going', fake.fail === 0 && fake.statuses >= 2, fake.statuses);
     fake.state = 'closed';
-    await sleep(1500);
+    await tick();
     fake.statuses = 0;
-    await sleep(2200);
+    await twice();
     ok('capture: closed again, no longer asked', fake.statuses === 0, fake.statuses);
     c = await client(p);
-    fake.delay = 800;
-    for (i = 0; i < 100 && !fake.held; i++) await sleep(20);
+    fake.hold = true;
+    var pending = tick();
+    if (!await until(function () { return fake.release; })) throw Error('no pending status');
     c.c.write('{"cmd":"capture-start"}\n');
-    await sleep(150);
+    ok('capture: start acknowledged before the held status', await until(function () {
+        return c.events.some(function (e) { return e.ev === 'capture-reply' && e.capture.state === 'opening'; });
+    }));
     c.c.destroy();
-    for (i = 0; i < 100 && fake.held; i++) await sleep(20);
+    fake.release();
+    await pending;
     fake.state = 'open';
     fake.statuses = 0;
-    await sleep(2200);
+    await twice();
     ok('capture: a status asked before a start and answered after it does not stop the asking', fake.statuses >= 2, fake.statuses);
     fake.state = 'closed';
     p.child.kill('SIGTERM');
@@ -563,9 +585,9 @@ async function missing() {
 }
 
 /* The respawn delay backs off over consecutive failed starts and stays
-     * capped, so a DLT daemon that never accepts a local client is not
-     * respawned at a fixed short interval forever. The timer starts on
-     * exit. Process startup time varies with host load and is not backoff. */
+ * capped, so a DLT daemon that never accepts a local client is not
+ * respawned at a fixed short interval forever. The timer starts on
+ * exit. Process startup time varies with host load and is not backoff. */
 async function backoff() {
     var BK_BASE = 200, BK_CAP = 800, r, dlt = fakeDlt('c');
     dlt.set('refuse');
@@ -586,16 +608,22 @@ async function backoff() {
     b.child.kill('SIGTERM');
 }
 
+function policy() {
+    var rules = require('../dlt_policy.js');
+    var gaps = [0, 1, 2, 3, 4, 5, 1000000].map(function (n) { return rules.retryDelay(n, 5000, 60000); });
+    ok('backoff: base after data, doubles to one minute and stays capped', gaps.join() === '5000,5000,10000,20000,40000,60000,60000', gaps);
+    ok('capture: stale status ignored even when it fails', rules.windowState(2, 3, true) === null);
+    var stopped = rules.windowState(3, 3, false, 'closed'), failed = rules.windowState(4, 3, true);
+    ok('capture: a failed read keeps polling without enabling the receiver', !failed.open && failed.poll);
+    ok('capture: a stop can close its own window', !stopped.open && !stopped.poll);
+}
+
 async function main() {
     fakeCapture(DEFAULT_CAPTURE_SOCK);
     if (FAULT) return lifecycle();
-    /* The backoff's timing runs with nothing else in parallel. The other
-     * cases, each with its own patchd, fake dlt-receive and files, and the
-     * fault runs, separate processes with their own directories, run side
-     * by side. */
-    await backoff();
+    policy();
     var faultRuns = ['early', 'late', 'uncaught'].map(faultRun);
-    await Promise.all([lifecycle(), missing(), capturePolls(), sessionGates(), followRaces()]);
+    await Promise.all([backoff(), lifecycle(), missing(), capturePolls(), sessionGates(), followRaces()]);
     var faultResults = await Promise.all(faultRuns);
 
     /* A run that fails before patchd answers, after, or with an uncaught

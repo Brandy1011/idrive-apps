@@ -850,17 +850,24 @@ make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemo
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
 
-Use `make test-fast` between edits. It always runs native tests and Clippy.
-Node targets that passed with matching inputs can be reused across worktrees
-of this clone. Each target tracks the files it reads, including helpers and
-host daemons. The runner also checks the test drivers, release tags, Node
-version, platform and supplied firmware. Matching firmware scans and compiled
-Node code can be reused between runs. The patcher tests reuse compiled CLI
-code. One-shot install and removal hooks run
-status, plan and overlay commands in process. Socket daemons run them on
-a worker to keep accepting requests.
-Tests that inject process failures and delayed reads keep their own
-subprocesses. CI and filtered runs bypass reuse.
+Use `make test-fast` between edits. Make builds the host binaries before
+checking for matching passes in this clone's private Git directory. Native
+checks depend on the executables and fixtures they use. Rust tests and
+Clippy also depend on the daemon sources, lockfile and tool versions.
+Each Node target tracks the files it reads, including helpers and host
+daemons. The runner also checks test drivers, release tags, Node version,
+platform and supplied firmware. Matching firmware scans and compiled Node
+code can be reused between fast runs. CI and filtered runs bypass saved passes.
+
+`make test` executes every target with a new, empty scan directory. Patcher
+tests share pure firmware lookups within that run. Each group runs the
+first invocation of each CLI command through the shared helper and the
+first install and removal hooks with real subprocesses. Socket daemons
+launch a process for each patcher's first status, plan and overlay read.
+Repeated reads run in a worker to keep the socket responsive, or in process
+for one-shot hooks. Fault injection keeps real subprocesses.
+For a comparison with separate patcher processes throughout, use
+`make test WOC_REAL_CLI=1`.
 Boot recovery, logging and capture tests run independent cases side by
 side, each with its own temporary files.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,

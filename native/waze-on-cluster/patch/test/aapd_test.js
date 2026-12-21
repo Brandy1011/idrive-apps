@@ -756,7 +756,8 @@ function patchdUnit(opts) {
     return t;
 }
 function hook(t, which) {
-    var r = cp.spawnSync(process.execPath, [path.join(PATCH, 'patchd.js'), which], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    var cli = require('./fast_cli.js');
+    var r = cp.spawnSync(process.execPath, cli.hookArgs(path.join(PATCH, 'patchd.js'), which), { env: cli.hookEnv(t.env, which), encoding: 'utf8', timeout: HANG_MS });
     var lines = (r.stdout || '').trim().split('\n'), last = {};
     try { last = JSON.parse(lines[lines.length - 1]); } catch (e) {}
     return { code: r.status, result: last, out: r.stdout + r.stderr };
