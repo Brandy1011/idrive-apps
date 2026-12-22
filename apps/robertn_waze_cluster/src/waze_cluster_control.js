@@ -137,12 +137,13 @@ const TURN_CARD_EXAMPLE_MS = 10000;
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
-const SIZE = '1104x488'; /* brandy fork: matches waze-on-cluster 0.16.603 advertised res; older 1088x480 patch reads outdated */
+const SIZE = '1088x480';
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as the render's hud_standard_pct, else HUD_STANDARD_PCT,
  * about what iDrive 7's fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
 const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
+const CARD_MIN_PCT = 75, CARD_MAX_PCT = 150, CARD_STEP_PCT = 5;
 /* Where the map can show, the choices in their order on the page. */
 const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
 /* iDrive 8's: its cluster always shows the map, so the HUD map is the choice. */
@@ -370,68 +371,6 @@ function failedText(st, product, canPatch) {
     return canPatch ? t('Failed — press Patch to try again') : t('Failed');
 }
 
-/* The render tool's status page and reason, in the display language where
- * they are the tool's known operator text (map_feed.cpp, stream_health.cpp,
- * video_producer.cpp); anything else is diagnostic data and shows as sent. */
-function decodeText(s) {
-    let m = /^(.+), (\d+) frames(?: \[(\d+) decode err, last: (.*)\])?$/.exec(s);
-    if (m) {
-        return t('{0}, {1} frames', m[1], m[2]) +
-            (m[3] ? ' ' + t('[{0} decode err, last: {1}]', m[3], m[4]) : '');
-    }
-    if ((m = /^receiving, not decoding \((.+)\) — (.*)$/.exec(s))) {
-        return t('receiving, not decoding ({0}) — {1}', m[1], m[2]);
-    }
-    if ((m = /^waiting for CarPlay \((.+)\)$/.exec(s))) {
-        return t('waiting for CarPlay ({0})', m[1]);
-    }
-    return s;
-}
-
-function pageText(page) {
-    if (!page || page === 'map') {
-        return t('map');
-    }
-    const m = /^map — (\d+) frames\/s \((.*)\)$/.exec(page);
-    if (!m) {
-        return page;
-    }
-    let inner = m[2], cap = null;
-    const c = /^(.*), upload cap (\d+) KB\/s$/.exec(inner);
-    if (c) {
-        inner = c[1];
-        cap = t('upload cap {0} KB/s', c[2]);
-    }
-    const decoded = decodeText(inner);
-    return t('map — {0} frames/s ({1})', m[1], cap ? t('{0}, {1}', decoded, cap) : decoded);
-}
-
-function reasonText(reason) {
-    if (!reason) {
-        return '';
-    }
-    const m = /^(\d+) updates\/s$/.exec(reason);
-    if (m) {
-        return t('{0} updates/s', m[1]);
-    }
-    const target = /^the cluster renderer has no target (.+)$/.exec(reason);
-    if (target) {
-        return t('the cluster renderer has no target {0}', target[1]);
-    }
-    switch (reason) {
-    case 'Stream lost': return t('Stream lost');
-    case "Waiting for the phone's map": return t("Waiting for the phone's map");
-    case 'hidden by the app it is shown in': return t('hidden by the app it is shown in');
-    case 'cluster renderer not reachable': return t('cluster renderer not reachable');
-    case 'waiting for the cluster renderer': return t('waiting for the cluster renderer');
-    case "the phone's cluster stream froze": return t("the phone's cluster stream froze");
-    case 'under an alert on the cluster': return t('under an alert on the cluster');
-    case 'the stock map holds the slot': return t('the stock map holds the slot');
-    case 'another app holds the slot': return t('another app holds the slot');
-    default: return reason;
-    }
-}
-
 /* Where a render status shows the map: 'cluster', 'hud', 'both', 'off'
  * (neither), or null while it has not said. */
 function shownOnOf(rs) {
@@ -492,7 +431,8 @@ class WazeClusterControl extends EventEmitter {
         this._forget();
         this.captureState = { state: 'unavailable' };
         this.renderStatus = null;   /* the render tool's last status while connected */
-        this._turnCardAsked = null; /* the turn card a pick asked for, until the render's status has it */
+        this._turnCardAsked = null; /* the position asked for, until the render confirms it */
+        this._turnCardSizeAsked = null; /* the size asked for, until the render confirms it */
         /* what a map setting written now is for ({profile, own}), null while
          * none may be written; {} names none (a page without driver profiles) */
         this._writeTarget = () => ({});
@@ -522,6 +462,7 @@ class WazeClusterControl extends EventEmitter {
             this.renderStatus = null;
             this._askedShownOn = null;
             this._turnCardAsked = null;
+            this._turnCardSizeAsked = null;
             this._clearAskedHud();
             this.emit('change');
         };
@@ -640,6 +581,7 @@ class WazeClusterControl extends EventEmitter {
         this._turnCardExample = null;
         this._askedPos = null;
         this._turnCardAsked = null;
+        this._turnCardSizeAsked = null;
         this._stored = null;
         this._isOpen = false;
         this._storedShown(null, true);
@@ -1016,7 +958,7 @@ class WazeClusterControl extends EventEmitter {
         case 'starting':
             return t('Starting…');
         case 'showing':
-            return t('Showing {0}', pageText(rs.page)) + (rs.reason ? ` — ${reasonText(rs.reason)}` : '');
+            return t('Showing {0}', rs.page || t('map')) + (rs.reason ? ` — ${rs.reason}` : '');
         case 'error':
             return t('Error');
         case 'frozen':
@@ -1026,7 +968,7 @@ class WazeClusterControl extends EventEmitter {
         case 'native':
             return rs.reason === 'Waiting for the phone' ? t('Waiting for the phone') : t('Shown by the cluster');
         default:
-            return reasonText(rs && rs.reason) || t('Waiting for the phone');
+            return (rs && rs.reason) || t('Waiting for the phone');
         }
     }
 
@@ -1081,17 +1023,50 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
+    turnCardSize() {
+        const v = this.renderStatus && this.renderStatus.turn_card_size_pct;
+        if (!Number.isInteger(v) || v < CARD_MIN_PCT || v > CARD_MAX_PCT || v % CARD_STEP_PCT) return null;
+        return this._turnCardSizeAsked == null ? v : this._turnCardSizeAsked;
+    }
+
+    canSetTurnCardSize() {
+        return this.canShowTurnCardExample() && this.turnCardSize() !== null;
+    }
+
+    turnCardSizeStep() {
+        const pct = this.turnCardSize();
+        return pct == null ? null : (pct - CARD_MIN_PCT) / CARD_STEP_PCT;
+    }
+
+    turnCardSizeText() {
+        const pct = this.turnCardSize();
+        return t('Size: {0}', pct == null ? '—' : t('{0} %', pct));
+    }
+
+    setTurnCardSizeStep(step) {
+        const pct = CARD_MIN_PCT + step * CARD_STEP_PCT;
+        if (!Number.isInteger(step) || step < 0 || pct > CARD_MAX_PCT || !this.canSetTurnCardSize()) return;
+        if (pct === this.turnCardSize()) return;
+        this._turnCardSizeAsked = pct;
+        this.render.send({ cmd: 'turn_card_size', pct });
+        this.showTurnCardExample(true);
+        this.emit('change');
+    }
+
     canShowTurnCardExample() {
         return this.canSetTurnCard() && ['bottom', 'top'].includes(this.turnCard());
     }
 
     /* An example manoeuvre on the card for TURN_CARD_EXAMPLE_MS, to see
      * where it lands on the cluster. */
-    showTurnCardExample() {
+    showTurnCardExample(ifIdle = false) {
         if (!this.canShowTurnCardExample()) {
             return;
         }
-        this.render.send({ cmd: 'maneuver', kind: 'left', distance: '200 m', road: t('Example street') });
+        const example = { cmd: 'maneuver', kind: 'left', distance: '200 m',
+            road: t('Example street') };
+        if (ifIdle) example.if_idle = 1;
+        this.render.send(example);
         clearTimeout(this._turnCardExample);
         this._turnCardExample = setTimeout(() => {
             this._turnCardExample = null;
@@ -1609,6 +1584,9 @@ class WazeClusterControl extends EventEmitter {
         if (msg.ev === 'status') {
             const hadPhoneCard = this.hasPhoneCard();
             this.renderStatus = msg;
+            if (msg.turn_card_size_pct === this._turnCardSizeAsked || !Number.isInteger(msg.turn_card_size_pct)) {
+                this._turnCardSizeAsked = null;
+            }
             if (this._turnCardAsked && (this._turnCardAsked === this._reportedTurnCard() || hadPhoneCard !== this.hasPhoneCard())) {
                 this._turnCardAsked = null;
             }

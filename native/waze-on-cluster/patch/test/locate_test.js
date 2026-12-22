@@ -34,7 +34,6 @@ require('./head_unit_env.js');   /* a HIGH head unit for every patcher and patch
 var fs = require('fs');
 var path = require('path');
 var tmp = require('./tmp.js');
-var cp = require('child_process');
 var locator = require('../carplay_locate.js');
 var synthetic = require('./synthetic_carplay.js');
 var earlier = require('./earlier_patcher.js');
@@ -48,10 +47,23 @@ function ok(name, cond, detail) {
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function run(args) {
-    var r = cp.spawnSync(process.execPath, [earlier.scriptFor(args, SCRIPT)].concat(args), { encoding: 'utf8' });
-    return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    return require('./fast_cli.js').invoke([earlier.scriptFor(args, SCRIPT)].concat(args));
 }
 function json(x) { return JSON.stringify(x); }
+
+(function fixtureHashes() {
+    var create = require('./reuse_scan.js').createHash;
+    var original = Buffer.alloc(1024 * 1024, 17), b = Buffer.from(original);
+    function digest(buf) { return require('crypto').createHash('sha256').update(buf).digest('hex'); }
+    var prefix = create('sha256').update(b);
+    var extended = create('sha256').update(original).update('tail');
+    b[b.length - 1] ^= 1;
+    ok('firmware snapshots keep separate hash state for changed bytes and appended data',
+        create('sha256').update(b).digest('hex') === digest(b) &&
+        extended.digest('hex') === digest(Buffer.concat([original, Buffer.from('tail')])) &&
+        prefix.digest('hex') === digest(original) &&
+        create('sha256').update(original).digest('hex') === digest(original));
+})();
 
 /* The sites the locator reports, in the fixture's terms. */
 function sites(loc) {
@@ -105,12 +117,12 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     ok(t[0] + ': the ShowUI URL sites found where they are, stock', json(showSites(loc)) === json(showExpected(s.at)) &&
         showIs(loc.showui) === 'stock/stock', json(loc.showui));
     ok(t[0] + ': the max FPS site found where it is, stock, the constant 60', json(fpsSites(loc)) === json(fpsExpected(s.at)) &&
-        loc.fps.is === 'stock' && loc.fps.stockFps === 60 && loc.fps.fps === 24 && loc.fps.len === 7, json(loc.fps));
+        loc.fps.is === 'stock' && loc.fps.stockFps === 60 && loc.fps.fps === 30 && loc.fps.len === 7, json(loc.fps));
     var b = Buffer.from(s.buf);
     Buffer.from(loc.fps.patchedBytes, 'hex').copy(b, s.at.fpsSite);
     var lp = locator.locate(b);
     ok(t[0] + ': the max FPS site written (mov eax,30 ; xchg ax,ax) found patched, stock bytes the getter\'s call', lp.ok &&
-        json(fpsSites(lp)) === json(fpsExpected(s.at)) && lp.fps.is === 'patched' && loc.fps.patchedBytes === 'b8180000006690' &&
+        json(fpsSites(lp)) === json(fpsExpected(s.at)) && lp.fps.is === 'patched' && loc.fps.patchedBytes === 'b81e0000006690' &&
         lp.fps.stockBytes === loc.fps.stockBytes && loc.fps.stockBytes === s.buf.toString('hex', s.at.fpsSite, s.at.fpsSite + 7), json(lp.fps));
 });
 (function () {
@@ -136,8 +148,8 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     ['the other display reads another constant', { fpsOther: true }, 'max FPS: the cluster display reads another constant than the other displays'],
     ['the constant 0', { fpsValue: 0 }, 'max FPS: the constant reads 0, not a frame rate'],
     ['the constant 300', { fpsValue: 300 }, 'max FPS: the constant reads 300, not a frame rate'],
-    ['the constant 24', { fpsValue: 24 }, 'max FPS: the displays already ask for 24, not above 24'],
-    ['the constant 20', { fpsValue: 20 }, 'max FPS: the displays already ask for 20, not above 24'],
+    ['the constant 30', { fpsValue: 30 }, 'max FPS: the displays already ask for 30, not above 30'],
+    ['the constant 25', { fpsValue: 25 }, 'max FPS: the displays already ask for 25, not above 30'],
     ['the value kept in a register', { fpsRegister: true }, 'max FPS: the cluster display builder\'s max FPS not found: not spilled to an rbp or rsp slot'],
     ['another store to its slot before it is handed over', { fpsRestored: true }, 'max FPS: the cluster display builder\'s max FPS not found: its slot written before it is loaded into ecx'],
     ['an immediate stored to its slot before it is handed over', { fpsStoreImm: true }, 'max FPS: the cluster display builder\'s max FPS not found: its slot written before it is loaded into ecx'],
@@ -250,7 +262,7 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     var s = synthetic.build({}), b = Buffer.from(s.buf);
     b.writeUInt32LE(60, s.at.fpsSite + 1); b[s.at.fpsSite] = 0xb8; b[s.at.fpsSite + 5] = 0x66; b[s.at.fpsSite + 6] = 0x90;
     var loc = locator.locate(b);
-    ok('max FPS (the site loading another rate): refused, the other edits found', loc.ok && loc.fps.reason === 'max FPS: the cluster display reads 60, not 24', json(loc.fps));
+    ok('max FPS (the site loading another rate): refused, the other edits found', loc.ok && loc.fps.reason === 'max FPS: the cluster display reads 60, not 30', json(loc.fps));
 })();
 [['the two movs swapped', { showSwapped: true }], ['mov rdi from another register', { showFrom: 'rbx' }]].forEach(function (t) {
     var s = synthetic.build(t[1]), loc = locator.locate(s.buf), b = Buffer.from(s.buf);
@@ -281,8 +293,8 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
     loc = locator.locate(b);
     var leaNext = s.at.showCall + 10, toUrl = (loc.showui.url - 0x2800 + 0x1234000) - (leaNext + 0x7a000);
     ok('patched build: the same ShowUI URL sites, both patched, the lea at the URL', json(showSites(loc)) === json(showExpected(s.at)) &&
-        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster?showETA=yes' &&
-        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0' &&
+        showIs(loc.showui) === 'patched/patched' && locator.SHOWUI_URL === 'maps:/car/instrumentcluster/map' &&
+        b.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_URL + '\0\0\0\0\0\0\0\0\0' &&
         b.toString('hex', s.at.showCall, s.at.showCall + 6) === '4c89e7488d35' && b[s.at.showCall + 10] === 0x90 &&
         b.readInt32LE(s.at.showCall + 6) === toUrl, json(loc.showui));
     /* The form with ETA earlier releases wrote: the URL with `?showETA=yes`
@@ -292,8 +304,8 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
     var el = locator.locate(eb);
     ok('patched build, the ShowUI URL with ETA: the same sites, the log text eta, the call site patched',
         json(showSites(el)) === json(showExpected(s.at)) && showIs(el.showui) === 'eta/patched' &&
-        locator.SHOWUI_ETA_URL === 'maps:/car/instrumentcluster?showETA=no' &&
-        eb.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_ETA_URL + '\0\0' &&
+        locator.SHOWUI_ETA_URL === 'maps:/car/instrumentcluster?showETA=yes' &&
+        eb.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0' + locator.SHOWUI_ETA_URL + '\0' &&
         eb.slice(s.at.showCall, s.at.showCall + 11).equals(b.slice(s.at.showCall, s.at.showCall + 11)), json(el.showui));
     var eh = Buffer.from(s.buf);
     writeShowUi(eh, s.at, 'str', undefined, 'eta');
@@ -482,17 +494,17 @@ try {
 
     r = run(['apply', '--target', tgt, '--panel', 'high', '--sink', 'udp://127.0.0.1:20557?mime_type=video/H264', '--unproven', '--yes']);
     var b = fs.readFileSync(tgt), want = Buffer.from(orig);
-    writeMapUrl(want, at); writeShowUi(want, at);
+    writeMapUrl(want, at); writeShowUi(want, at, null, undefined, 'eta');
     ok('an earlier release\'s patch, high: every edit written where the locator finds its site', r.code === 0 &&
         b.readUInt32LE(at.slot) === at.high && b.toString('hex', at.call, at.call + 5) === at.callPatched && b.toString('latin1', at.sink, at.sink + 9) === 'udp://127' &&
         b.readUInt32LE(at.mm) === 138 && b.readUInt32LE(at.px) === 1088 &&
         b.slice(at.spare, at.spare + 55).equals(want.slice(at.spare, at.spare + 55)) && b.slice(at.urlLea, at.urlLea + 7).equals(want.slice(at.urlLea, at.urlLea + 7)) &&
         b.slice(at.showStr, at.showStr + 64).equals(want.slice(at.showStr, at.showStr + 64)) && b.slice(at.showCall, at.showCall + 11).equals(want.slice(at.showCall, at.showCall + 11)), r.out);
     r = run(['status', '--target', tgt]);
-    ok('status: the map URL PATCHED, the ShowUI URL PATCHED', /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out), r.out);
+    ok('status: the map URL PATCHED, the ShowUI URL PATCHED WITH ETA', /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
+        /^showui:\s+PATCHED WITH ETA \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes; the patch writes maps:\/car\/instrumentcluster\/map\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL full page, with ETA, max FPS stock$/m.test(r.out), r.out);
+    ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL with ETA, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('revert: byte-exact original', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
 
@@ -535,9 +547,9 @@ try {
     fs.writeFileSync(tgt, b);
     r = run(['status', '--target', tgt]);
     ok('the ShowUI URL, the map alone, in the file: PATCHED, known, restorable', /known:\s+yes, modified build/.test(r.out) && /^restorable:\s+yes$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map alone\)$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL full page, with ETA, max FPS stock$/m.test(r.out), r.out);
+    ok('the ShowUI URL, the map alone, in the file: verify says map', r.code === 0 && /, ShowUI URL map, max FPS stock$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('the ShowUI URL, the map alone, in the file: revert restores the original byte-exact', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
     /* A plan asks for the map alone; its overlay reads so. */
@@ -549,14 +561,14 @@ try {
         fs.readFileSync(tgt).equals(orig), r.out);
     r = run(['overlay', '--target', tgt, '--plan', mapPlan]);
     ok('plan: its overlay reads the ShowUI URL PATCHED, the map alone, and the default safe area 8x368 at 534,72', /^overlay:\s+ok$/m.test(r.out) &&
-        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, the full page with ETA\)$/m.test(r.out) &&
-        /^res:\s+PATCHED \(IC_HIGH advertises 1104x488 at 1104x488mm, safe 512x374 at 296,57\)$/m.test(r.out), r.out);
+        /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map alone\)$/m.test(r.out) &&
+        /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(r.out), r.out);
     /* The default safe area by advertised size and what the phone is asked
      * for, as patchd compares the status with it. */
     var dsk = require('../safe_area.js').defaultSafeKey;
     ok('defaultSafeKey: 8x368+534+72 for the map alone, 504x368+286+72 for the full cluster page, scaled for another size, none for no size',
-        dsk('1088x480', true) === '504x368+292+56' && dsk('1088x480', false) === '504x368+292+56' && dsk('800x360', true) === '370x276+215+42' &&
-        dsk('800x360', false) === '370x276+215+42' && dsk('16x16', true) === '8x12+4+2' && dsk(null, true) === null);
+        dsk('1088x480', true) === '8x368+534+72' && dsk('1088x480', false) === '504x368+286+72' && dsk('800x360', true) === '6x276+393+54' &&
+        dsk('800x360', false) === '371x276+210+54' && dsk('16x16', true) === '2x13+8+2' && dsk(null, true) === null);
 
     /* The patch 0.10.2-0.10.3 wrote (the initial URL with ETA, no ShowUI
      * URL edit), and the one 0.9.11-0.10.1 wrote (this initial URL, no
@@ -658,11 +670,11 @@ try {
         r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', nsPlan]);
         var ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
         ok('ShowUI URL ' + t[0] + ': the plan\'s default safe area 504x368 at 286,72, the ShowUI URL left alone',
-            /^res:\s+PATCHED \(IC_HIGH advertises 1104x488 at 1104x488mm, safe 512x374 at 296,57\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
+            /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 504x368 at 286,72\)$/m.test(ov) && /^showui:\s+NOT APPLIED/m.test(ov) &&
             fs.readFileSync(tgt).equals(noShow), ov);
-        r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--safe', '8x374+542+57', '--out', nsPlan]);
+        r = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--safe', '8x368+534+72', '--out', nsPlan]);
         ov = r.code === 0 ? run(['overlay', '--target', tgt, '--plan', nsPlan]).out : r.out;
-        ok('ShowUI URL ' + t[0] + ': --safe 8x374+542+57 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1104x488 at 1104x488mm, safe 8x374 at 542,57\)$/m.test(ov), ov);
+        ok('ShowUI URL ' + t[0] + ': --safe 8x368+534+72 plans that one', /^res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)$/m.test(ov), ov);
         try { fs.unlinkSync(nsPlan); } catch (e) {}
         r = run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);
         b = fs.readFileSync(tgt);
@@ -676,7 +688,7 @@ try {
     });
 
     /* Edit 7 is optional: a build where it is refused (not found, or its
-     * displays already asking for 24) plans and overlays every other edit,
+     * displays already asking for 30) plans and overlays every other edit,
      * and only it is left out. */
     function planEdits(buf) {
         fs.writeFileSync(tgt, buf);
@@ -689,7 +701,7 @@ try {
     }
     var full = planEdits(synthetic.build({}).buf).edits;
     [['not found', { fpsAlone: true }, 'max FPS: no other display given its max FPS'],
-     ['already 24', { fpsValue: 24 }, 'max FPS: the displays already ask for 24, not above 24']].forEach(function (t) {
+     ['already 30', { fpsValue: 30 }, 'max FPS: the displays already ask for 30, not above 30']].forEach(function (t) {
         var nf = synthetic.build(t[1]).buf;
         fs.writeFileSync(tgt, nf);
         r = run(['status', '--target', tgt]);
@@ -798,7 +810,7 @@ try {
     });
 
 } finally {
-    cp.execFileSync('rm', ['-rf', dir]);
+    fs.rmSync(dir, { recursive: true, force: true });
 }
 
 /* carplay 22.28.3's stock bytes of the map URL sites, for a revert without

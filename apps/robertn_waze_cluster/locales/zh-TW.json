@@ -130,6 +130,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "導航時，儀表板地圖會顯示下一個轉彎、距離與抵達時間。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "隱藏本應用程式的轉彎卡片。手機提供的指引仍可能顯示。",
     "Place directions on one line below your position, leaving the route ahead clear.": "在位置箭頭下方用一行顯示指引，避免遮住前方路線。",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "調整應用程式轉向卡片的大小。沒有進行中的指引時，將顯示範例10秒。",
     "Use two lines at the top of the map for the next turn and trip details.": "在地圖頂端用兩行顯示下一個轉彎與行程資訊。",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "讓 iPhone App 在更寬的地圖上顯示路線。部分 App 不會顯示轉彎卡片。",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "在儀表板上顯示轉彎範例 10 秒，方便確認卡片位置。",
@@ -163,23 +164,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "請在 Store 中更新「儀表板繪製器」。儀表板地圖仍可使用。",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "在 Android Auto 下選取「套用修補」，即可調整縮放和轉彎卡片。",
     "These settings need a compatible Android Auto patch. Check the status above.": "這些設定需要相容的 Android Auto 修補程式。請查看上方的狀態。",
-    "Shown by the cluster": "由儀表板顯示",
-    "map — {0} frames/s ({1})": "地圖 — {0} 幀/秒（{1}）",
-    "{0}, {1} frames": "{0}，{1} 幀",
-    "upload cap {0} KB/s": "上傳上限 {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} 次解碼錯誤，最近：{1}]",
-    "receiving, not decoding ({0}) — {1}": "正在接收，未解碼（{0}）— {1}",
-    "waiting for CarPlay ({0})": "等待 CarPlay（{0}）",
-    "Stream lost": "推流中斷",
-    "Waiting for the phone's map": "等待手機地圖",
-    "hidden by the app it is shown in": "被所在應用程式隱藏",
-    "cluster renderer not reachable": "儀表渲染器無法連線",
-    "waiting for the cluster renderer": "等待儀表渲染器",
-    "the phone's cluster stream froze": "手機儀表推流已凍結",
-    "under an alert on the cluster": "儀表警告覆蓋中",
-    "the stock map holds the slot": "原廠地圖佔用顯示位置",
-    "another app holds the slot": "其他應用程式佔用顯示位置",
-    "the cluster renderer has no target {0}": "儀表渲染器無目標 {0}",
-    "{0} updates/s": "{0} 次更新/秒"
+    "Shown by the cluster": "由儀表板顯示"
   }
 }

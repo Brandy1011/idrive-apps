@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Opastuksen aikana mittariston kartalla näkyvät seuraava käännös, etäisyys ja saapumisaika.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Piilota sovelluksen käännöskortti. Puhelimen omat ohjeet voivat yhä näkyä.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Ohjeet näkyvät yhdellä rivillä nuolen alla, joten näet edessä olevan reitin.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Muuta kääntymiskorttimme kokoa. Ilman aktiivisia ajo-ohjeita esimerkki näkyy 10 sekuntia.",
     "Use two lines at the top of the map for the next turn and trip details.": "Seuraava käännös ja matkan tiedot näkyvät kahdella rivillä kartan yläreunassa.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Anna iPhonen sovelluksen näyttää ohjeet leveämmällä kartalla. Kaikki eivät näytä käännöskorttia.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Tarkista kortin sijainti näyttämällä mittaristossa esimerkkikäännös 10 sekunnin ajan.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Päivitä Mittariston piirtäjä Store-sovelluksessa. Voit yhä käyttää mittariston karttaa.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Valitse ensin Android Auto -kohdasta Asenna korjaus. Säädä sitten zoomausta ja käännöskorttia.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Asetukset vaativat yhteensopivan Android Auto -korjauksen. Tarkista tila yllä.",
-    "Shown by the cluster": "Mittaristo näyttää",
-    "map — {0} frames/s ({1})": "kartta — {0} kuvaa/s ({1})",
-    "{0}, {1} frames": "{0}, {1} kuvaa",
-    "upload cap {0} KB/s": "lähetysraja {0} kt/s",
-    "[{0} decode err, last: {1}]": "[{0} purkuvirhettä, viimeisin: {1}]",
-    "receiving, not decoding ({0}) — {1}": "vastaanotetaan, ei pureta ({0}) — {1}",
-    "waiting for CarPlay ({0})": "odotetaan CarPlayta ({0})",
-    "Stream lost": "Virta katkesi",
-    "Waiting for the phone's map": "Odotetaan puhelimen karttaa",
-    "hidden by the app it is shown in": "sovellus, jossa se näytetään, piilottaa sen",
-    "cluster renderer not reachable": "mittariston renderöijään ei saada yhteyttä",
-    "waiting for the cluster renderer": "odotetaan mittariston renderöijää",
-    "the phone's cluster stream froze": "puhelimen mittaristovirta jäätyi",
-    "under an alert on the cluster": "mittariston varoituksen alla",
-    "the stock map holds the slot": "alkuperäinen kartta vie paikan",
-    "another app holds the slot": "toinen sovellus vie paikan",
-    "the cluster renderer has no target {0}": "mittariston renderöijällä ei ole kohdetta {0}",
-    "{0} updates/s": "{0} päivitystä/s"
+    "Shown by the cluster": "Mittaristo näyttää"
   }
 }

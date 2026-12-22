@@ -166,10 +166,18 @@ the arrival time and the time left as an image layer over the cluster map
 (`src/turn_card.h`): at the top of the map, on two lines (the default);
 below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
-the map slot only (not while hosted, not on the HUD). The app's **Turn
+the map slot or where an app that hosts the map gives it a place ("Inside
+another app's scene" below), not on the HUD. The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
+
+**Size** (`turn_card_size`, 75-150%, kept in `turn_card_state_file.size`)
+scales the card's layer around its horizontal centre and its top edge (the
+compact card's bottom edge). Above 125% the card is drawn narrower, so it
+stays within 450 pixels of the map, the part the cluster shows in full.
+The app's slider sends a `maneuver` example with `if_idle` while it moves:
+shown only while the navigation does not guide, ended once it does.
 
 **From map app (CarPlay)** selects the full cluster page with a 504x368
 safe area and turns off the overlay. The phone decides which directions
@@ -354,7 +362,11 @@ shows the map nowhere on one of its pages sends its host with `shown` 0
 and `hide` (PROTOCOL.md "Hosting from layers"): the map is then hidden,
 nothing of it sent, while the app's layers are drawn on that target and
 no other app shows the map; without `hide`, `shown` 0 puts it back on its
-own slot.
+own slot. The turn card is drawn on a hosted map only where the app gives
+it a place (PROTOCOL.md "The host's turn card"): as **Turn card** sets, at
+the app's top or bottom place, at the top when it has none at the bottom,
+scaled down to the width it names. With **From map app (CarPlay)** a
+hosted map has no card: CarPlay is then asked for the map alone.
 
 ### Settings
 
@@ -850,17 +862,45 @@ make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemo
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
 
-Use `make test-fast` between edits. It always runs native tests and Clippy.
-Node targets that passed with matching inputs can be reused across worktrees
-of this clone. Each target tracks the files it reads, including helpers and
-host daemons. The runner also checks the test drivers, release tags, Node
-version, platform and supplied firmware. Matching firmware scans and compiled
-Node code can be reused between runs. The patcher tests reuse compiled CLI
-code. One-shot install and removal hooks run
-status, plan and overlay commands in process. Socket daemons run them on
-a worker to keep accepting requests.
-Tests that inject process failures and delayed reads keep their own
-subprocesses. CI and filtered runs bypass reuse.
+Use `make test-fast` between edits. Make builds the host binaries before
+checking for matching passes in this clone's private Git directory. Native
+checks depend on the executables and fixtures they use. Rust tests and
+Clippy also depend on the daemon sources, lockfile and tool versions.
+Each Node target tracks the files it reads, including helpers and host
+daemons. The runner also checks test drivers, release tags, Node version,
+platform and supplied firmware. Matching firmware scans and compiled Node
+code can be reused between fast runs. CI and filtered runs bypass saved passes.
+
+`make test` executes every target with a new, empty scan directory. The
+tests share firmware scans and SHA-256 work on byte-identical inputs.
+The first command of each kind through the CLI helper and the first
+install and removal hooks in each group use real subprocesses. Repeated
+hooks and their repeated reverts run in a worker local to the test.
+It reloads modules that depend on the fixture and keeps the scanners.
+Repeated systemctl queries for the same simulated service state reuse
+the fixture script's answer. The worker exits with the test. Nothing
+runs between suites.
+
+Socket daemons with the CLI helper run each patcher's first status, plan
+and overlay read per test group in a separate process, then use a worker.
+The rollback parts count as one group. This checkout and the latest
+release (0.18.7 or later) each run repeated plans and restores in an
+isolated worker loaded from that version. Each scenario gets private
+copies of the saved plan and state. Reuse requires unchanged stock bytes
+and file identity. Older releases run in separate processes.
+
+The tests exercise density and card decisions directly. At every density
+from 150 to 400 the CLI must write the expected binary edits and a copy
+of the configuration with that density. Android Auto socket cases that
+need only a second service use a small synthetic CarPlay image.
+Dual-service checks use both originals.
+Recovery trip sequences share serialized state in memory between boots
+under a controlled clock. File durability, native boots, signals, fault
+injection and hook deadlines retain their integration tests.
+
+Use `make test WOC_REAL_CLI=1` to run the CLI in separate processes, use
+real firmware where supplied and keep state on disk, without worker reuse
+or shared scans.
 Boot recovery, logging and capture tests run independent cases side by
 side, each with its own temporary files.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
@@ -888,8 +928,9 @@ removed between runs.
 
 The host suite starts long tests early. The renderer kit and Cargo share
 Make's job pool with the other tests. Host C++ builds use ccache when
-installed and host Cargo builds can use sccache. The head-unit release
-builds are independent of these caches.
+installed. Pass `RUSTC_WRAPPER=sccache` to opt in to a persistent cache
+server for host Cargo builds. The head-unit release builds are independent
+of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

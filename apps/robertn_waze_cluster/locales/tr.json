@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Navigasyon sırasında göstergede sıradaki dönüşü, mesafeyi ve varış saatini görün.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Uygulamanın dönüş kartını gizleyin. Telefonun kendi yönlendirmeleri yine görünebilir.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Yönlendirmeler okun altında tek satırda yer alır ve ilerideki rotayı kapatmaz.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Dönüş kartımızın boyutunu değiştirin. Etkin yol tarifi yoksa 10 saniyeliğine bir örnek gösterilir.",
     "Use two lines at the top of the map for the next turn and trip details.": "Sıradaki dönüş ve yolculuk bilgileri haritanın üst kısmında iki satırda gösterilir.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "iPhone uygulaması yolu daha geniş bir haritada gösterir. Bazı uygulamalar dönüş kartı göstermez.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Kartın konumunu kontrol etmek için göstergede 10 saniye boyunca örnek bir dönüş görün.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Store’da Gösterge oluşturucu bileşenini güncelleyin. Gösterge haritası hâlâ kullanılabilir.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Yakınlaştırma ve dönüş kartını ayarlamak için önce Android Auto altında Yamala seçeneğini belirleyin.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Bu ayarlar uyumlu bir Android Auto yaması gerektirir. Yukarıdaki durumu kontrol edin.",
-    "Shown by the cluster": "Gösterge paneli gösteriyor",
-    "map — {0} frames/s ({1})": "harita — {0} kare/sn ({1})",
-    "{0}, {1} frames": "{0}, {1} kare",
-    "upload cap {0} KB/s": "yükleme sınırı {0} KB/sn",
-    "[{0} decode err, last: {1}]": "[{0} kod çözme hatası, son: {1}]",
-    "receiving, not decoding ({0}) — {1}": "alınıyor, kod çözülmüyor ({0}) — {1}",
-    "waiting for CarPlay ({0})": "CarPlay bekleniyor ({0})",
-    "Stream lost": "Akış kayboldu",
-    "Waiting for the phone's map": "Telefonun haritası bekleniyor",
-    "hidden by the app it is shown in": "gösterildiği uygulama tarafından gizlendi",
-    "cluster renderer not reachable": "gösterge oluşturucusuna ulaşılamıyor",
-    "waiting for the cluster renderer": "gösterge oluşturucusu bekleniyor",
-    "the phone's cluster stream froze": "telefonun gösterge akışı dondu",
-    "under an alert on the cluster": "göstergedeki bir uyarının altında",
-    "the stock map holds the slot": "orijinal harita yeri kaplıyor",
-    "another app holds the slot": "başka bir uygulama yeri kaplıyor",
-    "the cluster renderer has no target {0}": "gösterge oluşturucusunun {0} hedefi yok",
-    "{0} updates/s": "{0} güncelleme/sn"
+    "Shown by the cluster": "Gösterge paneli gösteriyor"
   }
 }

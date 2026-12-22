@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Under navigasjon vises neste sving, avstand og ankomsttid på kartet i instrumentpanelet.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skjul appens svingkort. Anvisninger fra telefonen kan fortsatt vises.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Én linje under pilen gjør at du ser ruten foran deg.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Endre størrelsen på svingkortet vårt. Uten aktive anvisninger vises et eksempel i 10 sekunder.",
     "Use two lines at the top of the map for the next turn and trip details.": "To linjer øverst på kartet viser neste sving og reiseinformasjon.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "La iPhone-appen vise vei på et bredere kart. Noen apper viser ikke svingkort.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Se et eksempelsving i instrumentpanelet i 10 sekunder for å sjekke plasseringen av svingkortet.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Oppdater Instrumentpanel-renderer i Store. Kartet i instrumentpanelet er fortsatt tilgjengelig.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Velg først Bruk patch under Android Auto. Deretter kan du justere zoom og svingkort.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Disse innstillingene krever en kompatibel Android Auto-patch. Sjekk statusen ovenfor.",
-    "Shown by the cluster": "Vises av instrumentpanelet",
-    "map — {0} frames/s ({1})": "kart — {0} bilder/s ({1})",
-    "{0}, {1} frames": "{0}, {1} bilder",
-    "upload cap {0} KB/s": "opplastingsgrense {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} dekodingsfeil, siste: {1}]",
-    "receiving, not decoding ({0}) — {1}": "mottar, dekoder ikke ({0}) — {1}",
-    "waiting for CarPlay ({0})": "venter på CarPlay ({0})",
-    "Stream lost": "Strøm mistet",
-    "Waiting for the phone's map": "Venter på telefonens kart",
-    "hidden by the app it is shown in": "skjult av appen den vises i",
-    "cluster renderer not reachable": "klyngerenderer ikke tilgjengelig",
-    "waiting for the cluster renderer": "venter på klyngerendereren",
-    "the phone's cluster stream froze": "telefonens klyngestrøm frøs",
-    "under an alert on the cluster": "under et varsel på klyngen",
-    "the stock map holds the slot": "det originale kartet opptar plassen",
-    "another app holds the slot": "en annen app opptar plassen",
-    "the cluster renderer has no target {0}": "klyngerendereren har ikke noe mål {0}",
-    "{0} updates/s": "{0} oppdateringer/s"
+    "Shown by the cluster": "Vises av instrumentpanelet"
   }
 }

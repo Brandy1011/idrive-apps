@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "ขณะนำทาง หน้าปัดจะแสดงจุดเลี้ยวถัดไป ระยะทางและเวลาถึง",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "ซ่อนการ์ดเลี้ยวของแอป คำแนะนำจากโทรศัพท์อาจยังแสดงอยู่",
     "Place directions on one line below your position, leaving the route ahead clear.": "แสดงคำแนะนำหนึ่งบรรทัดใต้ลูกศร เพื่อให้เห็นเส้นทางข้างหน้า",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "ปรับขนาดการ์ดเลี้ยวของแอป หากไม่มีคำแนะนำที่ใช้งานอยู่ จะแสดงตัวอย่างเป็นเวลา 10 วินาที",
     "Use two lines at the top of the map for the next turn and trip details.": "แสดงจุดเลี้ยวถัดไปและข้อมูลการเดินทาง สองบรรทัดที่ด้านบนของแผนที่",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "ให้แอปบน iPhone แสดงเส้นทางบนแผนที่ที่กว้างขึ้น บางแอปไม่แสดงการ์ดเลี้ยว",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "ดูตัวอย่างการเลี้ยวบนหน้าปัด 10 วินาที เพื่อตรวจตำแหน่งการ์ด",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "อัปเดตตัวเรนเดอร์หน้าปัดใน Store แผนที่หน้าปัดยังใช้ได้",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "เลือกใช้แพตช์ใน Android Auto เพื่อตั้งค่าซูมและการ์ดเลี้ยว",
     "These settings need a compatible Android Auto patch. Check the status above.": "ต้องใช้แพตช์ Android Auto ที่รองรับ ตรวจสอบสถานะด้านบน",
-    "Shown by the cluster": "แสดงโดยแผงหน้าปัด",
-    "map — {0} frames/s ({1})": "แผนที่ — {0} เฟรม/วินาที ({1})",
-    "{0}, {1} frames": "{0}, {1} เฟรม",
-    "upload cap {0} KB/s": "ขีดจำกัดอัปโหลด {0} KB/วินาที",
-    "[{0} decode err, last: {1}]": "[ข้อผิดพลาดถอดรหัส {0} ครั้ง ล่าสุด: {1}]",
-    "receiving, not decoding ({0}) — {1}": "กำลังรับ ไม่ถอดรหัส ({0}) — {1}",
-    "waiting for CarPlay ({0})": "รอ CarPlay ({0})",
-    "Stream lost": "สตรีมขาดหาย",
-    "Waiting for the phone's map": "รอแผนที่ของโทรศัพท์",
-    "hidden by the app it is shown in": "ถูกซ่อนโดยแอปที่แสดงอยู่",
-    "cluster renderer not reachable": "ตัวเรนเดอร์หน้าปัดเข้าถึงไม่ได้",
-    "waiting for the cluster renderer": "รอตัวเรนเดอร์หน้าปัด",
-    "the phone's cluster stream froze": "สตรีมหน้าปัดของโทรศัพท์ค้าง",
-    "under an alert on the cluster": "อยู่ใต้คำเตือนบนหน้าปัด",
-    "the stock map holds the slot": "แผนที่เดิมใช้พื้นที่อยู่",
-    "another app holds the slot": "แอปอื่นใช้พื้นที่อยู่",
-    "the cluster renderer has no target {0}": "ตัวเรนเดอร์หน้าปัดไม่มีเป้าหมาย {0}",
-    "{0} updates/s": "{0} อัปเดต/วินาที"
+    "Shown by the cluster": "แสดงโดยแผงหน้าปัด"
   }
 }

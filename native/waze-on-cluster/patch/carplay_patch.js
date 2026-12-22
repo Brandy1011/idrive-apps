@@ -58,13 +58,7 @@
  *            the cluster stream: `maps:/car/instrumentcluster` as built,
  *            `maps:/car/instrumentcluster/map` patched, the map alone, so
  *            the phone draws no manoeuvre card or arrival time of its own on
- *            the cluster map (the tool's turn card shows both).
- *            brandy fork: patched is instead
- *            `maps:/car/instrumentcluster?showETA=yes`, the phone's full
- *            cluster page with its own manoeuvre card and arrival-time
- *            pill (the tool's turn card defaults off in
- *            waze-on-cluster.conf). The upstream map-alone form reads as
- *            `map` and is replaced like `eta`. Two sites:
+ *            the cluster map (the tool's turn card shows both). Two sites:
  *            the log text of that ShowUI call's result check, cut to
  *            `mCinemoCarPlay->ShowUI(` followed by the URL, and
  *            requestStream's 11 bytes reading the cluster display's URL for
@@ -72,7 +66,7 @@
  *            build where it is found; a build where it is not, or one that
  *            adds carplay.conf's SHOW_UI_OPTIONS to the URL itself, gets the
  *            other edits without it. Both sites holding the URL with
- *            `?showETA=no` that fork releases 0.16.203-206 patched with
+ *            `?showETA=yes` that releases 0.10.4 to 0.14.31 patched with
  *            read as `eta`, which the patch replaces and a revert restores.
  *   fps      the most frames a second CarPlay lets the phone send the
  *            cluster display (Cinemo's `maxFPS`): the constant every display
@@ -164,7 +158,7 @@ var SHOWUI_ETA_URL = locator.SHOWUI_ETA_URL;
  * file is kept only when its SHA-256 is the shipped one, so a list that
  * lacks an offset rebuilds nothing. loads and unloaded: the SHA-256 of
  * each loaded segment of the shipped file and of the bytes none loads
- * (carplay_locate.js loadedParts), which the probe names where a file
+ * (elf.js loadedParts), which the probe names where a file
  * differs. Whether a build is patched never depends on the rest of the
  * file: the plan is made for any build whose sites are found and verify. */
 var SHIPPED = {
@@ -193,7 +187,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1104, h: 488, mmw: 1104, mmh: 488 }; /* brandy fork 0.16.228: advertised 1104x488 kept, physical size 1104x488mm (8x stock 138x61), safe scales to 512x374+296+57, showETA=yes kept; decode tex stays 1088x480 (binaries cap) */
+var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 };
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -286,10 +280,10 @@ function mapUrlOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
 function showUiState(m) {
     if (!m.ok) return { state: 'absent', reason: m.reason, na: !!m.na };
     var sites = [[m.str, m.strBytes], [m.call, m.callBytes]];
-    if (((m.strIs === 'eta' || m.strIs === 'map') ? 'patched' : m.strIs) !== m.callIs || m.strIs === 'mixed') return { state: 'unknown', reason: 'ShowUI URL: partly patched', sites: sites };
+    if ((m.strIs === 'eta' ? 'patched' : m.strIs) !== m.callIs || m.strIs === 'mixed') return { state: 'unknown', reason: 'ShowUI URL: partly patched', sites: sites };
     return { state: m.strIs === 'stock' ? 'original' : m.strIs, sites: sites };
 }
-function showUiOurs(s) { return s.state === 'patched' || s.state === 'eta' || s.state === 'map'; }
+function showUiOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
 
 /* 'original' or 'patched' (CLUSTER_FPS) as the site reads, or 'absent'
  * with why when the locator does not find it: the edit is then left alone.
@@ -327,8 +321,7 @@ function resState(buf, r) {
     if (r.config) return { state: 'config' };
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
-    var ours = (g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh) ||
-        (g.mmw === 552 && g.mmh === 244) || (g.mmw === 221 && g.mmh === 98) || (g.mmw === 248 && g.mmh === 110) || (g.mmw === 217 && g.mmh === 92) || (g.mmw === 276 && g.mmh === 122) || (g.mmw === 414 && g.mmh === 184) || (g.mmw === 135 && g.mmh === 92) || (g.mmw === 244 && g.mmh === 61) || (g.mmw === 138 && g.mmh === 62) || (g.mmw === 138 && g.mmh === 92) || (g.mmw === 207 && g.mmh === 92) || (g.mmw === 111 && g.mmh === 49) || (g.mmw === 207 && g.mmh === 61) || (g.mmw === 138 && g.mmh === 61) || (g.mmw === 124 && g.mmh === 55); /* brandy fork: earlier geometries read as patched, plan rewrites */
+    var ours = g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh;
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
@@ -428,9 +421,8 @@ function describe(name, s) {
         : 'PATCHED (the phone streams the cluster map from connect: ' + MAP_URL + ')';
     if (name === 'showui') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (ShowUI asks the phone for ' + locator.ALT_URL + ')'
-        : s.state === 'eta' ? 'PATCHED NO ETA (ShowUI asks the phone for ' + SHOWUI_ETA_URL + '; the patch writes ' + SHOWUI_URL + ')'
-        : s.state === 'map' ? 'PATCHED MAP ALONE (ShowUI asks the phone for ' + locator.SHOWUI_MAP_URL + '; the patch writes ' + SHOWUI_URL + ')'
-        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the full page with ETA)';
+        : s.state === 'eta' ? 'PATCHED WITH ETA (ShowUI asks the phone for ' + SHOWUI_ETA_URL + '; the patch writes ' + SHOWUI_URL + ')'
+        : 'PATCHED (ShowUI asks the phone for ' + SHOWUI_URL + ', the map alone)';
     if (name === 'fps') return s.state === 'absent' ? 'NOT APPLIED (' + s.reason + ')'
         : s.state === 'original' ? 'ORIGINAL (the phone may send the cluster map ' + s.stockFps + ' frames a second)'
         : 'PATCHED (the phone may send the cluster map ' + locator.CLUSTER_FPS + ' frames a second)';
@@ -830,7 +822,7 @@ function cmdVerify(target) {
         ', self-start ' + (c.selfstart.state === 'patched' ? 'on' : c.selfstart.state === 'config' ? 'the cluster\'s' : 'off') +
         ', res ' + (c.res.state === 'patched' ? c.res.res.w + 'x' + c.res.res.h : c.res.state === 'config' ? 'the cluster\'s' : 'stock') +
         ', map URL ' + (c.mapurl.state === 'patched' ? 'on' : c.mapurl.state === 'eta' ? 'on with ETA' : c.mapurl.state === 'original' ? 'off' : 'n/a') +
-        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'full page, with ETA' : c.showui.state === 'eta' ? 'no ETA' : c.showui.state === 'map' ? 'map' : c.showui.state === 'original' ? 'stock' : 'n/a') +
+        ', ShowUI URL ' + (c.showui.state === 'patched' ? 'map' : c.showui.state === 'eta' ? 'with ETA' : c.showui.state === 'original' ? 'stock' : 'n/a') +
         ', max FPS ' + (c.fps.state === 'patched' ? locator.CLUSTER_FPS : c.fps.state === 'original' ? 'stock' : 'n/a') + '\n');
 }
 
@@ -979,7 +971,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     var why = notPristine(c);
     if (why) die('in memory needs the pristine build on disk: ' + why);
     /* the default safe area for what the plan asks the phone for */
-    var wantRes = config ? null : resFor(panel, res, safe, false); /* brandy fork: full cluster page, not map alone */
+    var wantRes = config ? null : resFor(panel, res, safe, c.showui.state !== 'absent');
     var e = edited(buf, c, buf, panel, sinkUrl, wantRes);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
     var p = planText(buf, e.out, c);

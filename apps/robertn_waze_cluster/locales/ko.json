@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "경로 안내 중 계기판 지도에 다음 회전, 거리, 도착 시간이 표시됩니다.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "앱의 회전 카드를 숨깁니다. 휴대폰에서 보내는 안내는 계속 표시될 수 있습니다.",
     "Place directions on one line below your position, leaving the route ahead clear.": "화살표 아래 한 줄로 안내를 표시해 앞쪽 경로를 가리지 않습니다.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "앱의 회전 안내 카드 크기를 조절합니다. 활성 안내가 없으면 예시가 10초 동안 표시됩니다.",
     "Use two lines at the top of the map for the next turn and trip details.": "지도 상단 두 줄에 다음 회전과 여정 정보를 표시합니다.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "iPhone 앱이 더 넓은 지도에 길 안내를 표시합니다. 일부 앱은 회전 카드를 표시하지 않습니다.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "계기판에 회전 예시를 10초간 표시해 카드 위치를 확인합니다.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Store에서 계기판 렌더러를 업데이트하세요. 계기판 지도는 계속 사용할 수 있습니다.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Android Auto에서 ‘패치 적용’을 선택하면 줌과 회전 카드를 설정할 수 있습니다.",
     "These settings need a compatible Android Auto patch. Check the status above.": "호환되는 Android Auto 패치가 필요합니다. 위에서 상태를 확인하세요.",
-    "Shown by the cluster": "계기판에서 표시",
-    "map — {0} frames/s ({1})": "지도 — {0}프레임/초 ({1})",
-    "{0}, {1} frames": "{0}, {1}프레임",
-    "upload cap {0} KB/s": "업로드 한도 {0}KB/초",
-    "[{0} decode err, last: {1}]": "[디코딩 오류 {0}건, 최근: {1}]",
-    "receiving, not decoding ({0}) — {1}": "수신 중, 디코딩 안 됨 ({0}) — {1}",
-    "waiting for CarPlay ({0})": "CarPlay 대기 중 ({0})",
-    "Stream lost": "스트림 끊김",
-    "Waiting for the phone's map": "휴대폰 지도 대기 중",
-    "hidden by the app it is shown in": "표시되는 앱에서 숨김",
-    "cluster renderer not reachable": "클러스터 렌더러에 연결할 수 없음",
-    "waiting for the cluster renderer": "클러스터 렌더러 대기 중",
-    "the phone's cluster stream froze": "휴대폰 클러스터 스트림이 멈춤",
-    "under an alert on the cluster": "클러스터 경고 아래",
-    "the stock map holds the slot": "순정 지도가 자리를 차지함",
-    "another app holds the slot": "다른 앱이 자리를 차지함",
-    "the cluster renderer has no target {0}": "클러스터 렌더러에 대상 {0} 없음",
-    "{0} updates/s": "{0}회 업데이트/초"
+    "Shown by the cluster": "계기판에서 표시"
   }
 }

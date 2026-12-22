@@ -130,6 +130,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "导航时，仪表盘地图会显示下一次转向、距离和到达时间。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "隐藏本应用的转向卡片。手机提供的指引仍可能显示。",
     "Place directions on one line below your position, leaving the route ahead clear.": "在位置箭头下方用一行显示指引，避免遮挡前方路线。",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "调整应用转向卡片的大小。没有正在进行的指引时，将显示示例10秒。",
     "Use two lines at the top of the map for the next turn and trip details.": "在地图顶部用两行显示下一次转向和行程信息。",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "让 iPhone 应用在更宽的地图上显示路线。部分应用不会显示转向卡片。",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "在仪表盘上显示转向示例 10 秒，以便确认卡片位置。",
@@ -163,23 +164,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "请在应用商店中更新“仪表盘渲染器”。仪表盘地图仍可使用。",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "在 Android Auto 下选择“应用补丁”，即可调整缩放和转向卡片。",
     "These settings need a compatible Android Auto patch. Check the status above.": "这些设置需要兼容的 Android Auto 补丁。请查看上方的状态。",
-    "Shown by the cluster": "由仪表盘显示",
-    "map — {0} frames/s ({1})": "地图 — {0} 帧/秒（{1}）",
-    "{0}, {1} frames": "{0}，{1} 帧",
-    "upload cap {0} KB/s": "上传上限 {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} 次解码错误，最近：{1}]",
-    "receiving, not decoding ({0}) — {1}": "正在接收，未解码（{0}）— {1}",
-    "waiting for CarPlay ({0})": "等待 CarPlay（{0}）",
-    "Stream lost": "推流中断",
-    "Waiting for the phone's map": "等待手机地图",
-    "hidden by the app it is shown in": "被所在应用隐藏",
-    "cluster renderer not reachable": "仪表渲染器不可达",
-    "waiting for the cluster renderer": "等待仪表渲染器",
-    "the phone's cluster stream froze": "手机仪表推流已冻结",
-    "under an alert on the cluster": "仪表警告覆盖中",
-    "the stock map holds the slot": "原厂地图占用显示位",
-    "another app holds the slot": "其他应用占用显示位",
-    "the cluster renderer has no target {0}": "仪表渲染器无目标 {0}",
-    "{0} updates/s": "{0} 次更新/秒"
+    "Shown by the cluster": "由仪表盘显示"
   }
 }

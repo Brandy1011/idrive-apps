@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "ルート案内中はメーターの地図に次の曲がり角、距離、到着時刻が表示されます。",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "アプリの案内カードを隠します。スマートフォンの案内は表示される場合があります。",
     "Place directions on one line below your position, leaving the route ahead clear.": "矢印の下に1行で案内を表示するので、進行方向の経路が見やすくなります。",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "アプリの案内カードのサイズを変更します。案内がないときは、サンプルを10秒間表示します。",
     "Use two lines at the top of the map for the next turn and trip details.": "地図の上部に次の曲がり角と行程の情報を2行で表示します。",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "iPhoneのアプリが広い地図に経路を表示します。アプリによっては案内カードが表示されません。",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "メーターに案内の例を10秒間表示し、カードの位置を確認できます。",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Storeでメーターレンダラーを更新してください。メーターの地図は引き続き使えます。",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Android Autoで「パッチを適用」を選ぶと、ズームと案内カードを設定できます。",
     "These settings need a compatible Android Auto patch. Check the status above.": "この設定には対応するAndroid Autoパッチが必要です。上の状態を確認してください。",
-    "Shown by the cluster": "メーターパネルが表示",
-    "map — {0} frames/s ({1})": "地図 — {0} フレーム/秒（{1}）",
-    "{0}, {1} frames": "{0}、{1} フレーム",
-    "upload cap {0} KB/s": "アップロード上限 {0} KB/s",
-    "[{0} decode err, last: {1}]": "[デコードエラー {0} 件、最新: {1}]",
-    "receiving, not decoding ({0}) — {1}": "受信中、デコードなし（{0}）— {1}",
-    "waiting for CarPlay ({0})": "CarPlay を待っています（{0}）",
-    "Stream lost": "ストリームが切れました",
-    "Waiting for the phone's map": "スマートフォンの地図を待っています",
-    "hidden by the app it is shown in": "表示先のアプリで非表示",
-    "cluster renderer not reachable": "クラスターレンダラーに接続できません",
-    "waiting for the cluster renderer": "クラスターレンダラーを待っています",
-    "the phone's cluster stream froze": "スマートフォンのクラスターストリームが止まりました",
-    "under an alert on the cluster": "クラスターの警告の下",
-    "the stock map holds the slot": "純正地図が場所を占有",
-    "another app holds the slot": "別のアプリが場所を占有",
-    "the cluster renderer has no target {0}": "クラスターレンダラーにターゲット {0} がありません",
-    "{0} updates/s": "{0} 更新/秒"
+    "Shown by the cluster": "メーターパネルが表示"
   }
 }

@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Med vodenjem se na armaturi prikažejo naslednji zavoj, razdalja in čas prihoda.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skrijte kartico zavoja aplikacije. Navodila telefona lahko ostanejo vidna.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Navodila so v eni vrstici pod puščico, da ne zakrijejo poti pred vami.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Spremenite velikost naše kartice zavoja. Brez aktivnih navodil se za 10 sekund prikaže primer.",
     "Use two lines at the top of the map for the next turn and trip details.": "Dve vrstici na vrhu zemljevida prikazujeta naslednji zavoj in podatke o poti.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Aplikacija v iPhonu kaže pot na širšem zemljevidu. Nekatere ne prikažejo kartice zavoja.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Preverite položaj kartice s primerom zavoja, ki se za 10 sekund prikaže na armaturi.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikaciji Store posodobite Izris na armaturi. Zemljevid na armaturi je še vedno na voljo.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "V razdelku Android Auto izberite Uveljavi popravek, da nastavite povečavo in kartico zavoja.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Te nastavitve zahtevajo združljiv popravek Android Auto. Zgoraj preverite stanje.",
-    "Shown by the cluster": "Prikazuje armaturna plošča",
-    "map — {0} frames/s ({1})": "zemljevid — {0} sličic/s ({1})",
-    "{0}, {1} frames": "{0}, {1} sličic",
-    "upload cap {0} KB/s": "omejitev nalaganja {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} napak dekodiranja, zadnja: {1}]",
-    "receiving, not decoding ({0}) — {1}": "sprejemanje, brez dekodiranja ({0}) — {1}",
-    "waiting for CarPlay ({0})": "čakanje na CarPlay ({0})",
-    "Stream lost": "Tok izgubljen",
-    "Waiting for the phone's map": "Čakanje na zemljevid telefona",
-    "hidden by the app it is shown in": "skrito z aplikacijo, v kateri je prikazano",
-    "cluster renderer not reachable": "upodabljalnik instrumentne plošče ni dosegljiv",
-    "waiting for the cluster renderer": "čakanje na upodabljalnik instrumentne plošče",
-    "the phone's cluster stream froze": "tok instrumentne plošče telefona je zamrznil",
-    "under an alert on the cluster": "pod opozorilom na instrumentni plošči",
-    "the stock map holds the slot": "originalni zemljevid zaseda mesto",
-    "another app holds the slot": "druga aplikacija zaseda mesto",
-    "the cluster renderer has no target {0}": "upodabljalnik instrumentne plošče nima cilja {0}",
-    "{0} updates/s": "{0} posodobitev/s"
+    "Shown by the cluster": "Prikazuje armaturna plošča"
   }
 }

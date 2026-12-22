@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Under navigering visar kartan i kombiinstrumentet nästa sväng, avstånd och ankomsttid.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Dölj appens svängkort. Anvisningar från mobilen kan fortfarande visas.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Anvisningarna ryms på en rad under pilen så att du ser rutten framför dig.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Ändra storleken på vårt svängkort. Utan aktiva anvisningar visas ett exempel i 10 sekunder.",
     "Use two lines at the top of the map for the next turn and trip details.": "Två rader längst upp på kartan visar nästa sväng och reseinformation.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Låt iPhone-appen visa vägen på en bredare karta. Vissa appar visar inget svängkort.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Kontrollera svängkortets läge med en exempelsväng i kombiinstrumentet i 10 sekunder.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Uppdatera Kombiinstrumentets renderare i Store. Kartan i kombiinstrumentet är kvar.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Välj först Patcha under Android Auto. Justera sedan zoom och svängkort.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Dessa inställningar kräver en kompatibel Android Auto-patch. Kontrollera statusen ovan.",
-    "Shown by the cluster": "Visas av instrumentpanelen",
-    "map — {0} frames/s ({1})": "karta — {0} bilder/s ({1})",
-    "{0}, {1} frames": "{0}, {1} bilder",
-    "upload cap {0} KB/s": "uppladdningsgräns {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} avkodningsfel, senaste: {1}]",
-    "receiving, not decoding ({0}) — {1}": "tar emot, avkodar inte ({0}) — {1}",
-    "waiting for CarPlay ({0})": "väntar på CarPlay ({0})",
-    "Stream lost": "Ström förlorad",
-    "Waiting for the phone's map": "Väntar på telefonens karta",
-    "hidden by the app it is shown in": "dold av appen den visas i",
-    "cluster renderer not reachable": "klusterrenderaren nås inte",
-    "waiting for the cluster renderer": "väntar på klusterrenderaren",
-    "the phone's cluster stream froze": "telefonens klusterström frös",
-    "under an alert on the cluster": "under en varning på klustret",
-    "the stock map holds the slot": "originalkartan upptar platsen",
-    "another app holds the slot": "en annan app upptar platsen",
-    "the cluster renderer has no target {0}": "klusterrenderaren har inget mål {0}",
-    "{0} updates/s": "{0} uppdateringar/s"
+    "Shown by the cluster": "Visas av instrumentpanelen"
   }
 }

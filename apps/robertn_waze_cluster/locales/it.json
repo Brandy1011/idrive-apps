@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Durante la guida il quadro mostra la prossima svolta, la distanza e l’ora di arrivo.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Nascondi la scheda di svolta dell’app. Le indicazioni del telefono possono restare visibili.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Le indicazioni occupano una riga sotto la freccia e lasciano visibile il percorso davanti a te.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Ridimensiona la nostra scheda di svolta. Senza indicazioni attive, appare un esempio per 10 secondi.",
     "Use two lines at the top of the map for the next turn and trip details.": "La prossima svolta e i dati del viaggio occupano due righe in alto sulla mappa.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "L’app per iPhone mostra le indicazioni su una mappa più larga. Alcune app non mostrano la scheda.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Controlla la posizione della scheda con una svolta di esempio nel quadro per 10 secondi.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aggiorna Renderer del quadro nello Store. La mappa nel quadro resta disponibile.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Seleziona Applica patch in Android Auto per regolare lo zoom e la scheda di svolta.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Queste impostazioni richiedono una patch Android Auto compatibile. Controlla lo stato sopra.",
-    "Shown by the cluster": "Mostrata dal quadro strumenti",
-    "map — {0} frames/s ({1})": "mappa — {0} fotogrammi/s ({1})",
-    "{0}, {1} frames": "{0}, {1} fotogrammi",
-    "upload cap {0} KB/s": "limite di upload {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} errori di decodifica, ultimo: {1}]",
-    "receiving, not decoding ({0}) — {1}": "ricezione, nessuna decodifica ({0}) — {1}",
-    "waiting for CarPlay ({0})": "in attesa di CarPlay ({0})",
-    "Stream lost": "Flusso perso",
-    "Waiting for the phone's map": "In attesa della mappa del telefono",
-    "hidden by the app it is shown in": "nascosto dall’app che lo mostra",
-    "cluster renderer not reachable": "renderer del quadro non raggiungibile",
-    "waiting for the cluster renderer": "in attesa del renderer del quadro",
-    "the phone's cluster stream froze": "il flusso del quadro del telefono si è bloccato",
-    "under an alert on the cluster": "sotto un avviso sul quadro",
-    "the stock map holds the slot": "la mappa di serie occupa lo spazio",
-    "another app holds the slot": "un’altra app occupa lo spazio",
-    "the cluster renderer has no target {0}": "il renderer del quadro non ha destinazione {0}",
-    "{0} updates/s": "{0} aggiornamenti/s"
+    "Shown by the cluster": "Mostrata dal quadro strumenti"
   }
 }

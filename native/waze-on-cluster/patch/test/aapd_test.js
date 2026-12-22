@@ -48,7 +48,7 @@ var SRC = fs.readFileSync(BIN), SRCCONF = fs.readFileSync(CONF);
  * libNmeAndroidAuto.so 523deb44). */
 var AA_LIB = process.env.CINEMO_AA_LIB || '';
 process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
-var LOC = locator.locate(SRC);
+var LOC = (process.env.WOC_SCANS ? require('./reuse_scan.js').lookup(require.resolve('../aapd_locate.js'), 'locate') : locator).locate(SRC);
 if (!LOC.ok) { process.stdout.write('FAIL AAPD_BIN is not located: ' + LOC.reason + '\n'); process.exit(1); }
 var REGIONS = locator.EDITS.map(function (e) { return [LOC[e].offset, LOC[e].len]; });
 /* The reference with its GNU build-id changed: a build no list names
@@ -233,7 +233,7 @@ if (selected('patcher')) (function patcherTests() {
     ok('no ready start: status names why, the build known', /^readystart:\s+UNKNOWN \(/m.test(nrs) && /^known:\s+yes/m.test(nrs), nrs);
     r = plan(nr);
     ok('no ready start: planned without it, the other edits all there, revision 2, record 3', r.code === 0 && r.sum && JSON.stringify(r.sum.edits) === JSON.stringify(['gate', 'selfstart-call', 'selfstart-guard', 'screen']) &&
-        r.sum.rev === 2 && r.sum.record === 3 && sha(nr.bin) === sha(nrb), r.out);
+        r.sum.rev === 2 && r.sum.record === 3 && fs.readFileSync(nr.bin).equals(nrb), r.out);
     var nro = patcher(nr, ['overlay', '--plan', r.plan, '--conf-copy', r.copy]).out;
     ok('no ready start: the overlay reads the plan patched, the ready start not applied', /^readystart:\s+NOT APPLIED \(/m.test(nro) && /^gate:\s+PATCHED$/m.test(nro) &&
         /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> /m.test(nro) && /^overlay:\s+ok$/m.test(nro), nro);
@@ -266,7 +266,7 @@ if (selected('patcher')) (function patcherTests() {
         fs.writeFileSync(u.bin, b);
         var x = plan(u), text = x.code === 0 ? fs.readFileSync(x.plan, 'utf8') : '';
         ok('the ready start with ' + m[0] + ': planned without it at revision 2, nothing written there', x.code === 0 && x.sum.rev === 2 &&
-            !/\nedit readystart /.test(text) && /\nedit selfstart-guard /.test(text) && sha(u.bin) === sha(b), x.out);
+            !/\nedit readystart /.test(text) && /\nedit selfstart-guard /.test(text) && fs.readFileSync(u.bin).equals(b), x.out);
     });
 
     /* A site the locator does not find (aapd_locate_test.js perturbs each):
@@ -276,7 +276,7 @@ if (selected('patcher')) (function patcherTests() {
     fs.writeFileSync(nf.bin, nb);
     r = plan(nf, ['--unproven']);
     ok('a site not found: the plan refused with the reason, nothing written', r.code === 1 && /refusing: gate: variant check not found/.test(r.out) &&
-        sha(nf.bin) === sha(nb) && !fs.existsSync(r.plan), r.out);
+        fs.readFileSync(nf.bin).equals(nb) && !fs.existsSync(r.plan), r.out);
     var nfStatus = status(nf);
     ok('a site not found: status says which', /known:\s+NO — gate: variant check not found/.test(nfStatus) && /gate:\s+UNKNOWN/.test(nfStatus), nfStatus);
     /* aapd's config path string is no site: a build without it, or with it
@@ -296,7 +296,7 @@ if (selected('patcher')) (function patcherTests() {
      ['a code byte away from the sites', (function () { var b = Buffer.from(SRC); b[0x1000] ^= 1; return b; })(), /^differs:\s+loaded segment 1 \(r-x, file 0x0-0x[0-9a-f]+\)$/m]].forEach(function (m) {
         var u = unit(m[1]), x = plan(u), s = status(u), pr = patcher(u, ['probe']).out;
         ok('aapd 22.39.3 with ' + m[0] + ': status pristine, planned, aapd untouched', /known:\s+yes, pristine/.test(s) && x.code === 0 && fs.existsSync(x.plan) &&
-            sha(u.bin) === sha(m[1]), x.out + s);
+            fs.readFileSync(u.bin).equals(m[1]), x.out + s);
         ok('aapd 22.39.3 with ' + m[0] + ': probe names the part that differs', m[2].test(pr), pr);
     });
     /* a gate byte the locator reads as stock, though not the shipped byte:
@@ -305,7 +305,7 @@ if (selected('patcher')) (function patcherTests() {
     fb[0x998be] ^= 1;
     var fu = unit(fb), fx = plan(fu), fs2 = status(fu);
     ok('a gate byte the locator reads as stock, not the shipped one: status pristine, planned, aapd untouched',
-        /known:\s+yes, pristine/.test(fs2) && /^gate:\s+ORIGINAL$/m.test(fs2) && fx.code === 0 && fs.existsSync(fx.plan) && sha(fu.bin) === sha(fb), fx.out + fs2);
+        /known:\s+yes, pristine/.test(fs2) && /^gate:\s+ORIGINAL$/m.test(fs2) && fx.code === 0 && fs.existsSync(fx.plan) && fs.readFileSync(fu.bin).equals(fb), fx.out + fs2);
     var text = SRCCONF.toString('utf8');
     [['not JSON', text.slice(0, -10), /not JSON/],
      ['a number the edit sets missing', text.replace(/"SA_WIDTHPIXELS": 612/, '"SA_WIDTHPIXELS": "612"'), /no number SCREENS\/KOMBI_DISPLAY\/DIMENSIONS\/12\.3\/SA_WIDTHPIXELS/],
@@ -357,8 +357,8 @@ if (selected('patcher')) (function patcherTests() {
     ok('plan: the copy asks for the geometry at 180 dpi; 10.25" and MID left stock', c.CODEC_WIDTH === g.codec.w && c.CODEC_HEIGHT === g.codec.h &&
         c.REPORTED_SCREEN_DENSITY === 180 && c.WIDTH_TARGET_VIEWPORT === g.ui.w && c.HEIGHT_TARGET_VIEWPORT === g.ui.h && sa.SA_WIDTHPIXELS === g.safe.w &&
         sa.SA_OFFSET_TOPPIXELS === g.safe.y && JSON.stringify(k.CODEC_DEFINITION.MID_1080P) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.MID_1080P));
-    ok('plan: the copy asks for 24 frames a second on the cluster (60 as it ships), the main display as it ships',
-        JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 24 && conf.CLUSTER_FPS === 24 &&
+    ok('plan: the copy asks for 30 frames a second on the cluster (60 as it ships), the main display as it ships',
+        JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 30 && conf.CLUSTER_FPS === 30 &&
         JSON.stringify(JSON.parse(fs.readFileSync(p.copy, 'utf8')).SCREENS.MAIN_DISPLAY) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.MAIN_DISPLAY));
     ok('plan: without Cinemo\'s Android Auto library, no aa-layouts line, record 3, and why', p.sum.record === 3 && !/\naa-layouts /.test(lines) &&
         /libNmeAndroidAuto\.so: ENOENT$/.test(p.sum.layouts), JSON.stringify(p.sum));
@@ -394,16 +394,16 @@ if (selected('patcher')) (function patcherTests() {
     } else process.stdout.write('skip the layouts\' plan: set CINEMO_AA_LIB to a copy of the unit\'s /usr/lib/cinemo/libNmeAndroidAuto.so\n');
     var o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out;
     ok('overlay: every site patched, aapd.conf redirected, the copy\'s geometry, ok', ['gate', 'selfstart-call', 'selfstart-guard', 'screen', 'readystart'].every(function (e) {
-        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 24 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
+        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
     s = status(t);
     ok('status after a plan: the files as they ship', /^gate:\s+ORIGINAL$/m.test(s) && /^geometry:\s+ORIGINAL$/m.test(s) && /restorable:\s+no/.test(s), s);
     o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', t.conf]).out;
     ok('overlay with aapd.conf as it ships for the copy: refused', /^overlay:\s+NO — /m.test(o), o);
-    var planSha = sha(p.plan), every = true;
-    conf.DENSITIES.forEach(function (d) {
-        var x = plan(t, ['--dpi', String(d)]);
-        if (x.code || sha(x.plan) !== planSha || density(fs.readFileSync(x.copy, 'utf8')) !== d) every = false;
-    });
+    var every = true;
+    for (var dpi = 150; dpi <= 400; dpi += 10) {
+        var step = plan(t, ['--dpi', String(dpi)]);
+        if (step.code || fs.readFileSync(step.plan, 'utf8') !== want || density(fs.readFileSync(step.copy, 'utf8')) !== dpi) every = false;
+    }
     ok('density: every step from 150 to 400 plans the same edits with its own copy', every);
 
     /* The turn card: hidden is the whole picture as UI with the safe area
@@ -414,7 +414,7 @@ if (selected('patcher')) (function patcherTests() {
     ok('card hidden: 1280x720 drawn whole, safe area 592x672 at 336,0, 240 dpi', p.code === 0 && c.VERTICAL_MARGIN_SIZE === 0 && c.HEIGHT_TARGET_VIEWPORT === 720 &&
         [sa.SA_OFFSET_LEFTPIXELS, sa.SA_OFFSET_TOPPIXELS, sa.SA_WIDTHPIXELS, sa.SA_HEIGHTPIXELS].join() === '336,0,592,672' && c.REPORTED_SCREEN_DENSITY === 240, p.out);
     ok('card hidden: the summary and the overlay name the crop', p.sum.writes.crop === '1280x720:4,160,1270,560' &&
-        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560, 24 fps\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
+        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560, 30 fps\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
     [[180, '1280x720:0,156,1280,564'], [200, '1280x720:0,156,1280,564'], [240, '1280x720:4,160,1270,560'], [300, '1280x720:46,196,1188,524'],
      [400, '1280x720:116,258,1048,462']].forEach(function (x) {
         var n = x[1].split(':')[1].split(',').map(Number);
@@ -422,17 +422,17 @@ if (selected('patcher')) (function patcherTests() {
             n.every(function (v) { return v % 2 === 0; }) && n[0] + n[2] <= 1280 && n[1] + n[3] <= 720 && Math.abs(n[2] / n[3] / (1088 / 480) - 1) < 0.01);
     });
     var shipped = /^src_crop = (.*)$/m.exec(fs.readFileSync(path.join(PATCH, '..', 'waze-on-cluster.conf'), 'utf8'));
-    ok('the shipped conf crops the card-shown geometry first (brandy fork adds the CarPlay safe-area crop)', shipped && shipped[1].split(';')[0] === conf.srcCrop('shown', 180));
+    ok('the shipped conf crops the card-shown geometry', shipped && shipped[1] === conf.srcCrop('shown', 180));
     var origText = SRCCONF.toString('utf8');
     every = true;
     conf.DENSITIES.forEach(function (d) {
         conf.CARDS.forEach(function (cd) {
             var e = conf.edited(origText, conf.transform(origText, d, cd)), old = conf.edited(origText, conf.transform(origText, d, cd, true));
-            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 24 || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
             if (!old || old.dpi !== d || old.card !== cd || old.fps !== null) every = false;
         });
     });
-    ok('every density and card is recognised and is the original\'s file, at 24 fps and as earlier releases wrote it (the frame rate as shipped)', every);
+    ok('every density and card is recognised and is the original\'s file, at 30 fps and as earlier releases wrote it (the frame rate as shipped)', every);
     var noRate = origText.replace(/("HIGH_1080P": \{[^}]*?)"FRAME_RATE": 60,\s*/, '$1');
     var nr = conf.check(noRate) === null && JSON.parse(noRate).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined ? conf.transform(noRate, 180, 'shown') : null;
     ok('a codec definition without FRAME_RATE: patched without one, recognised', nr !== null && JSON.parse(nr).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined &&
@@ -530,9 +530,9 @@ if (selected('patcher')) (function patcherTests() {
     var other = Buffer.concat([SRC, Buffer.from('new firmware')]);
     fs.writeFileSync(fw.bin, other);
     r = patcher(fw, ['revert', '--yes']);
-    ok('another build: aapd left as it is, aapd.conf restored on its own', r.code === 0 && sha(fw.bin) === sha(other) && sha(fw.conf) === sha(SRCCONF) && /left as it is/.test(r.out), r.out);
+    ok('another build: aapd left as it is, aapd.conf restored on its own', r.code === 0 && fs.readFileSync(fw.bin).equals(other) && sha(fw.conf) === sha(SRCCONF) && /left as it is/.test(r.out), r.out);
     r = patcher(fw, ['revert', '--yes']);
-    ok('another build: nothing else to restore is an error, nothing written', r.code === 1 && sha(fw.bin) === sha(other), r.out);
+    ok('another build: nothing else to restore is an error, nothing written', r.code === 1 && fs.readFileSync(fw.bin).equals(other), r.out);
     r = patcher(fw, ['revert', '--yes', '--force', '--drop-backup']);
     ok('another build: --force writes the backup, --drop-backup drops both', r.code === 0 && fs.readFileSync(fw.bin).equals(SRC) && !fs.existsSync(fw.bin + '.woc-orig') &&
         !fs.existsSync(fw.conf + '.woc-orig') && !fs.existsSync(fw.bin + '.woc-orig.json'), r.out);
@@ -669,6 +669,9 @@ if (selected('patcher')) (function patcherTests() {
 
 /* ---- patchd: hooks and socket, next to carplay ---- */
 var HAVE_CP = fs.existsSync(CARPLAY);
+var cpStock = HAVE_CP && fs.readFileSync(CARPLAY);
+// Keep the actual pair for every hook and the socket's dual-service checks.
+var spareCarplay = process.env.WOC_SCANS && HAVE_CP && section === 'socket' && require('./synthetic_carplay.js').build({}).buf;
 /* A unit for patchd: aapd's main process in a fake /proc (carplay_proc.js)
  * with its PID in aapd.pid (0: none), started by the fake systemctl from the file
  * on disk, armed when this boot's env file is there. */
@@ -678,7 +681,7 @@ function patchdUnit(opts) {
     ['shm', 'var', 'proc', 'units', 'bin', 'run'].forEach(function (x) { fs.mkdirSync(path.join(d, x)); });
     fs.writeFileSync(path.join(d, 'bin', 'journalctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     t.carplay = path.join(d, 'carplay');
-    fs.writeFileSync(t.carplay, HAVE_CP ? fs.readFileSync(CARPLAY) : 'not a carplay build\n', { mode: 0o755 });
+    fs.writeFileSync(t.carplay, (spareCarplay && !opts ? spareCarplay : cpStock) || 'not a carplay build\n', { mode: 0o755 });
     t.calls = path.join(d, 'calls');
     fs.writeFileSync(t.calls, '');
     t.mounts = path.join(d, 'mounts');
@@ -756,7 +759,8 @@ function patchdUnit(opts) {
     return t;
 }
 function hook(t, which) {
-    var r = cp.spawnSync(process.execPath, [path.join(PATCH, 'patchd.js'), which], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    var cli = require('./fast_cli.js');
+    var r = cli.hook(which, t.env, HANG_MS, 'aapd');
     var lines = (r.stdout || '').trim().split('\n'), last = {};
     try { last = JSON.parse(lines[lines.length - 1]); } catch (e) {}
     return { code: r.status, result: last, out: r.stdout + r.stderr };
@@ -787,7 +791,12 @@ function renderStarts(t) {
  * starts, and a running render reads the crop override again. */
 function nextStart(t, pid) {
     ['aa-pending', 'activation-pending'].forEach(function (n) { try { fs.unlinkSync(path.join(t.shm, n)); } catch (e) {} });
-    cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    var cli = require('./fast_cli.js');
+    var preload = (process.env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(require.resolve('./fast_cli.js'));
+    var boot = process.env.WOC_SCANS && t.env.NODE_OPTIONS === preload && !cli.first('boot', 'aapd')
+        ? require('./hook_worker.js')({ boot: 'aapd' }, t.env, HANG_MS, 'aapd')
+        : cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: t.env, encoding: 'utf8', timeout: HANG_MS });
+    if (boot.status !== 0) throw boot.error || Error('aapd boot failed: ' + boot.stderr);
     var started = aapdStarts(t, pid);   /* the fake /proc holds the new aapd only */
     if (fs.existsSync(t.renderPid)) renderStarts(t);
     return started;
@@ -804,7 +813,7 @@ if (selected('hooks')) (function hooks() {
         rec.writes.dpi === 180 && rec.writes.card === 'shown' && armedAa(t) && fs.existsSync(path.join(t.run, 'aapd.plan')) &&
         sha(t.runConf) === rec.copies.conf && density(fs.readFileSync(t.runConf, 'utf8')) === 180, JSON.stringify(rec));
     ok('activate: CarPlay ' + (HAVE_CP ? 'armed in memory alongside, its file as it ships' : 'refused on its own (not a carplay build)'),
-        HAVE_CP ? /map patch armed in memory/.test(r.result.status) && marker(t, 'activation-pending').action === 'apply' && sha(t.carplay) === sha(CARPLAY)
+        HAVE_CP ? /map patch armed in memory/.test(r.result.status) && marker(t, 'activation-pending').action === 'apply' && fs.readFileSync(t.carplay).equals(cpStock)
             : /not patchable/.test(r.result.conflict || ''), JSON.stringify(r.result));
     ok('activate: no systemctl but its reads, no kill or reboot, even with recmgr\'s entries loaded', calls(t).every(function (l) { return /^systemctl show /.test(l); }),
         calls(t).join('; '));
@@ -818,7 +827,7 @@ if (selected('hooks')) (function hooks() {
     r = hook(t, 'deactivate');
     ok('deactivate: the record, plan and copy gone, the next start stock; the files as they ship; the running patch pending removal', r.code === 0 &&
         noAaInmem(t) && untouched(t) && marker(t, 'aa-pending').action === 'revert' && ro(t), r.out);
-    if (HAVE_CP) ok('deactivate: carplay as it ships, its plan gone', sha(t.carplay) === sha(CARPLAY) && !fs.existsSync(path.join(t.d, 'var', 'inmem-carplay.json')));
+    if (HAVE_CP) ok('deactivate: carplay as it ships, its plan gone', fs.readFileSync(t.carplay).equals(cpStock) && !fs.existsSync(path.join(t.d, 'var', 'inmem-carplay.json')));
 
     /* An earlier release's patch on disk (an update from 0.12.1 or before):
      * put back as it ships, backups dropped, then planned in memory; the
@@ -877,13 +886,13 @@ if (selected('hooks')) (function hooks() {
      ['no aapd', function (u) { fs.unlinkSync(u.bin); }, /no Android Auto/]].forEach(function (c) {
         var u = patchdUnit();
         c[1](u);
-        var before = fs.existsSync(u.bin) ? sha(u.bin) : null, confBefore = sha(u.conf);
+        var before = fs.existsSync(u.bin) ? fs.readFileSync(u.bin) : null, confBefore = sha(u.conf);
         var x = hook(u, 'activate');
         ok('activate with ' + c[0] + ': Android Auto left as it is, nothing armed, exit 0', x.code === 0 && c[2].test(JSON.stringify(x.result.aa)) &&
-            (before === null || sha(u.bin) === before) && sha(u.conf) === confBefore && !marker(u, 'aa-pending') && noAaInmem(u), x.out);
+            (before === null ? !fs.existsSync(u.bin) : fs.readFileSync(u.bin).equals(before)) && sha(u.conf) === confBefore && !marker(u, 'aa-pending') && noAaInmem(u), x.out);
         if (HAVE_CP && /^coding /.test(c[0])) ok('activate with ' + c[0] + ': CarPlay left as it is, the same conflict', c[2].test(x.result.conflict) &&
-            sha(u.carplay) === sha(CARPLAY) && !marker(u, 'activation-pending'), JSON.stringify(x.result));
-        else if (HAVE_CP) ok('activate with ' + c[0] + ': CarPlay patched as ever, in memory', /map patch armed in memory/.test(x.result.status) && sha(u.carplay) === sha(CARPLAY), JSON.stringify(x.result));
+            fs.readFileSync(u.carplay).equals(cpStock) && !marker(u, 'activation-pending'), JSON.stringify(x.result));
+        else if (HAVE_CP) ok('activate with ' + c[0] + ': CarPlay patched as ever, in memory', /map patch armed in memory/.test(x.result.status) && fs.readFileSync(u.carplay).equals(cpStock), JSON.stringify(x.result));
     });
 
     /* A plan that cannot be made (here the patcher fails): aapd runs as it
@@ -956,7 +965,7 @@ if (selected('hooks')) (function hooks() {
     restoreStatus();
     cs.env.WOC_CUT = '';
     r = hook(cs, 'deactivate');
-    ok('deactivate once both statuses read whole: done, aapd and aapd.conf byte-exact', r.code === 0 && untouched(cs) && (!HAVE_CP || sha(cs.carplay) === sha(CARPLAY)), r.out);
+    ok('deactivate once both statuses read whole: done, aapd and aapd.conf byte-exact', r.code === 0 && untouched(cs) && (!HAVE_CP || fs.readFileSync(cs.carplay).equals(cpStock)), r.out);
 
     /* A firmware update replaced aapd under our backups: a removal leaves
      * it, as carplay's does; aapd.conf of ours is still restored. */
@@ -965,7 +974,7 @@ if (selected('hooks')) (function hooks() {
     var newer = Buffer.concat([SRC, Buffer.from('firmware update')]);
     fs.writeFileSync(fw.bin, newer);
     r = hook(fw, 'deactivate');
-    ok('deactivate over an aapd firmware update: exit 0, the new aapd left as it is, our aapd.conf restored', r.code === 0 && sha(fw.bin) === sha(newer) &&
+    ok('deactivate over an aapd firmware update: exit 0, the new aapd left as it is, our aapd.conf restored', r.code === 0 && fs.readFileSync(fw.bin).equals(newer) &&
         sha(fw.conf) === sha(SRCCONF) && /another build than its backup/.test(r.out), r.out);
     ok('a second removal attempt passes too', hook(fw, 'deactivate').code === 0);
     var fw2 = patchdUnit();
@@ -973,7 +982,7 @@ if (selected('hooks')) (function hooks() {
     fs.writeFileSync(fw2.bin, newer);
     fs.writeFileSync(fw2.conf, SRCCONF);
     r = hook(fw2, 'deactivate');
-    ok('deactivate with only another aapd build beside our backups: exit 0, left as it is', r.code === 0 && sha(fw2.bin) === sha(newer) &&
+    ok('deactivate with only another aapd build beside our backups: exit 0, left as it is', r.code === 0 && fs.readFileSync(fw2.bin).equals(newer) &&
         /another build than our backup/.test(JSON.stringify(r.result.aa)), r.out);
 
     /* A car software update put another aapd build in place (its build-id
@@ -988,13 +997,13 @@ if (selected('hooks')) (function hooks() {
     fs.writeFileSync(fw3.bin, upd);
     r = hook(fw3, 'activate');
     ok('activate over an aapd a car software update replaced: no conflict, the backups dropped, aapd left as it is, aapd.conf as it ships, planned in memory', r.code === 0 &&
-        !(r.result.aa && r.result.aa.conflict) && /Android Auto patch armed in memory/.test(r.result.aa && r.result.aa.status) && sha(fw3.bin) === sha(upd) &&
+        !(r.result.aa && r.result.aa.conflict) && /Android Auto patch armed in memory/.test(r.result.aa && r.result.aa.status) && fs.readFileSync(fw3.bin).equals(upd) &&
         sha(fw3.conf) === sha(SRCCONF) && !fs.existsSync(fw3.bin + '.woc-orig') && !fs.existsSync(fw3.conf + '.woc-orig') && aaRecord(fw3).enabled === true, r.out);
     var fw4 = patchdUnit();
     patcher(fw4, ['apply', '--yes']);
     fs.writeFileSync(fw4.bin, upd);
     r = hook(fw4, 'deactivate');
-    ok('deactivate over an aapd a car software update replaced: exit 0, aapd left as it is, the backups dropped, aapd.conf as it ships', r.code === 0 && sha(fw4.bin) === sha(upd) &&
+    ok('deactivate over an aapd a car software update replaced: exit 0, aapd left as it is, the backups dropped, aapd.conf as it ships', r.code === 0 && fs.readFileSync(fw4.bin).equals(upd) &&
         sha(fw4.conf) === sha(SRCCONF) && !fs.existsSync(fw4.bin + '.woc-orig') && !fs.existsSync(fw4.conf + '.woc-orig'), r.out);
 
     /* The same with aapd.conf another build than its backup too: a
@@ -1006,7 +1015,7 @@ if (selected('hooks')) (function hooks() {
     var c5 = sha(fw5.conf);
     r = hook(fw5, 'activate');
     ok('activate over a replaced aapd and an aapd.conf changed beside our backups: a conflict, nothing dropped, planned or written', r.code === 0 &&
-        /another build than our backup|aapd\.conf/.test(JSON.stringify(r.result.aa)) && sha(fw5.bin) === sha(upd) && sha(fw5.conf) === c5 &&
+        /another build than our backup|aapd\.conf/.test(JSON.stringify(r.result.aa)) && fs.readFileSync(fw5.bin).equals(upd) && sha(fw5.conf) === c5 &&
         fs.existsSync(fw5.bin + '.woc-orig') && noAaInmem(fw5), r.out);
 
     /* A plan without the ready start that boot recovery turned off after a
@@ -1075,7 +1084,7 @@ if (selected('hooks')) (function hooks() {
 /* patchd's socket: one connection, its status events and replies. */
 function daemon(t) {
     try { fs.unlinkSync(t.env.WOC_PATCH_SOCK); } catch (e) {}
-    var c = cp.spawn(process.execPath, [path.join(PATCH, 'patchd.js')], { env: t.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    var c = cp.spawn(process.execPath, [path.join(PATCH, 'patchd.js')], { env: require('./fast_cli.js').daemonEnv(t.env), stdio: ['ignore', 'pipe', 'pipe'] });
     var log = '';
     c.stdout.on('data', function (b) { log += b; });
     c.stderr.on('data', function (b) { log += b; });
@@ -1214,7 +1223,7 @@ async function socketTests() {
         st.aa.pending === 'apply' && marker(r, 'aa-pending').action === 'apply' && armedAa(r) && alive(victim) && noAapdCall(0) &&
         !fs.existsSync(path.join(r.shm, 'aapd-killed')) && ro(r) && untouched(r), JSON.stringify(st.aa) + calls(r).join(';'));
     ok('aa-apply: never a systemctl stop, restart or reboot', !calls(r).some(function (l) { return /systemctl (stop|restart)|reboot/.test(l); }), calls(r).join(';'));
-    ok('aa-apply: carplay untouched', !calls(r).some(function (l) { return /carplay/.test(l) && !/^systemctl show carplay/.test(l); }) && (HAVE_CP ? sha(r.carplay) === sha(CARPLAY) : true));
+    ok('aa-apply: carplay untouched', !calls(r).some(function (l) { return /carplay/.test(l) && !/^systemctl show carplay/.test(l); }) && (HAVE_CP ? fs.readFileSync(r.carplay).equals(cpStock) : true));
     nextStart(r, victim.pid);
     pr.send({ cmd: 'status' });
     st = await pr.next(function (m) { return aaDone(m); });
@@ -1791,7 +1800,7 @@ async function recoveryTests() {
             });
         }));
         ok('both boot steps over earlier patches at once: each puts back, one after the other', cpr.status === 0 && /restored the original carplay in/.test(ends[0]) &&
-            /restored the original aapd in/.test(ends[1]) && sha(both.carplay) === sha(CARPLAY) && untouched(both) && ro(both), ends.join(' | '));
+            /restored the original aapd in/.test(ends[1]) && fs.readFileSync(both.carplay).equals(cpStock) && untouched(both) && ro(both), ends.join(' | '));
     }
 
     /* A boot cut off with no record of its own counts for the service

@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Při navigaci uvidíte na štítu příští odbočení, vzdálenost a čas příjezdu.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Skryjte kartu odbočení aplikace. Pokyny z telefonu se mohou zobrazovat dál.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Pokyny na jednom řádku pod šipkou nechají volný výhled na trasu před vámi.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Změňte velikost naší karty odbočení. Bez aktivních pokynů se na 10 sekund zobrazí příklad.",
     "Use two lines at the top of the map for the next turn and trip details.": "Dva řádky v horní části mapy zobrazí příští odbočení a údaje o cestě.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Aplikace na iPhonu zobrazuje pokyny na širší mapě. Některé aplikace kartu odbočení nezobrazují.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Ověřte si polohu karty na ukázce odbočení, která se na štítu zobrazí na 10 sekund.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "V aplikaci Store aktualizujte Renderer přístrojového štítu. Mapa na štítu je dál dostupná.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Nejprve v části Android Auto zvolte Použít opravu. Pak lze nastavit přiblížení a kartu odbočení.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Nastavení vyžaduje kompatibilní opravu Android Auto. Zkontrolujte stav výše.",
-    "Shown by the cluster": "Zobrazuje přístrojový panel",
-    "map — {0} frames/s ({1})": "mapa — {0} snímků/s ({1})",
-    "{0}, {1} frames": "{0}, {1} snímků",
-    "upload cap {0} KB/s": "limit odesílání {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} chyb dekódování, poslední: {1}]",
-    "receiving, not decoding ({0}) — {1}": "příjem, žádné dekódování ({0}) — {1}",
-    "waiting for CarPlay ({0})": "čekání na CarPlay ({0})",
-    "Stream lost": "Stream ztracen",
-    "Waiting for the phone's map": "Čekání na mapu telefonu",
-    "hidden by the app it is shown in": "skryto aplikací, ve které se zobrazuje",
-    "cluster renderer not reachable": "renderer přístrojového štítu nedostupný",
-    "waiting for the cluster renderer": "čekání na renderer přístrojového štítu",
-    "the phone's cluster stream froze": "stream přístrojového štítu telefonu zamrzl",
-    "under an alert on the cluster": "pod výstrahou na přístrojovém štítu",
-    "the stock map holds the slot": "původní mapa zabírá místo",
-    "another app holds the slot": "jiná aplikace zabírá místo",
-    "the cluster renderer has no target {0}": "renderer přístrojového štítu nemá cíl {0}",
-    "{0} updates/s": "{0} aktualizací/s"
+    "Shown by the cluster": "Zobrazuje přístrojový panel"
   }
 }

@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Στην πλοήγηση ο πίνακας οργάνων δείχνει την επόμενη στροφή, την απόσταση και την ώρα άφιξης.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Κρύψτε την κάρτα στροφής της εφαρμογής. Οι οδηγίες του τηλεφώνου μπορεί να παραμείνουν ορατές.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Οι οδηγίες σε μία γραμμή κάτω από το βέλος αφήνουν ορατή τη διαδρομή μπροστά.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Αλλάξτε το μέγεθος της κάρτας στροφής. Χωρίς ενεργές οδηγίες, εμφανίζεται ένα παράδειγμα για 10 δευτερόλεπτα.",
     "Use two lines at the top of the map for the next turn and trip details.": "Η επόμενη στροφή και τα στοιχεία της διαδρομής εμφανίζονται σε δύο γραμμές στο πάνω μέρος του χάρτη.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Η εφαρμογή iPhone δείχνει οδηγίες σε πιο πλατύ χάρτη. Ορισμένες εφαρμογές δεν δείχνουν κάρτα στροφής.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Ελέγξτε τη θέση της κάρτας με ένα παράδειγμα στροφής στα όργανα για 10 δευτερόλεπτα.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Ενημερώστε τη Μηχανή απόδοσης πίνακα οργάνων στο Store. Ο χάρτης οργάνων παραμένει διαθέσιμος.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Στο Android Auto επιλέξτε «Εφαρμογή διόρθωσης» για να ρυθμίσετε το ζουμ και την κάρτα στροφής.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Απαιτείται συμβατή διόρθωση Android Auto. Ελέγξτε την κατάσταση πιο πάνω.",
-    "Shown by the cluster": "Εμφανίζεται από τον πίνακα οργάνων",
-    "map — {0} frames/s ({1})": "χάρτης — {0} καρέ/s ({1})",
-    "{0}, {1} frames": "{0}, {1} καρέ",
-    "upload cap {0} KB/s": "όριο αποστολής {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} σφάλματα αποκωδικοποίησης, τελευταίο: {1}]",
-    "receiving, not decoding ({0}) — {1}": "λήψη, χωρίς αποκωδικοποίηση ({0}) — {1}",
-    "waiting for CarPlay ({0})": "αναμονή για CarPlay ({0})",
-    "Stream lost": "Η ροή χάθηκε",
-    "Waiting for the phone's map": "Αναμονή για τον χάρτη του τηλεφώνου",
-    "hidden by the app it is shown in": "κρυμμένο από την εφαρμογή στην οποία εμφανίζεται",
-    "cluster renderer not reachable": "ο αποδότης του πίνακα οργάνων δεν είναι προσβάσιμος",
-    "waiting for the cluster renderer": "αναμονή για τον αποδότη του πίνακα οργάνων",
-    "the phone's cluster stream froze": "η ροή πίνακα οργάνων του τηλεφώνου πάγωσε",
-    "under an alert on the cluster": "κάτω από ειδοποίηση στον πίνακα οργάνων",
-    "the stock map holds the slot": "ο εργοστασιακός χάρτης καταλαμβάνει τη θέση",
-    "another app holds the slot": "άλλη εφαρμογή καταλαμβάνει τη θέση",
-    "the cluster renderer has no target {0}": "ο αποδότης του πίνακα οργάνων δεν έχει στόχο {0}",
-    "{0} updates/s": "{0} ενημερώσεις/s"
+    "Shown by the cluster": "Εμφανίζεται από τον πίνακα οργάνων"
   }
 }

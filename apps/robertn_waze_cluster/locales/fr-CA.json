@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "En guidage, le combiné affiche la prochaine manœuvre, la distance et l’heure d’arrivée.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Masquez la carte de manœuvre de l’application. Le téléphone peut encore afficher ses indications.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Les indications tiennent sur une ligne sous la flèche et laissent la route devant vous dégagée.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Redimensionnez notre carte de manœuvre. Sans guidage actif, un exemple apparaît pendant 10 secondes.",
     "Use two lines at the top of the map for the next turn and trip details.": "La prochaine manœuvre et les détails du trajet occupent deux lignes en haut de la carte.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "L’appli de l’iPhone dispose d’une carte plus large. Certaines applis n’affichent pas les manœuvres.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Un exemple s’affiche 10 secondes au combiné pour vérifier la position de la carte de manœuvre.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Mettez à jour « Rendu du combiné » dans le Store. La carte du combiné reste disponible.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Dans Android Auto, choisissez « Appliquer le correctif » pour régler le zoom et la carte de manœuvre.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Ces réglages exigent un correctif Android Auto compatible. Vérifiez l’état ci-dessus.",
-    "Shown by the cluster": "Affiché par le tableau de bord",
-    "map — {0} frames/s ({1})": "carte — {0} images/s ({1})",
-    "{0}, {1} frames": "{0}, {1} images",
-    "upload cap {0} KB/s": "plafond d’envoi {0} Ko/s",
-    "[{0} decode err, last: {1}]": "[{0} erreurs de décodage, dernière : {1}]",
-    "receiving, not decoding ({0}) — {1}": "réception, pas de décodage ({0}) — {1}",
-    "waiting for CarPlay ({0})": "en attente de CarPlay ({0})",
-    "Stream lost": "Flux perdu",
-    "Waiting for the phone's map": "En attente de la carte du téléphone",
-    "hidden by the app it is shown in": "masqué par l’application qui l’affiche",
-    "cluster renderer not reachable": "moteur de rendu du combiné injoignable",
-    "waiting for the cluster renderer": "en attente du moteur de rendu du combiné",
-    "the phone's cluster stream froze": "le flux du combiné du téléphone est figé",
-    "under an alert on the cluster": "sous une alerte du combiné",
-    "the stock map holds the slot": "la carte d’origine occupe l’emplacement",
-    "another app holds the slot": "une autre application occupe l’emplacement",
-    "the cluster renderer has no target {0}": "le moteur de rendu du combiné n’a pas de cible {0}",
-    "{0} updates/s": "{0} mises à jour/s"
+    "Shown by the cluster": "Affiché par le tableau de bord"
   }
 }

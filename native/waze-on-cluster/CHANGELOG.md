@@ -2,11 +2,34 @@
 
 ## Unreleased
 
-brandy fork: CarPlay's cluster picture is cropped to the safe area the
-phone keeps its own cards in and scaled to fill the cluster, so the
-manoeuvre, junction and lane cards show alone and as large as they get,
-without the map around them. `src_crop` takes several crops, one per
-picture size, so Android Auto's stays.
+## 0.20.0
+
+The turn card also shows on a map inside another app's cluster design,
+where that app gives it a place.
+
+## 0.19.1
+
+Maps on cluster reuses the checked Android Auto display settings when
+verifying a change. The supported densities and turn card options stay
+the same. CarPlay keeps the map view status intact when it stops sharing
+the same view after repeated disconnections.
+
+## 0.19.0
+
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
+
+## 0.18.7
+
+Maps on cluster checks Android Auto’s display configuration faster when
+preparing or removing the map.
+
+## 0.18.6
+
+Maps on cluster reads the diagnostic app IDs without starting up the
+capture service’s code. CarPlay and Android Auto share the same checks
+for firmware build IDs.
+
 ## 0.18.5
 
 Maps on cluster checks CarPlay and Android Auto compatibility faster.

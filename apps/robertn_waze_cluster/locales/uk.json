@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Під час навігації на панелі приладів видно наступний маневр, відстань і час прибуття.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Сховайте картку маневру застосунку. Підказки телефона можуть залишатися на карті.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Підказки в одному рядку під стрілкою не закривають маршрут попереду.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Змініть розмір картки маневру. Якщо активних підказок немає, на 10 секунд з’явиться приклад.",
     "Use two lines at the top of the map for the next turn and trip details.": "У двох рядках угорі карти видно наступний маневр і дані поїздки.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Програма на iPhone показує маршрут на ширшій карті. Деякі програми не показують картку маневру.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Приклад маневру з’явиться на панелі приладів на 10 секунд, щоб ви оцінили положення картки.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Оновіть «Рендерер панелі приладів» у Store. Карта на панелі й далі доступна.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Виберіть «Застосувати патч» у розділі Android Auto, щоб налаштувати масштаб і картку маневру.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Для цих налаштувань потрібен сумісний патч Android Auto. Перевірте стан вище.",
-    "Shown by the cluster": "Показує панель приладів",
-    "map — {0} frames/s ({1})": "карта — {0} кадрів/с ({1})",
-    "{0}, {1} frames": "{0}, {1} кадрів",
-    "upload cap {0} KB/s": "ліміт надсилання {0} КБ/с",
-    "[{0} decode err, last: {1}]": "[{0} помилок декодування, остання: {1}]",
-    "receiving, not decoding ({0}) — {1}": "прийом, немає декодування ({0}) — {1}",
-    "waiting for CarPlay ({0})": "очікування CarPlay ({0})",
-    "Stream lost": "Потік втрачено",
-    "Waiting for the phone's map": "Очікування карти телефона",
-    "hidden by the app it is shown in": "приховано застосунком, у якому показується",
-    "cluster renderer not reachable": "рендерер панелі приладів недоступний",
-    "waiting for the cluster renderer": "очікування рендерера панелі приладів",
-    "the phone's cluster stream froze": "потік панелі приладів телефона завис",
-    "under an alert on the cluster": "під попередженням на панелі приладів",
-    "the stock map holds the slot": "штатна карта займає місце",
-    "another app holds the slot": "інший застосунок займає місце",
-    "the cluster renderer has no target {0}": "рендерер панелі приладів не має цілі {0}",
-    "{0} updates/s": "{0} оновлень/с"
+    "Shown by the cluster": "Показує панель приладів"
   }
 }

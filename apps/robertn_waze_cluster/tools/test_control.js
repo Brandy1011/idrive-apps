@@ -119,6 +119,32 @@ test('explicit capture and early stop follow capture status without applying a p
     c.close();
 });
 
+test('turn card size: range, immediate choice, phone mode and older tools', async (render) => {
+    const c = control();
+    c.open();
+    await until('size reported', () => c.turnCardSize() === 100);
+    assert(c.canSetTurnCardSize());
+    for (const step of [-1, 16, 1.5, '5']) c.setTurnCardSizeStep(step);
+    c.setTurnCardSizeStep(15);
+    assert.strictEqual(c.turnCardSize(), 150);
+    await until('150 acknowledged', () => render.turnCardSize === 150 && c._turnCardSizeAsked === null);
+    assert.strictEqual(render.count('turn_card_size'), 1, 'only the valid step sent');
+    c.setTurnCardSizeStep(0);
+    await until('75 acknowledged', () => render.turnCardSize === 75 && c._turnCardSizeAsked === null);
+    render.carplayCard = 1;
+    render.announce(render.state, render.reason);
+    await until('phone card', () => c.turnCard() === 'phone');
+    assert(!c.canSetTurnCardSize());
+    c.setTurnCardSizeStep(5);
+    assert.strictEqual(c.turnCardSize(), 75);
+    render.carplayCard = 0;
+    render.turnCardSize = null;
+    render.announce(render.state, render.reason);
+    await until('older tool', () => c.turnCardSize() === null);
+    assert(!c.canSetTurnCardSize());
+    c.close();
+});
+
 test('the turn card\'s line: what to set in the car while the render names a cluster setting as the cause; none otherwise or from a render without it',
     async (render) => {
         const c = control();
@@ -194,7 +220,7 @@ test('the map follows the stream; the app sends the render nothing for it', asyn
     assert.strictEqual(c.stop, undefined);
     /* The DLT capture window is the Capture button's alone. */
     assert(!patch.received.some((m) => m.cmd === 'capture-start'), 'the stream does not arm capture');
-    assert.strictEqual(SIZE, '1104x488');
+    assert.strictEqual(SIZE, '1088x480');
     c.close();
 });
 
@@ -673,7 +699,7 @@ test('extra status fields are ignored; an unrecognised state is not shown as pat
     await until('update capture', () => c.statusText() === 'Status: Update needed');
     patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '720x320' });
     await until('update resolution', () => c.statusText() === 'Status: Update needed');
-    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1104x488' });
+    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1088x480' });
     await until('patched avb', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone');
     c.close();
 });
@@ -684,8 +710,8 @@ test('a safe area other than the daemon\'s default prompts CarPlay\'s Patch butt
     await until('connected', () => c.connectedPatch() && c.connectedRender());
     /* 1088x480 with the whole frame as the safe area: the guidance banner
      * lands under the gauges, so CarPlay's Patch button is prompted. */
-    patch.res = '1104x488';
-    patch.safe = '1104x488+0+0';
+    patch.res = '1088x480';
+    patch.safe = '1088x480+0+0';
     patch.announce('patched', 'high', null);
     await until('update safe area', () => c.statusText() === 'Status: Update needed');
     c.enableMap();
@@ -693,7 +719,7 @@ test('a safe area other than the daemon\'s default prompts CarPlay\'s Patch butt
     assert.strictEqual(patch.safe, null);
     await until('current', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone');
     /* A daemon that omits safe (before the safe area) is taken as current. */
-    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1104x488' });
+    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1088x480' });
     await until('older daemon', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone' && c.patchStatus.safe === undefined);
     /* Any safe area the daemon reports is not its default (504x368 at 286,72 of
      * earlier releases, 0.10.6's, a custom one): its Patch button is prompted and

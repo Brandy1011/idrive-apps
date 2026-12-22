@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "أثناء الملاحة، تعرض لوحة العدادات المنعطف التالي والمسافة ووقت الوصول.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "أخفِ بطاقة المنعطف الخاصة بالتطبيق. قد تظل إرشادات الهاتف ظاهرة.",
     "Place directions on one line below your position, leaving the route ahead clear.": "تظهر الإرشادات في سطر واحد أسفل السهم ليبقى الطريق أمامك واضحًا.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "غيّر حجم بطاقة الانعطاف. عند عدم وجود إرشادات نشطة، يظهر مثال لمدة 10 ثوانٍ.",
     "Use two lines at the top of the map for the next turn and trip details.": "يظهر المنعطف التالي وتفاصيل الرحلة في سطرين أعلى الخريطة.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "يعرض تطبيق iPhone الاتجاهات على خريطة أوسع. بعض التطبيقات لا تعرض بطاقة المنعطف.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "تحقق من موضع البطاقة بعرض مثال لمنعطف على لوحة العدادات لمدة 10 ثوانٍ.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "حدّث «عارض لوحة العدادات» في تطبيق Store. تظل خريطة العدادات متاحة.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "اختر «تطبيق التصحيح» ضمن Android Auto لتتمكن من ضبط التكبير وبطاقة المنعطف.",
     "These settings need a compatible Android Auto patch. Check the status above.": "تحتاج هذه الإعدادات إلى تصحيح متوافق مع Android Auto. تحقّق من الحالة أعلاه.",
-    "Shown by the cluster": "يعرضها لوحة العدادات",
-    "map — {0} frames/s ({1})": "خريطة — {0} إطار/ث ({1})",
-    "{0}, {1} frames": "{0}، {1} إطار",
-    "upload cap {0} KB/s": "حد الرفع {0} كيلوبايت/ث",
-    "[{0} decode err, last: {1}]": "[{0} أخطاء فك ترميز، الأخير: {1}]",
-    "receiving, not decoding ({0}) — {1}": "استقبال، دون فك ترميز ({0}) — {1}",
-    "waiting for CarPlay ({0})": "في انتظار CarPlay ({0})",
-    "Stream lost": "فُقد البث",
-    "Waiting for the phone's map": "في انتظار خريطة الهاتف",
-    "hidden by the app it is shown in": "مخفي بواسطة التطبيق الذي يظهر فيه",
-    "cluster renderer not reachable": "عارض لوحة العدادات غير قابل للوصول",
-    "waiting for the cluster renderer": "في انتظار عارض لوحة العدادات",
-    "the phone's cluster stream froze": "تجمّد بث لوحة عدادات الهاتف",
-    "under an alert on the cluster": "أسفل تنبيه على لوحة العدادات",
-    "the stock map holds the slot": "الخريطة الأصلية تشغل المكان",
-    "another app holds the slot": "تطبيق آخر يشغل المكان",
-    "the cluster renderer has no target {0}": "عارض لوحة العدادات ليس له هدف {0}",
-    "{0} updates/s": "{0} تحديث/ث"
+    "Shown by the cluster": "يعرضها لوحة العدادات"
   }
 }

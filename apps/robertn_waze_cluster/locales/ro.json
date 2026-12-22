@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Pe traseu, harta de pe bord arată următorul viraj, distanța și ora sosirii.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Ascundeți cardul aplicației. Indicațiile afișate de telefon pot rămâne vizibile.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Indicațiile apar pe un rând sub săgeată și lasă liber traseul din față.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Redimensionați cardul nostru de viraj. Fără indicații active, apare un exemplu timp de 10 secunde.",
     "Use two lines at the top of the map for the next turn and trip details.": "Următorul viraj și detaliile călătoriei apar pe două rânduri în partea de sus a hărții.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Aplicația de pe iPhone afișează ruta pe o hartă mai lată. Unele aplicații nu afișează cardul de viraj.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Verificați poziția cardului cu un exemplu de viraj afișat pe bord timp de 10 secunde.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Actualizați „Randare bord” în Store. Puteți folosi în continuare harta de pe bord.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Alegeți „Aplicare patch” în secțiunea Android Auto pentru a regla zoomul și cardul de viraj.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Aceste setări necesită un patch Android Auto compatibil. Verificați starea de mai sus.",
-    "Shown by the cluster": "Afișat de bordul de instrumente",
-    "map — {0} frames/s ({1})": "hartă — {0} cadre/s ({1})",
-    "{0}, {1} frames": "{0}, {1} cadre",
-    "upload cap {0} KB/s": "limită de încărcare {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} erori de decodare, ultima: {1}]",
-    "receiving, not decoding ({0}) — {1}": "recepție, fără decodare ({0}) — {1}",
-    "waiting for CarPlay ({0})": "în așteptarea CarPlay ({0})",
-    "Stream lost": "Flux pierdut",
-    "Waiting for the phone's map": "În așteptarea hărții telefonului",
-    "hidden by the app it is shown in": "ascuns de aplicația în care este afișat",
-    "cluster renderer not reachable": "rendererul tabloului de bord inaccesibil",
-    "waiting for the cluster renderer": "în așteptarea rendererului tabloului de bord",
-    "the phone's cluster stream froze": "fluxul tabloului de bord al telefonului a înghețat",
-    "under an alert on the cluster": "sub o alertă pe tabloul de bord",
-    "the stock map holds the slot": "harta originală ocupă locul",
-    "another app holds the slot": "o altă aplicație ocupă locul",
-    "the cluster renderer has no target {0}": "rendererul tabloului de bord nu are ținta {0}",
-    "{0} updates/s": "{0} actualizări/s"
+    "Shown by the cluster": "Afișat de bordul de instrumente"
   }
 }

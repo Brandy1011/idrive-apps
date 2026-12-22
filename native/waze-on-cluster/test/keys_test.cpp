@@ -47,7 +47,7 @@ int main()
     const bool loads = shipped.load("waze-on-cluster.conf", &err);
     ok("the shipped waze-on-cluster.conf loads with the defined keys" + (loads ? std::string() : ": " + err), loads);
     ok("guidance is on as shipped", shipped.num("guidance") == 1);
-    ok("the turn card off as shipped (brandy fork: the phone draws its own card)", shipped.str("turn_card") == "off");
+    ok("the turn card at the top as shipped", shipped.str("turn_card") == "top");
 
     cld::Config defaults;
     define_keys(&defaults);

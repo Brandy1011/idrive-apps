@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Navigáláskor a műszerfalon látható a következő kanyar, a távolság és az érkezési idő.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Elrejti az alkalmazás kártyáját. A telefon saját útmutatásai továbbra is megjelenhetnek.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Az utasítások a nyíl alatt egy sorban jelennek meg, így a hátralévő út látható marad.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Méretezze át a kanyarodási kártyánkat. Aktív útmutatás nélkül 10 másodpercre megjelenik egy példa.",
     "Use two lines at the top of the map for the next turn and trip details.": "A térkép tetején két sorban látható a következő kanyar és az út adatai.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Az iPhone appja szélesebb térképen mutatja az utat. Egyes appok nem adnak kanyarodási kártyát.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Egy mintakanyar 10 másodpercre megjelenik a műszerfalon a kártya helyének ellenőrzéséhez.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Frissítse a Műszerfal-megjelenítőt a Store-ban. A térkép továbbra is elérhető a műszerfalon.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "A nagyítás és a kártya beállításához válassza az Android Auto alatt a Javítás alkalmazása lehetőséget.",
     "These settings need a compatible Android Auto patch. Check the status above.": "A beállításokhoz kompatibilis Android Auto-javítás kell. Ellenőrizze fent az állapotot.",
-    "Shown by the cluster": "A műszerfal jeleníti meg",
-    "map — {0} frames/s ({1})": "térkép — {0} képkocka/s ({1})",
-    "{0}, {1} frames": "{0}, {1} képkocka",
-    "upload cap {0} KB/s": "feltöltési korlát {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} dekódolási hiba, utolsó: {1}]",
-    "receiving, not decoding ({0}) — {1}": "fogadás, nincs dekódolás ({0}) — {1}",
-    "waiting for CarPlay ({0})": "várakozás a CarPlayre ({0})",
-    "Stream lost": "Adatfolyam elveszett",
-    "Waiting for the phone's map": "Várakozás a telefon térképére",
-    "hidden by the app it is shown in": "az alkalmazás rejti el, amelyben megjelenik",
-    "cluster renderer not reachable": "a műszeregység-renderelő nem érhető el",
-    "waiting for the cluster renderer": "várakozás a műszeregység-renderelőre",
-    "the phone's cluster stream froze": "a telefon műszeregység-adatfolyama lefagyott",
-    "under an alert on the cluster": "figyelmeztetés alatt a műszeregységen",
-    "the stock map holds the slot": "a gyári térkép foglalja a helyet",
-    "another app holds the slot": "egy másik alkalmazás foglalja a helyet",
-    "the cluster renderer has no target {0}": "a műszeregység-renderelőnek nincs célja: {0}",
-    "{0} updates/s": "{0} frissítés/s"
+    "Shown by the cluster": "A műszerfal jeleníti meg"
   }
 }

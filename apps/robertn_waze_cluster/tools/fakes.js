@@ -192,6 +192,7 @@ class FakeRender extends LineServer {
         }
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.carplayCard ? 'off' : this.turnCard;
+        if (this.turnCardSize !== null) s.turn_card_size_pct = this.turnCardSize || 100;
         if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
@@ -245,6 +246,10 @@ class FakeRender extends LineServer {
         }
         if (msg.cmd === 'turn_card' && msg.mode === 'phone' && this.carplayCard !== undefined) {
             this.carplayCard = 1;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card_size' && Number.isInteger(msg.pct) && msg.pct >= 75 && msg.pct <= 150 && msg.pct % 5 === 0) {
+            this.turnCardSize = msg.pct;
             this._broadcast(this._status());
         }
         if (msg.cmd === 'maneuver') {
@@ -517,7 +522,7 @@ class FakePatch extends LineServer {
                 this.panel = msg.panel;
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
-                this.res = msg.panel === 'high' ? '1104x488' : null;
+                this.res = msg.panel === 'high' ? '1088x480' : null;
                 this.safe = null;   /* the default, or none on the mid panel */
                 if (this.mapurl !== undefined) this.mapurl = 'map';
                 this.reason = 'restarted';

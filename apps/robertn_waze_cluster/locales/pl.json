@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Podczas nawigacji na zegarach widać następny manewr, odległość i czas przyjazdu.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Ukryj kartę manewru aplikacji. Wskazówki z telefonu mogą nadal być widoczne.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Wskazówki zajmują jeden wiersz pod strzałką i nie zasłaniają dalszej trasy.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Zmień rozmiar naszej karty manewru. Bez aktywnych wskazówek przykład jest wyświetlany przez 10 sekund.",
     "Use two lines at the top of the map for the next turn and trip details.": "Dwa wiersze u góry mapy pokazują następny manewr i dane podróży.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Aplikacja na iPhonie wskazuje drogę na szerszej mapie. Nie każda wyświetla kartę manewru.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Sprawdź położenie karty na zegarach na przykładzie manewru wyświetlanego przez 10 sekund.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Zaktualizuj Renderer zestawu wskaźników w aplikacji Store. Mapa na zegarach jest nadal dostępna.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "W sekcji Android Auto wybierz Zastosuj poprawkę, aby ustawić powiększenie i kartę manewru.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Te ustawienia wymagają zgodnej poprawki Android Auto. Sprawdź stan powyżej.",
-    "Shown by the cluster": "Wyświetla zestaw wskaźników",
-    "map — {0} frames/s ({1})": "mapa — {0} klatek/s ({1})",
-    "{0}, {1} frames": "{0}, {1} klatek",
-    "upload cap {0} KB/s": "limit wysyłania {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} błędów dekodowania, ostatni: {1}]",
-    "receiving, not decoding ({0}) — {1}": "odbieranie, brak dekodowania ({0}) — {1}",
-    "waiting for CarPlay ({0})": "oczekiwanie na CarPlay ({0})",
-    "Stream lost": "Utracono strumień",
-    "Waiting for the phone's map": "Oczekiwanie na mapę telefonu",
-    "hidden by the app it is shown in": "ukryte przez aplikację, w której jest wyświetlane",
-    "cluster renderer not reachable": "renderer zestawu wskaźników nieosiągalny",
-    "waiting for the cluster renderer": "oczekiwanie na renderer zestawu wskaźników",
-    "the phone's cluster stream froze": "strumień zestawu wskaźników telefonu się zawiesił",
-    "under an alert on the cluster": "pod alertem na zestawie wskaźników",
-    "the stock map holds the slot": "fabryczna mapa zajmuje miejsce",
-    "another app holds the slot": "inna aplikacja zajmuje miejsce",
-    "the cluster renderer has no target {0}": "renderer zestawu wskaźników nie ma celu {0}",
-    "{0} updates/s": "{0} aktualizacji/s"
+    "Shown by the cluster": "Wyświetla zestaw wskaźników"
   }
 }

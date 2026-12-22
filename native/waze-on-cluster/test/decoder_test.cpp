@@ -49,8 +49,7 @@ using fake_msdk::count;
 using woc::Decoder;
 using woc::LayoutCrop;
 using woc::OutputPart;
-using woc::SourceCrop; /* brandy fork: upstream's iDrive 8 case names the single crop */
-using woc::SourceCrops;
+using woc::SourceCrop;
 using woc::VideoFrame;
 
 static int failures = 0;
@@ -120,7 +119,7 @@ struct Run {
         : ow(w), oh(h)
     {
         calls.clear();
-        SourceCrops c;
+        SourceCrop c;
         parse_source_crop(crop, &c);
         std::string err;
         if (!dec.init("/dev/null", w, h, level_bits, gpu_copy, &err, c))

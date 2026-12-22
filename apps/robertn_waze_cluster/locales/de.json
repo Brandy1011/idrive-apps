@@ -128,6 +128,7 @@
     "See the next turn, distance and arrival time on the map during navigation.": "Bei aktiver Zielführung zeigt das Kombi die nächste Abbiegung, Entfernung und Ankunftszeit.",
     "Hide the app's turn card. Directions drawn by your phone can still appear.": "Die Abbiegekarte der App ausblenden. Hinweise vom Handy können weiterhin erscheinen.",
     "Place directions on one line below your position, leaving the route ahead clear.": "Eine Zeile unter dem Positionspfeil lässt den Blick auf die Strecke davor frei.",
+    "Resize our turn card. When no directions are active, an example appears for 10 seconds.": "Größe unserer Abbiegekarte ändern. Ohne aktive Fahrhinweise erscheint für 10 Sekunden ein Beispiel.",
     "Use two lines at the top of the map for the next turn and trip details.": "Zwei Zeilen am oberen Kartenrand zeigen die nächste Abbiegung und die Reisedaten.",
     "Let the iPhone app draw directions on a wider map. Some apps show no turn card.": "Die iPhone-App zeigt die Route auf einer breiteren Karte. Manche Apps zeigen keine Abbiegekarte.",
     "Preview a turn on the cluster for 10 seconds to check the card position.": "Eine Beispielabbiegung im Kombi zeigt 10 Sekunden lang die Position der Karte.",
@@ -161,23 +162,6 @@
     "Update Cluster renderer in the Store. You can still use the map on the cluster.": "Aktualisieren Sie den Kombi-Renderer im Store. Die Karte im Kombi bleibt verfügbar.",
     "Choose Patch under Android Auto first. You can then adjust zoom and the turn card.": "Unter Android Auto zuerst „Patchen“ wählen. Dann lassen sich Zoom und Abbiegekarte einstellen.",
     "These settings need a compatible Android Auto patch. Check the status above.": "Diese Einstellungen erfordern einen kompatiblen Android Auto-Patch. Den Status oben prüfen.",
-    "Shown by the cluster": "Vom Kombi angezeigt",
-    "map — {0} frames/s ({1})": "Karte — {0} Bilder/s ({1})",
-    "{0}, {1} frames": "{0}, {1} Bilder",
-    "upload cap {0} KB/s": "Upload-Limit {0} KB/s",
-    "[{0} decode err, last: {1}]": "[{0} Dekodierfehler, zuletzt: {1}]",
-    "receiving, not decoding ({0}) — {1}": "Empfang, keine Dekodierung ({0}) — {1}",
-    "waiting for CarPlay ({0})": "Warten auf CarPlay ({0})",
-    "Stream lost": "Stream verloren",
-    "Waiting for the phone's map": "Warten auf die Karte des Telefons",
-    "hidden by the app it is shown in": "von der App ausgeblendet, in der sie gezeigt wird",
-    "cluster renderer not reachable": "Cluster-Renderer nicht erreichbar",
-    "waiting for the cluster renderer": "Warten auf den Cluster-Renderer",
-    "the phone's cluster stream froze": "der Cluster-Stream des Telefons ist eingefroren",
-    "under an alert on the cluster": "unter einer Warnung im Cluster",
-    "the stock map holds the slot": "die Originalkarte belegt den Platz",
-    "another app holds the slot": "eine andere App belegt den Platz",
-    "the cluster renderer has no target {0}": "der Cluster-Renderer hat kein Ziel {0}",
-    "{0} updates/s": "{0} Aktualisierungen/s"
+    "Shown by the cluster": "Vom Kombi angezeigt"
   }
 }

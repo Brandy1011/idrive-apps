@@ -121,16 +121,27 @@ if (require.main === module) {
     if (!['all', 'latest', 'fast'].includes(mode)) throw Error('Unknown history mode: ' + mode);
     const plan = versions && mode === 'fast' ? require('./incremental.js').plan(args, bin) : { args };
     const env = { ...process.env, NODE_COMPILE_CACHE: tmp.dir(), ...plan.env };
+    // Each fresh suite starts empty. No test passes or scans cross runs.
+    if (mode === 'latest' && !env.NODE_OPTIONS && !env.WOC_SCANS && !env.TEST_ONLY &&
+        plan.args.includes('run-daemon-tests') && !env.WOC_REAL_CLI) {
+        env.WOC_SCANS = tmp.dir();
+        env.NODE_OPTIONS = '--require=' + JSON.stringify(path.join(__dirname, 'reuse_scan.js'));
+    }
     if (versions && plan.args.some(a => a.startsWith('node-rollback.'))) {
+        // Node 24 can block joining the baseline compiler on worker shutdown.
+        if (process.versions.node.startsWith('24.')) env.ROLLBACK_NODE_FLAGS = '--no-concurrent-sparkplug';
         const history = prepare(mode === 'all', versions);
         env.WOC_HISTORY = path.join(tmp.dir(), 'history.json');
         fs.writeFileSync(env.WOC_HISTORY, JSON.stringify(history));
         console.log('Rollback releases (' + mode + '): ' + history.selected.join(' '));
     }
+    // With no goals Make would fall back to its default (the full suite).
+    if (!plan.args.some(a => a.startsWith('node-') || a.startsWith('run-') || a === 'test-daemon')) process.exit(0);
     const result = cp.spawnSync(make, plan.args, { stdio: 'inherit', env });
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;
     if (plan.save) plan.save();
+    if (!process.exitCode && plan.native) plan.native.save();
 }
 
 module.exports = { read, batch };

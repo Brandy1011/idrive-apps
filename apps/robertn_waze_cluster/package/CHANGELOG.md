@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-The cluster map status line now shows in the display language: the render
-tool's known operator text (the map's frames/s and decoded-frame count, an
-upload cap, a lost stream, waiting for the phone's map, another app holding
-the slot) is translated; unknown diagnostic text still shows as sent.
+## 0.11.0
+
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
+
 ## 0.10.1
 
 On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and

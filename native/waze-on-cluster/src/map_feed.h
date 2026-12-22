@@ -48,7 +48,9 @@
  * the scaling worker, as the HUD's are: one decode, one upload, of that part
  * only. Hidden by the host, there is no layer at all and nothing goes to the
  * renderer; the newest picture is held, and goes first when shown again.
- * The host ending, or the renderer going away, puts the layer back on the
+ * The turn card goes with the map where the host gives it a place
+ * (PROTOCOL.md "The host's turn card"), held inside the host's rect. The
+ * host ending, or the renderer going away, puts the layer back on the
  * feed's own target.
  *
  * With hosted_vpp_scale (FeedConfig::vpp_scale), the part and its size go
@@ -217,12 +219,17 @@ public:
      * RGBA at x, y of the map's picture; rgba null: none. It has a layer
      * only while the map is shown and its video live (not stalled, before
      * its first frame or refused), on a cluster target of the feed's own
-     * where the picture is shown at its size (not hosted, not scaled, not
-     * the HUD); that layer never asks for or holds the slot or BMW's turn
+     * where the picture is shown at its size (not scaled, not the HUD), or
+     * hosted by an app that gives the card a place (then there, at most as
+     * wide as it says, and not at x, y; one for the bottom only with a place
+     * there); that layer never asks for or holds the slot or BMW's turn
      * box. Pixels that differ from the last card's go as one rectangle. */
-    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
+    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y,
+                  unsigned size_pct = 100, bool bottom_anchor = false);
     /* The card has a layer (for the tests and the status). */
     bool card_drawn() const { return card_layer_ != 0; }
+    /* The map's host has a place for a card at the top, none at the bottom. */
+    bool card_top_only() const { return hosted() && host_.card_w && !host_.card_bottom; }
     const std::string &target() const { return cfg_.target; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a
      * map on the HUD. */
@@ -381,6 +388,8 @@ private:
     std::vector<uint8_t> card_px_;
     unsigned card_w_ = 0, card_h_ = 0;
     int card_x_ = 0, card_y_ = 0;
+    unsigned card_size_pct_ = 100;
+    bool card_bottom_anchor_ = false;
     bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
     uint32_t card_layer_ = 0;
     cr::LayerOptions card_lo_;
