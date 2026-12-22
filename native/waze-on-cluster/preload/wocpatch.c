@@ -2061,7 +2061,7 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) 
     if (field(&p, nl, &more)) return -1;
     const uint32_t *g = v->g, *t = v->f;
     if (g[LG_W] < 16 || g[LG_W] > LAY_PANEL_W || g[LG_H] < 16 || g[LG_H] > 1080 || (g[LG_W] | g[LG_H]) & 1 || !g[LG_MMW] || !g[LG_MMH] ||
-        g[LG_MMW] > 1000 || g[LG_MMH] > 1000 || g[LG_SW] < 8 || g[LG_SH] < 16 || g[LG_SX] + g[LG_SW] > g[LG_W] || g[LG_SY] + g[LG_SH] > g[LG_H])
+        g[LG_MMW] > 4096 || g[LG_MMH] > 4096 || g[LG_SW] < 8 || g[LG_SH] < 16 || g[LG_SX] + g[LG_SW] > g[LG_W] || g[LG_SY] + g[LG_SH] > g[LG_H])
         return -1;
     static const int a8[] = { LF_DISPLAYS, LF_NDISPLAYS, LF_DSTRIDE, LF_UUID, LF_AREAS, LF_NAREAS, LF_ASTRIDE, LF_ASAFE, LF_ADJ, LF_NADJ, LF_CBSIZE,
                               LF_CBINIT, LF_CBFINAL, LF_CBSTARTED, LF_CBVIEW };
