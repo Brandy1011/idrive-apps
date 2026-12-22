@@ -166,7 +166,8 @@ the arrival time and the time left as an image layer over the cluster map
 (`src/turn_card.h`): at the top of the map, on two lines (the default);
 below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
-the map slot only (not while hosted, not on the HUD). The app's **Turn
+the map slot or where an app that hosts the map gives it a place ("Inside
+another app's scene" below), not on the HUD. The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
@@ -361,7 +362,11 @@ shows the map nowhere on one of its pages sends its host with `shown` 0
 and `hide` (PROTOCOL.md "Hosting from layers"): the map is then hidden,
 nothing of it sent, while the app's layers are drawn on that target and
 no other app shows the map; without `hide`, `shown` 0 puts it back on its
-own slot.
+own slot. The turn card is drawn on a hosted map only where the app gives
+it a place (PROTOCOL.md "The host's turn card"): as **Turn card** sets, at
+the app's top or bottom place, at the top when it has none at the bottom,
+scaled down to the width it names. With **From map app (CarPlay)** a
+hosted map has no card: CarPlay is then asked for the map alone.
 
 ### Settings
 
