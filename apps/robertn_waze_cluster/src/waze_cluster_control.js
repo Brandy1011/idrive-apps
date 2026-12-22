@@ -137,7 +137,7 @@ const TURN_CARD_EXAMPLE_MS = 10000;
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
-const SIZE = '1088x480';
+const SIZE = '1104x488'; /* brandy fork: matches advertised 8x geometry */
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as the render's hud_standard_pct, else HUD_STANDARD_PCT,
  * about what iDrive 7's fitted box is. */
