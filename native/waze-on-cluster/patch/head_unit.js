@@ -57,12 +57,30 @@ function variant() {
     return rule(cmd) || !vsomeip3() ? null : values(cmd)[0];
 }
 
-/* The head unit's generation, 7 or 8, told as mgu-store's deploy tool and
- * cluster-render's generation.cpp tell it: an iDrive 8 unit has MainApp-21's
- * folder, which iDrive 7 has not. WOC_MAINAPP21 points it elsewhere for
- * tests. */
+/* The head unit's generation, 7 or 8, as cluster-render's generation.cpp
+ * tells it: MainApp's folder (/usr/lib/oap-mainapp on iDrive 7,
+ * oap-mainapp21 on iDrive 8); with both or neither, the running HMI
+ * (HmiMain3D is 7, Hmi8 is 8). brandy fork: 0.18.2 checked only for
+ * oap-mainapp21, so a unit carrying both folders was taken for iDrive 8
+ * and the cluster map was switched off there. Unknown reads as 7.
+ * WOC_MAINAPP21 points the iDrive 8 folder elsewhere for tests; its
+ * sibling oap-mainapp and ../../proc are read the same way. */
+function isDir(p) { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } }
 function generation() {
-    try { return fs.statSync(process.env.WOC_MAINAPP21 || '/usr/lib/oap-mainapp21').isDirectory() ? 8 : 7; } catch (e) { return 7; }
+    var main21 = process.env.WOC_MAINAPP21 || '/usr/lib/oap-mainapp21';
+    var lib = main21.replace(/\/[^\/]*$/, '');
+    var id7 = isDir(lib + '/oap-mainapp'), id8 = isDir(main21);
+    if (id7 !== id8) return id8 ? 8 : 7;
+    var proc = lib.replace(/\/[^\/]*\/[^\/]*$/, '') + '/proc', names;
+    try { names = fs.readdirSync(proc); } catch (e) { return 7; }
+    for (var i = 0; i < names.length; i++) {
+        if (!/^[0-9]/.test(names[i])) continue;
+        var comm;
+        try { comm = fs.readFileSync(proc + '/' + names[i] + '/comm', 'utf8').trim(); } catch (e) { continue; }
+        if (comm === 'HmiMain3D') return 7;
+        if (comm === 'Hmi8') return 8;
+    }
+    return 7;
 }
 
 module.exports = { refused: refused, rule: rule, variant: variant, generation: generation, NO_VSOMEIP3: NO_VSOMEIP3 };

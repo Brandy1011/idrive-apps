@@ -9,6 +9,9 @@
 #include <poll.h>
 #include <sys/stat.h>
 
+#include <dirent.h>
+#include <fstream>
+
 #include "control.h"
 #include "log.h"
 
@@ -39,10 +42,49 @@ std::string refused_status(const std::string &why)
            "\"refused\":" + json_escape("not supported on this car (" + why + ")") + ",\"guide_disabled\":1}";
 }
 
-int head_unit_generation(const std::string &mainapp21)
+namespace {
+
+bool is_dir(const std::string &path)
 {
     struct stat st;
-    return stat(mainapp21.c_str(), &st) == 0 && S_ISDIR(st.st_mode) ? 8 : 7;
+    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+std::string dirname_of(const std::string &path)
+{
+    const size_t slash = path.find_last_of('/');
+    return slash == std::string::npos ? std::string() : slash == 0 ? "/" : path.substr(0, slash);
+}
+
+}  // namespace
+
+int head_unit_generation(const std::string &mainapp21)
+{
+    /* As cluster-render's generation.cpp tells it: MainApp's folder
+     * (oap-mainapp on iDrive 7, oap-mainapp21 on iDrive 8); with both or
+     * neither, the running HMI. brandy fork: checking only for
+     * oap-mainapp21 took a unit carrying both folders for iDrive 8 and
+     * switched its cluster map off. Unknown reads as 7. */
+    const std::string lib = dirname_of(mainapp21);
+    const bool id7 = is_dir(lib + "/oap-mainapp"), id8 = is_dir(mainapp21);
+    if (id7 != id8)
+        return id8 ? 8 : 7;
+    const std::string proc = dirname_of(dirname_of(lib)) + "/proc";
+    DIR *d = opendir(proc.c_str());
+    if (!d)
+        return 7;
+    int g = 7;
+    while (struct dirent *e = readdir(d)) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9')
+            continue;
+        std::ifstream f(proc + "/" + e->d_name + "/comm");
+        std::string comm;
+        std::getline(f, comm);
+        if (comm == "HmiMain3D") { g = 7; break; }
+        if (comm == "Hmi8") { g = 8; break; }
+    }
+    closedir(d);
+    return g;
 }
 
 int serve_refused(const cld::Config &cfg, const std::string &why)

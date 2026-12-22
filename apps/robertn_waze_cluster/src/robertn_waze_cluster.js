@@ -124,9 +124,31 @@ class WazeClusterApp extends OnlineApp {
         });
     }
 
-    /* iDrive 8: the oap-sdk keeps package.json as packageJson there, as _packageJson on iDrive 7. */
+    /* iDrive 8, told as cluster-render tells it: MainApp's folder
+     * (/usr/lib/oap-mainapp on iDrive 7, oap-mainapp21 on iDrive 8); with
+     * both or neither, the running HMI. brandy fork: a unit carrying both
+     * folders must not read as iDrive 8. The oap-sdk's packageJson shape
+     * (packageJson on iDrive 8, _packageJson on iDrive 7) is only the
+     * fallback where the folders and processes say nothing. */
     _id8() {
-        return !this._packageJson && !!this.packageJson;
+        if (this._id8Cache === undefined) {
+            const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (e) { return false; } };
+            const id7 = isDir('/usr/lib/oap-mainapp'), id8 = isDir('/usr/lib/oap-mainapp21');
+            let gen = id7 !== id8 ? (id8 ? 8 : 7) : 0;
+            if (!gen) {
+                try {
+                    for (const name of fs.readdirSync('/proc')) {
+                        if (!/^[0-9]/.test(name)) continue;
+                        let comm = '';
+                        try { comm = fs.readFileSync(`/proc/${name}/comm`, 'utf8').trim(); } catch (e) { continue; }
+                        if (comm === 'HmiMain3D') { gen = 7; break; }
+                        if (comm === 'Hmi8') { gen = 8; break; }
+                    }
+                } catch (e) { /* no /proc to read: the fallback below */ }
+            }
+            this._id8Cache = gen ? gen === 8 : (!this._packageJson && !!this.packageJson);
+        }
+        return this._id8Cache;
     }
 
     /* Show on's choices in their order on the page: iDrive 8's cluster always
