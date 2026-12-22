@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0
+
 An app that hosts the map can name the place for its turn card there, and the
 map's producer is told where.
 
