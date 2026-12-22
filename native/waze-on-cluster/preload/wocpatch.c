@@ -2061,7 +2061,7 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) 
     if (field(&p, nl, &more)) return -1;
     const uint32_t *g = v->g, *t = v->f;
     if (g[LG_W] < 16 || g[LG_W] > LAY_PANEL_W || g[LG_H] < 16 || g[LG_H] > 1080 || (g[LG_W] | g[LG_H]) & 1 || !g[LG_MMW] || !g[LG_MMH] ||
-        g[LG_MMW] > 4096 || g[LG_MMH] > 4096 || g[LG_SW] < 8 || g[LG_SH] < 16 || g[LG_SX] + g[LG_SW] > g[LG_W] || g[LG_SY] + g[LG_SH] > g[LG_H])
+        g[LG_MMW] > 1000 || g[LG_MMH] > 1000 || g[LG_SW] < 8 || g[LG_SH] < 16 || g[LG_SX] + g[LG_SW] > g[LG_W] || g[LG_SY] + g[LG_SH] > g[LG_H])
         return -1;
     static const int a8[] = { LF_DISPLAYS, LF_NDISPLAYS, LF_DSTRIDE, LF_UUID, LF_AREAS, LF_NAREAS, LF_ASTRIDE, LF_ASAFE, LF_ADJ, LF_NADJ, LF_CBSIZE,
                               LF_CBINIT, LF_CBFINAL, LF_CBSTARTED, LF_CBVIEW };
@@ -2325,25 +2325,12 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
     if (oom) { lay_free(t, k); return NULL; }
     /* Only the standard map-alone layout (safe_area.js) needs a second
      * page. Give it its own index after the catalogue: a host can use
-     * this same geometry with the map alone, and keeps its place.
-     * brandy fork: the advertised geometry may be scaled (1104x488 at
-     * 1104x488mm, 8x physical), so scale safe_area.js's 1088x480 frame
-     * the way defaultSafe() does instead of matching it exactly; at
-     * 1088x480 this is the stock 8x368+534+72 / 504x368+286+72. */
-    {
-        uint32_t W = g[LG_W], H = g[LG_H];
-        uint32_t mx0 = (534 * W + 544) / 1088, mx1 = (542 * W + 544) / 1088;
-        uint32_t fx0 = (286 * W + 544) / 1088, fx1 = (790 * W + 544) / 1088;
-        uint32_t y0 = (72 * H + 240) / 480, y1 = (440 * H + 240) / 480;
-        if (mx1 < mx0 + 2) mx1 = mx0 + 2;
-        if (!lay_phone_refused && k < LAY_MAX && W >= 64 && W <= LAY_PANEL_W &&
-            H >= 32 && H <= LAY_PANEL_H &&
-            g[LG_SW] == mx1 - mx0 && g[LG_SH] == y1 - y0 &&
-            g[LG_SX] == mx0 && g[LG_SY] == y0 &&
-            __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE) == lay_self) {
-            char *id = strdup(lay_phone);
-            if (id) t[k++] = (struct lay_area){ W, H, fx1 - fx0, y1 - y0, fx0, y0, id };
-        }
+     * this same geometry with the map alone, and keeps its place. */
+    if (!lay_phone_refused && k < LAY_MAX && g[LG_W] == 1088 && g[LG_H] == 480 &&
+        g[LG_SW] == 8 && g[LG_SH] == 368 && g[LG_SX] == 534 && g[LG_SY] == 72 &&
+        __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE) == lay_self) {
+        char *id = strdup(lay_phone);
+        if (id) t[k++] = (struct lay_area){ 1088, 480, 504, 368, 286, 72, id };
     }
     if (dropped) lay_say("the catalogue %s: %d layouts left out, %d areas at most", gen, dropped, LAY_MAX);
     *n = k;
