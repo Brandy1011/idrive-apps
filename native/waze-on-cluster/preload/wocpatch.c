@@ -2005,6 +2005,23 @@ static char lay_fell_said[24];            /* lay_fell as the session file says i
 static char lay_refused_gen[24];          /* a catalogue the phone or Cinemo refused */
 static int lay_builtins_refused, lay_cinemo_refused, lay_phone_refused;
 static const char lay_phone[] = "woc/phone";
+/* brandy fork: Meridian's hosted wide layout also gets the phone's full
+ * page (ShowUI ?showETA=yes), so the map stream itself carries the phone
+ * app's own turn card, lanes and ETA inside the layout's safe area
+ * (800x520@416,72, clear of Meridian's gauges), instead of the map alone.
+ * ids is a comma-separated list of the layouts sharing one area. */
+static int lay_phone_area(const char *ids) {
+    static const char wide[] = "meridian_cluster/wide";
+    size_t n = strlen(wide);
+    const char *p = ids;
+    if (!strcmp(ids, lay_phone)) return 1;
+    while (p) {
+        if (!strncmp(p, wide, n) && (p[n] == 0 || p[n] == ',')) return 1;
+        p = strchr(p, ',');
+        if (p) p++;
+    }
+    return 0;
+}
 static void *lay_info, *lay_self;         /* carplay's last info and object */
 static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_main, lay_main_bad;
 static int lay_session, lay_saw;
@@ -2730,9 +2747,9 @@ static void lay_select(unsigned long seq, unsigned index) {
     if (lay_calls <= 3 || r != lay_last_r || lay_calls % 20 == 0)
         lay_say("select %lu: UpdateViewArea(\"%s\", 0, %u, %u others) returned 0x%x (%u calls)", seq, uuid, index, k, (unsigned)r, lay_calls);
     lay_last_r = r;
-    int phone = !strcmp(lay_tab[index].ids, lay_phone);
+    int phone = lay_phone_area(lay_tab[index].ids);
     if (r == 0xd) { lay_pending = 1; lay_pend_seq = seq; lay_pend_index = index; }
-    else if (r && phone) lay_event('p');
+    else if (r && !strcmp(lay_tab[index].ids, lay_phone)) lay_event('p');
     else if (r == 0) {
         lay_took_index = index;
         lay_took_seq = seq;
