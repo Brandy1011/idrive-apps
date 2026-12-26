@@ -17,19 +17,19 @@
       "path": "cluster-render",
       "from": "files/cluster-render",
       "mode": "0755",
-      "sha256": "b944cff9d0c1fb4e6e1f0ea38f2de34b2e5320274ca34eaa15cab9f1054c5abf"
+      "sha256": "55c7092c87289d83767495d93b5adcd4739d0963a23c5645b17b2665cea46504"
     },
     {
       "path": "cluster-render-idrive7",
       "from": "files/cluster-render-idrive7",
       "mode": "0755",
-      "sha256": "df7936ccc74728c93eb8ee34a35fd18d7f2ba20c532100afcde41dea177feea9"
+      "sha256": "d8dbcadd0ffd88f46dbdc728ce94cbda3609f0023a649dceda96e30374c368c1"
     },
     {
       "path": "cluster-render-idrive8",
       "from": "files/cluster-render-idrive8",
       "mode": "0755",
-      "sha256": "5350b39abee3729a970e3b6aa3ca95e35042322dd024bf2649c18e0bf3c05942"
+      "sha256": "afb7aa80ad6fc9d66943fc57aaf46bb9d42e74de775ce841ef8c1ce2eaca03bf"
     },
     {
       "path": "cluster-render.conf",
