@@ -117,12 +117,12 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     ok(t[0] + ': the ShowUI URL sites found where they are, stock', json(showSites(loc)) === json(showExpected(s.at)) &&
         showIs(loc.showui) === 'stock/stock', json(loc.showui));
     ok(t[0] + ': the max FPS site found where it is, stock, the constant 60', json(fpsSites(loc)) === json(fpsExpected(s.at)) &&
-        loc.fps.is === 'stock' && loc.fps.stockFps === 60 && loc.fps.fps === 30 && loc.fps.len === 7, json(loc.fps));
+        loc.fps.is === 'stock' && loc.fps.stockFps === 60 && loc.fps.fps === 24 && loc.fps.len === 7, json(loc.fps));
     var b = Buffer.from(s.buf);
     Buffer.from(loc.fps.patchedBytes, 'hex').copy(b, s.at.fpsSite);
     var lp = locator.locate(b);
-    ok(t[0] + ': the max FPS site written (mov eax,30 ; xchg ax,ax) found patched, stock bytes the getter\'s call', lp.ok &&
-        json(fpsSites(lp)) === json(fpsExpected(s.at)) && lp.fps.is === 'patched' && loc.fps.patchedBytes === 'b81e0000006690' &&
+    ok(t[0] + ': the max FPS site written (mov eax,24 ; xchg ax,ax) found patched, stock bytes the getter\'s call', lp.ok &&
+        json(fpsSites(lp)) === json(fpsExpected(s.at)) && lp.fps.is === 'patched' && loc.fps.patchedBytes === 'b8180000006690' &&
         lp.fps.stockBytes === loc.fps.stockBytes && loc.fps.stockBytes === s.buf.toString('hex', s.at.fpsSite, s.at.fpsSite + 7), json(lp.fps));
 });
 (function () {
@@ -148,8 +148,8 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     ['the other display reads another constant', { fpsOther: true }, 'max FPS: the cluster display reads another constant than the other displays'],
     ['the constant 0', { fpsValue: 0 }, 'max FPS: the constant reads 0, not a frame rate'],
     ['the constant 300', { fpsValue: 300 }, 'max FPS: the constant reads 300, not a frame rate'],
-    ['the constant 30', { fpsValue: 30 }, 'max FPS: the displays already ask for 30, not above 30'],
-    ['the constant 25', { fpsValue: 25 }, 'max FPS: the displays already ask for 25, not above 30'],
+    ['the constant 24', { fpsValue: 24 }, 'max FPS: the displays already ask for 24, not above 24'],
+    ['the constant 20', { fpsValue: 20 }, 'max FPS: the displays already ask for 20, not above 24'],
     ['the value kept in a register', { fpsRegister: true }, 'max FPS: the cluster display builder\'s max FPS not found: not spilled to an rbp or rsp slot'],
     ['another store to its slot before it is handed over', { fpsRestored: true }, 'max FPS: the cluster display builder\'s max FPS not found: its slot written before it is loaded into ecx'],
     ['an immediate stored to its slot before it is handed over', { fpsStoreImm: true }, 'max FPS: the cluster display builder\'s max FPS not found: its slot written before it is loaded into ecx'],
@@ -262,7 +262,7 @@ var SHIFTED = { pad: 0x123, codeVa: 0x7a000, dataVa: 0x1234000, dataAt: 0x2800, 
     var s = synthetic.build({}), b = Buffer.from(s.buf);
     b.writeUInt32LE(60, s.at.fpsSite + 1); b[s.at.fpsSite] = 0xb8; b[s.at.fpsSite + 5] = 0x66; b[s.at.fpsSite + 6] = 0x90;
     var loc = locator.locate(b);
-    ok('max FPS (the site loading another rate): refused, the other edits found', loc.ok && loc.fps.reason === 'max FPS: the cluster display reads 60, not 30', json(loc.fps));
+    ok('max FPS (the site loading another rate): refused, the other edits found', loc.ok && loc.fps.reason === 'max FPS: the cluster display reads 60, not 24', json(loc.fps));
 })();
 [['the two movs swapped', { showSwapped: true }], ['mov rdi from another register', { showFrom: 'rbx' }]].forEach(function (t) {
     var s = synthetic.build(t[1]), loc = locator.locate(s.buf), b = Buffer.from(s.buf);
@@ -701,7 +701,7 @@ try {
     }
     var full = planEdits(synthetic.build({}).buf).edits;
     [['not found', { fpsAlone: true }, 'max FPS: no other display given its max FPS'],
-     ['already 30', { fpsValue: 30 }, 'max FPS: the displays already ask for 30, not above 30']].forEach(function (t) {
+     ['already 24', { fpsValue: 24 }, 'max FPS: the displays already ask for 24, not above 24']].forEach(function (t) {
         var nf = synthetic.build(t[1]).buf;
         fs.writeFileSync(tgt, nf);
         r = run(['status', '--target', tgt]);

@@ -45,7 +45,7 @@
  * Node 8 on the unit, no dependencies. */
 'use strict';
 
-var DENSITY_MIN = 150, DENSITY_MAX = 400, DENSITY_STEP = 10, DEFAULT_DPI = 180, CLUSTER_FPS = 30;
+var DENSITY_MIN = 150, DENSITY_MAX = 400, DENSITY_STEP = 10, DEFAULT_DPI = 180, CLUSTER_FPS = 24, FPS_PREV = 30;
 var CARDS = ['shown', 'hidden'], DEFAULT_CARD = 'shown';
 var DENSITIES = [];
 for (var d = DENSITY_MIN; d <= DENSITY_MAX; d += DENSITY_STEP) DENSITIES.push(d);
@@ -231,12 +231,12 @@ function check(text) { return layout(text).err || null; }
  * stream), at CLUSTER_FPS where its codec definition has a FRAME_RATE (and
  * `stockFps` is not set: the edit earlier releases wrote, which left it as
  * it was), or throws why it cannot be. */
-function transform(text, dpi, card, stockFps, wide) {
+function transform(text, dpi, card, stockFps, wide, fpsOverride) {
     if (DENSITIES.indexOf(dpi) < 0) throw new Error('density ' + dpi + ' is not ' + DENSITY_MIN + '-' + DENSITY_MAX + ' in steps of ' + DENSITY_STEP);
     if (CARDS.indexOf(card) < 0) throw new Error('card ' + card + ' is not one of ' + CARDS.join(', '));
     var l = layout(text);
     if (l.err) throw new Error(l.err);
-    return setNumbers(text, l.spans, wanted(l.codec, dpi, card, stockFps ? 0 : frameRate(l).fps, !!wide));
+    return setNumbers(text, l.spans, wanted(l.codec, dpi, card, stockFps ? 0 : (fpsOverride || frameRate(l).fps), !!wide));
 }
 
 /* /etc/aapd.conf of MGU P18_23w44.2-1-3, aapd 22.39.3's: its SHA-256 and
@@ -306,6 +306,7 @@ function edited(orig, cur) {
     var wide = lc.spans[lc.codec + 'CODEC_HEIGHT'][2] === WIDE.h;
     try {
         if (transform(orig, dpi, card, false, wide) === cur) return { dpi: dpi, card: card, fps: frameRate(lc).fps || null, wide: wide };
+        if (transform(orig, dpi, card, false, wide, FPS_PREV) === cur) return { dpi: dpi, card: card, fps: FPS_PREV, wide: wide };
         return !wide && transform(orig, dpi, card, true) === cur ? { dpi: dpi, card: card, fps: null, wide: false } : null;
     } catch (e) { return null; }
 }

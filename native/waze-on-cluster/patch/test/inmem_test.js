@@ -59,7 +59,7 @@ test('a plan of the stock build: the record on trial, the overlay reads patched,
     const text = fs.readFileSync(P.plan, 'utf8');
     assert(/^wocplan 1\nbuild-id 5de62156575d737391ea42254e778a97dbbb51f8\n/.test(text) && /\nend 12\n$/.test(text));
     assert(text.indexOf('edit variant 2ba4f0 ecf2f7ff bcf2f7ff\n') > 0, 'Edit 1 at its PATCH.md site');
-    assert(text.indexOf('edit fps-1 207a24 e8776bffff8b00 b81e0000006690\n') > 0, 'Edit 7 at its PATCH.md site');
+    assert(text.indexOf('edit fps-1 207a24 e8776bffff8b00 b8180000006690\n') > 0, 'Edit 7 at its PATCH.md site');
     const o = patcher(['overlay', '--target', T, '--plan', P.plan]).stdout;
     assert(/^variant:\s+PATCHED -> IC_HIGH/m.test(o) && /^selfstart:\s+SELF-START/m.test(o) && /^showui:\s+PATCHED/m.test(o) && /^fps:\s+PATCHED/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
 }, true);

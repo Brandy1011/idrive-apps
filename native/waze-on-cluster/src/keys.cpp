@@ -23,8 +23,8 @@ void define_keys(cld::Config *cfg)
     cfg->define("blank_ms", "10000");
     cfg->define("alt_screen_port", "6031");
     cfg->define("alt_screen_uid", "13002");
-    cfg->define("target_fps", "30");
-    cfg->define("picture_fps", "30");
+    cfg->define("target_fps", "24");
+    cfg->define("picture_fps", "24");
     cfg->define("pan_blocks", "1");
     cfg->define("map_updates", "1");
     cfg->define("tex_level_bits", "2");

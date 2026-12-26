@@ -358,7 +358,7 @@ if (selected('patcher')) (function patcherTests() {
         c.REPORTED_SCREEN_DENSITY === 180 && c.WIDTH_TARGET_VIEWPORT === g.ui.w && c.HEIGHT_TARGET_VIEWPORT === g.ui.h && sa.SA_WIDTHPIXELS === g.safe.w &&
         sa.SA_OFFSET_TOPPIXELS === g.safe.y && JSON.stringify(k.CODEC_DEFINITION.MID_1080P) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.MID_1080P));
     ok('plan: the copy asks for 30 frames a second on the cluster (60 as it ships), the main display as it ships',
-        JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 30 && conf.CLUSTER_FPS === 30 &&
+        JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 24 && conf.CLUSTER_FPS === 24 &&
         JSON.stringify(JSON.parse(fs.readFileSync(p.copy, 'utf8')).SCREENS.MAIN_DISPLAY) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.MAIN_DISPLAY));
     ok('plan: without Cinemo\'s Android Auto library, no aa-layouts line, record 3, and why', p.sum.record === 3 && !/\naa-layouts /.test(lines) &&
         /libNmeAndroidAuto\.so: ENOENT$/.test(p.sum.layouts), JSON.stringify(p.sum));
@@ -374,11 +374,11 @@ if (selected('patcher')) (function patcherTests() {
         ok('layouts: the copy asks for a 1920x1080 stream with the map\'s UI, safe area and density where the 1280x720 one has them',
             wc.CODEC_WIDTH === 1920 && wc.CODEC_HEIGHT === 1080 && wc.HORIZONTAL_MARGIN_SIZE === 640 && wc.VERTICAL_MARGIN_SIZE === 516 &&
             wc.OFFSET_LEFT_TARGET_VIEWPORT === 0 && wc.OFFSET_TOP_TARGET_VIEWPORT === 0 && wc.WIDTH_TARGET_VIEWPORT === 1280 && wc.HEIGHT_TARGET_VIEWPORT === 564 &&
-            wc.REPORTED_SCREEN_DENSITY === 180 && wc.FRAME_RATE === 30 && ws.SA_OFFSET_LEFTPIXELS === 336 && ws.SA_OFFSET_TOPPIXELS === 84 &&
+            wc.REPORTED_SCREEN_DENSITY === 180 && wc.FRAME_RATE === 24 && ws.SA_OFFSET_LEFTPIXELS === 336 && ws.SA_OFFSET_TOPPIXELS === 84 &&
             ws.SA_WIDTHPIXELS === 592 && ws.SA_HEIGHTPIXELS === 432, JSON.stringify(wc));
         var lo = patcher(t, ['overlay', '--plan', pl.plan, '--conf-copy', pl.copy]).out;
         ok('layouts: the overlay reads the plan patched and the copy as ours, in the wide stream', /^overlay:\s+ok$/m.test(lo) &&
-            /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps, in a 1920x1080 stream\)$/m.test(lo), lo);
+            /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 24 fps, in a 1920x1080 stream\)$/m.test(lo), lo);
         var ph = plan(unit(), ['--card', 'hidden', '--dpi', '240']), lh = fs.readFileSync(ph.plan, 'utf8');
         ok('layouts: the card hidden: the whole 1280x720 UI, the safe area from its top, the crop under the card',
             / 780 438 0 0 500 2d0 150 0 250 2a0 4 a0 4f6 230 6 /.test(lh) && ph.sum.writes.crop === '1280x720:4,160,1270,560', lh);
@@ -394,7 +394,7 @@ if (selected('patcher')) (function patcherTests() {
     } else process.stdout.write('skip the layouts\' plan: set CINEMO_AA_LIB to a copy of the unit\'s /usr/lib/cinemo/libNmeAndroidAuto.so\n');
     var o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out;
     ok('overlay: every site patched, aapd.conf redirected, the copy\'s geometry, ok', ['gate', 'selfstart-call', 'selfstart-guard', 'screen', 'readystart'].every(function (e) {
-        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
+        return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 24 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
     s = status(t);
     ok('status after a plan: the files as they ship', /^gate:\s+ORIGINAL$/m.test(s) && /^geometry:\s+ORIGINAL$/m.test(s) && /restorable:\s+no/.test(s), s);
     o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', t.conf]).out;
@@ -414,7 +414,7 @@ if (selected('patcher')) (function patcherTests() {
     ok('card hidden: 1280x720 drawn whole, safe area 592x672 at 336,0, 240 dpi', p.code === 0 && c.VERTICAL_MARGIN_SIZE === 0 && c.HEIGHT_TARGET_VIEWPORT === 720 &&
         [sa.SA_OFFSET_LEFTPIXELS, sa.SA_OFFSET_TOPPIXELS, sa.SA_WIDTHPIXELS, sa.SA_HEIGHTPIXELS].join() === '336,0,592,672' && c.REPORTED_SCREEN_DENSITY === 240, p.out);
     ok('card hidden: the summary and the overlay name the crop', p.sum.writes.crop === '1280x720:4,160,1270,560' &&
-        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560, 30 fps\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
+        /PATCHED \(240 dpi, card hidden, crop 1280x720:4,160,1270,560, 24 fps\)/.test(patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out));
     [[180, '1280x720:0,156,1280,564'], [200, '1280x720:0,156,1280,564'], [240, '1280x720:4,160,1270,560'], [300, '1280x720:46,196,1188,524'],
      [400, '1280x720:116,258,1048,462']].forEach(function (x) {
         var n = x[1].split(':')[1].split(',').map(Number);
@@ -428,11 +428,11 @@ if (selected('patcher')) (function patcherTests() {
     conf.DENSITIES.forEach(function (d) {
         conf.CARDS.forEach(function (cd) {
             var e = conf.edited(origText, conf.transform(origText, d, cd)), old = conf.edited(origText, conf.transform(origText, d, cd, true));
-            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 24 || conf.otherFile(conf.transform(origText, d, cd), origText)) every = false;
             if (!old || old.dpi !== d || old.card !== cd || old.fps !== null) every = false;
         });
     });
-    ok('every density and card is recognised and is the original\'s file, at 30 fps and as earlier releases wrote it (the frame rate as shipped)', every);
+    ok('every density and card is recognised and is the original\'s file, at 24 fps and as earlier releases wrote it (the frame rate as shipped)', every);
     var noRate = origText.replace(/("HIGH_1080P": \{[^}]*?)"FRAME_RATE": 60,\s*/, '$1');
     var nr = conf.check(noRate) === null && JSON.parse(noRate).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined ? conf.transform(noRate, 180, 'shown') : null;
     ok('a codec definition without FRAME_RATE: patched without one, recognised', nr !== null && JSON.parse(nr).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined &&
@@ -441,7 +441,7 @@ if (selected('patcher')) (function patcherTests() {
     conf.DENSITIES.forEach(function (d) {
         conf.CARDS.forEach(function (cd) {
             var w = conf.transform(origText, d, cd, false, true), e = conf.edited(origText, w);
-            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || e.wide !== true || conf.otherFile(w, origText) || conf.stockOriginal(w) !== origText) every = false;
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 24 || e.wide !== true || conf.otherFile(w, origText) || conf.stockOriginal(w) !== origText) every = false;
         });
     });
     ok('every density and card in the 1920x1080 stream is recognised as such, the original\'s file, put back from the shipped values', every);

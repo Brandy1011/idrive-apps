@@ -190,7 +190,7 @@ function build(o) {
      * mov [rbp-0x10],eax ; mov ecx,[rbp-0x10] ; call dispCfg, and between
      * the spill and the load the instructions the options name */
     label('info.fps');
-    if (o.fpsPatched) { b(0xb8, 30, 0, 0, 0); label('info.fps.in'); b(0x66, 0x90); } else { call('fpsGetter'); label('info.fps.in'); b(0x8b, 0x00); }
+    if (o.fpsPatched) { b(0xb8, 24, 0, 0, 0); label('info.fps.in'); b(0x66, 0x90); } else { call('fpsGetter'); label('info.fps.in'); b(0x8b, 0x00); }
     if (o.fpsRegister) b(0x89, 0xc3, 0x90); else if (o.fpsRspRedZone) b(0x89, 0x44, 0x24, 0xf0);
     else if (o.fpsRsp) b(0x89, 0x44, 0x24, 0x10); else b(0x89, 0x45, 0xf0);
     if (o.fpsRestored) b(0x89, 0x5d, 0xf0);
