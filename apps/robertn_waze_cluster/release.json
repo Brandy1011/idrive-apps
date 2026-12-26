@@ -1,7 +1,7 @@
 {
   "build": "node tools/build.js",
   "requires": {
-    "waze-on-cluster": "0.20.7"
+    "waze-on-cluster": "0.20.8"
   },
   "uninstallable": true,
   "mguHmi": [

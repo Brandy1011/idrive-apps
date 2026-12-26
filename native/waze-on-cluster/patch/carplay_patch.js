@@ -187,7 +187,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1632, h: 656, mmw: 1992, mmh: 800 }; /* brandy fork: Meridian window 1632x656 at 1992x800mm (8x its ~249x100mm design physical size); rest upstream native */
+var RES_DEFAULT = { w: 1632, h: 656, mmw: 1632, mmh: 656 }; /* brandy fork: Meridian window 1632x656 at 1632x656mm (1px=1mm, 8x its 204x82mm design physical size, same pitch as proven 1104x488@1104x488mm); rest upstream native */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
