@@ -25,7 +25,7 @@
       "path": "tools/waze-on-cluster",
       "requires": {
         "mgu-deploy": "0.8.35",
-        "cluster-render": "0.11.1"
+        "cluster-render": "0.11.101"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -37,7 +37,7 @@
       "id": "cluster-render",
       "kind": "tool",
       "title": "Cluster renderer",
-      "version": "0.11.1",
+      "version": "0.11.101",
       "path": "tools/cluster-render",
       "requires": {
         "mgu-deploy": "0.4.0"
