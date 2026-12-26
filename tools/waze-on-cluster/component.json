@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.21.103",
+  "version": "0.21.104",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster",
   "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
@@ -65,7 +65,7 @@
       "path": "carplay_patch.js",
       "from": "files/carplay_patch.js",
       "mode": "0644",
-      "sha256": "388d5affd0b84ddcd84eec16b22ac709487660a54188481925a6d4905bb2a4ad"
+      "sha256": "9ed584a6e88f4b8f9c13efa1f1a6bee01430feacc10f1ebfcbd6ca7787109941"
     },
     {
       "path": "elf.js",
