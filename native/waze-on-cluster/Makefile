@@ -63,7 +63,7 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.c
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
-          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp \
+          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
           $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
 CR_SRC  = $(CR)/client/client.cpp $(CR)/client/protocol.cpp
@@ -82,9 +82,9 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
 		$(BUILD)/host/picture_pace_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test
-# The control socket (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
+# The control socket and the shared pictures (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
 # (make test-x86).
-LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
+LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test $(BUILD)/host/picture_share_test)
 CPP_TESTS += $(LINUX_TESTS)
 
 all: test
@@ -125,7 +125,7 @@ SLOW_TESTS = patchd_activate.coding patch aapd.socket aapd.hooks patchd_patch pa
 	journal_keep patchd_activate.install recovery_boot aapd_locate rollback_conf
 QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_write inmem logs patchd_hud mutation conf patchd_view \
 	patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
-	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
+	cinemo_view_locate logs_fw map_pictures cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
 NODE_RUNS = $(filter node-%,$(COMBINED))
 # Keep the long native checks off the tail of the combined suite.
@@ -194,7 +194,7 @@ run-%: $(BUILD)/host/%_test
 	$(BUILD)/host/$*_test
 
 run-linux: $(LINUX_TESTS)
-	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test: Linux only (make test-x86)')
+	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test, picture_share_test: Linux only (make test-x86)')
 
 run-kit:
 	$(MAKE) $(KIT_MAKE) woc-kit-runs
@@ -283,6 +283,7 @@ $(eval $(call host_test,rtp_h264,test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal
 $(eval $(call host_test,udp_probe,test/udp_probe_test.cpp src/framing_probe.cpp))
 $(eval $(call host_test,stream_health,test/stream_health_test.cpp src/stream_health.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,refused,test/refused_test.cpp src/refused.cpp src/control.cpp $(CR)/src/config.cpp $(CR)/src/log.cpp))
+$(eval $(call host_test,picture_share,test/picture_share_test.cpp src/picture_share.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,guide_setting,test/guide_setting_test.cpp src/guide_setting.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,turn_card,test/turn_card_test.cpp $(CARD_SRC) src/turn_card_setting.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,guidance_hook,test/guidance_hook_test.cpp src/guidance_hook.cpp src/route_box.cpp))

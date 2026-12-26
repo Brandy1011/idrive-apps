@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.1
+
+On iDrive 7, the map can still appear when the instrument cluster refuses
+a different panel and a display reply is missing or delayed.
+
 ## 0.11.0
 
 An app that hosts the map can name the place for its turn card there, and the

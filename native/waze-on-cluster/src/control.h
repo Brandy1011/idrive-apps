@@ -16,9 +16,11 @@
  *                  the navigation does not guide, card_choice.h); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
- *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,
+ *                   "hud_width_pct":...,"hud_max_pct":...,"hud_x":...,"hud_y":...,"hud_room_x":...,"hud_room_y":...,"hud_keep_shown":0|1,
  *                   "turn_card":"off"|"bottom"|"top","carplay_card":0|1}
- *                  carplay_card only when the phone's full layout is available; 1 turns the overlay off
+ *                  carplay_card only when the phone's full layout is available; 1 turns the overlay off;
+ *                  hud_max_pct, the widest HUD map size, once the cluster renderer has said which HUD it is;
+ *                  hud_room_x/y, how far the HUD map can move from its centre each way, once it is placed
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

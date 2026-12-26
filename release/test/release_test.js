@@ -312,7 +312,7 @@ test('this repository\'s release/texts name its components, every language each'
 function versionRepo() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-rel-ver-'));
     fs.mkdirSync(path.join(root, 'apps'));
-    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
         .concat(args), { cwd: root, encoding: 'utf8' }).trim();
     const a = fixtureTool(root, Object.assign({}, FIXTURE, { id: 'a', version: '1.0.0', requires: undefined }));
     fs.writeFileSync(path.join(a, 'CHANGELOG.md'), '# Changelog\n\n## 1.0.0\n\nFirst.\n');
@@ -499,8 +499,7 @@ test('writePlan: regex metacharacters in a required component id match literally
     const r = versionRepo();
     const dot = fixtureTool(r.root, Object.assign({}, FIXTURE, { id: 'a.x', version: '1.0.0', requires: undefined }));
     fs.writeFileSync(path.join(dot, 'CHANGELOG.md'), '# Changelog\n\n## 1.0.0\n\nFirst.\n');
-    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
-        .concat(args), { cwd: r.root, encoding: 'utf8' }).trim();
+    const { g } = r;
     g(['add', '.']);
     g(['commit', '-q', '-m', 'add a.x']);
     g(['tag', 'a.x@1.0.0']);

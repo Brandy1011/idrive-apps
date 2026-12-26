@@ -187,7 +187,8 @@ std::vector<uint8_t> content_request(uint64_t client, const ContentId2 &c);  // 
 std::vector<uint8_t> map_request(uint64_t client, const ContentId2 &c, uint32_t contentClass,
                                  uint64_t slotId);
 std::vector<uint8_t> heartbeat(uint64_t client, uint32_t counter, uint64_t timestamp);
-bool status_reply(const uint8_t *p, size_t n, uint32_t &status);
+bool status_reply(vsomeip::message_type_e type, vsomeip::return_code_e code, const uint8_t *p, size_t n,
+                  uint32_t &status, std::string &text);
 bool fetch_status_change(const uint8_t *p, size_t n, ContentId2 &c, uint32_t &status);
 bool map_status_change(const uint8_t *p, size_t n, ContentId2 &c, MapStatusTransition &t);
 bool slot_status_change(const uint8_t *p, size_t n, std::vector<SlotStatus2> &slots);
@@ -208,10 +209,10 @@ public:
     std::function<void(const std::vector<SlotStatus2> &)> onSlots;
     std::function<void(const ContentId2 &, const MapStatusTransition &)> onMapStatus;
     std::function<void(const ContentId2 &, uint32_t fetchStatus)> onFetchStatus;
-    // The reply to fetch/map/unmap/unfetch, by method id (kReqFetchContent,
-    // ...). ok is false for a SOME/IP error or malformed reply; status is
-    // the EDcsm2Status otherwise.
-    std::function<void(vsomeip::method_t request, bool ok, uint32_t status)> onReply;
+    // The reply to fetch/map/unmap/unfetch, by method and SOME/IP session.
+    // text names the EDcsm2Status or, when ok is false, the transport or decoding error.
+    std::function<void(vsomeip::method_t method, uint16_t session, bool ok, uint32_t status,
+                       const std::string &text)> onReply;
     // A notification that did not decode: one of the three events with a
     // payload its decoder (wire::) refuses, or another event id. p and n are
     // the payload, valid during the call.
@@ -240,19 +241,20 @@ public:
 
     // Requests sent while Dcsm2 is unavailable are dropped by vsomeip; wait
     // for onAvailability(true).
-    void fetch(const ContentId2 &c);
-    void map(const ContentId2 &c, uint32_t contentClass, uint64_t slotId);
-    void unmap(const ContentId2 &c);
+    // Reply-bearing requests return the session assigned by vsomeip.
+    uint16_t fetch(const ContentId2 &c);
+    uint16_t map(const ContentId2 &c, uint32_t contentClass, uint64_t slotId);
+    uint16_t unmap(const ContentId2 &c);
     // An unmap sent with another client's handle: the KOMBI unmaps that
     // client's content (DCSM.md "Taking over from the stock HMI").
-    void unmapAs(uint64_t clientHandle, const ContentId2 &c);
-    void unfetch(const ContentId2 &c);
+    uint16_t unmapAs(uint64_t clientHandle, const ContentId2 &c);
+    uint16_t unfetch(const ContentId2 &c);
     // Asks for slotStatusChange; sent automatically on availability.
     void requestSlotStatus();
 
 private:
     uint16_t send(vsomeip::method_t method, const uint8_t *data, size_t len, bool expectReply);
-    void send(vsomeip::method_t method, const std::vector<uint8_t> &payload, bool expectReply);
+    uint16_t send(vsomeip::method_t method, const std::vector<uint8_t> &payload, bool expectReply);
     void onMessage(const std::shared_ptr<vsomeip::message> &m);
     void onAvailable(bool available);
     void heartbeatLoop();

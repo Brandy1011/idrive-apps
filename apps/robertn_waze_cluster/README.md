@@ -98,7 +98,7 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 - **Map layouts: Applies at next phone connection:** an app you installed
   brought a map layout of its own; reconnect your phone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
-  the cluster is hidden while the map shows.
+  the cluster is hidden while the map shows. Not on iDrive 8.
 - **Turn card** puts the next manoeuvre, arrival time and time left **At
   the top** (the CarPlay default) or **Below the arrow**. The arrival time
   follows iDrive's 12-hour or 24-hour clock. Choose **Off** to hide this
@@ -127,8 +127,9 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 - **Keep HUD map over BMW's pop-ups:** unticked (the default), the map steps
   aside while BMW's pop-ups and lists show on the HUD (calls, Traffic
   Camera Information, the media source list). Ticked, it
-  stays. Unavailable on iDrive 8.
-- **Size** adjusts the map width from 30% to 85% of the HUD in steps of 5%.
+  stays. Not on iDrive 8.
+- **Size** adjusts the map width in steps of 5%: from 30% to 85% of the HUD on
+  iDrive 7, from 45% to 100% on iDrive 8.
 - **Move left**, **Move right**, **Move up** and **Move down** shift the
   map by 10 pixels per press. **Centre** resets its position and keeps
   the size you chose.
