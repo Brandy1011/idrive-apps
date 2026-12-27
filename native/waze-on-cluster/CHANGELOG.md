@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Maintenance update. Nothing changes in how the map works.
+
 ## 0.21.3
 
 Clear stale directions when Android Auto restarts. Keep map layout registration consistent when saving a layout fails.
