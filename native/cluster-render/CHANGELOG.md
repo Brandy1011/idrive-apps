@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.4
+
 Replacing a scene on iDrive 7 avoids an extra two-second pause on the cluster.
 
 ## 0.11.3
