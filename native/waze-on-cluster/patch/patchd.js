@@ -136,8 +136,10 @@
  *                                   (capture-reply to the asker; every client gets
  *                                   ev capture, also once a second)
  *   patchd -> app  {"ev":"status","state":...,"panel":...,"mode":...,"res":...,"safe":...,"reason":...,"carplay":...,
- *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...,"aa":...}
+ *                   "pending":...,"conflict":...,"built_in":...,"removable":...,"busy":...,"restart":...,"aa":...}
  *                    state: original | patched | unknown | busy | error
+ *                    built_in: a native map is possible even with the
+ *                    alternate display patch off
  *                    removable: Remove patch would change carplay now (a
  *                    patch of ours on disk, waiting for a restart or not);
  *                    aa.removable the same for aapd and aapd.conf
@@ -191,7 +193,7 @@
  *                    supported on this car (head unit: ...)"; a binary the
  *                    patcher cannot patch (an edit site not found or not
  *                    verified: "not patchable: ..."), one something else
- *                    modified, a cluster coding other than high_4_1
+ *                    modified, a cluster coding without a matching patch
  *                    (coding.js codingRefusal: "built in on this cluster
  *                    (...)" for ic_box_high and ic_box_mid, "not supported
  *                    on this car (kombi nicht_aktiv: ...)", "not supported

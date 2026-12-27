@@ -149,7 +149,8 @@ loc = L.locate(stock);
 check('coding 9 rejects a changed Wi-Fi check or unrelated predicate and reports the failed check', function () {
     env.coding(9);
     var image = S.build({ alternate: true });
-    [[image.at.load + 39, 'unrecognised variant or Wi-Fi check'], [image.at.handler + 1, 'refusal path does not call the check'],
+    [[image.at.load + 39, 'unrecognised 5 GHz branch'], [image.at.load + 55, 'unrecognised hardware 2 branch'],
+     [image.at.handler + 1, 'refusal path does not call the check'],
      [image.at.load + 3, 'expected one provisioning check, found 0']].forEach(function (t) {
         var changed = Buffer.from(image.buf);
         changed[t[0]] ^= 1;

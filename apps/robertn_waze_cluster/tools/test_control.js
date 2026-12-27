@@ -743,6 +743,9 @@ test('iDrive 8: the HUD map chosen beside the cluster\'s own map, sized from 45 
         c.mapText() === 'Cluster map: Waiting for the phone');
     render.announce('native', 'Shown by the cluster');
     await until('native stream without a patch', () => c.mapText() === 'Cluster map: Shown by the cluster');
+    patch._broadcast({ ev: 'status', state: 'original', built_in: true, conflict: 'not patchable: variant not found' });
+    await until('native despite a patch conflict', () => c.patchStatus.conflict && c.canChooseShownOn() &&
+        c.mapText() === 'Cluster map: Shown by the cluster');
     c.showOn('off');
     c.showOn('hud');
     assert.strictEqual(c.shownOn(), 'cluster');

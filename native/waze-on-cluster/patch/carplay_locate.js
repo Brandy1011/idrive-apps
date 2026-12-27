@@ -349,21 +349,28 @@ var GATE = [[0x83, 0xfe, 0x01, 0x0f, 0x96, 0xc0], [0x83, 0xff, 0x01, 0x0f, 0x96,
  * Verify both paths after the load: hardware 2 tests the variant alone,
  * the other path also tests the 5 GHz flag. Both return via the same exit. */
 function locateAlternate(im, str, refs) {
+    function fail(why) { return { ok: false, reason: 'alternate display: ' + why }; }
     var caller = funcOfString(im, refs, str.noAlt, NAMES.noAlt[2]);
     if (caller.err) return { ok: false, reason: caller.err };
     var buf = im.buf, hits = scan(buf, im.exec.off, im.exec.end,
         [0x83, 0xbf, 0x28, 4, 0, 0, 2, 0x0f, 0xb6, 0x87, 0x10, 1, 0, 0, 0x74, 0x2c, 0x84, 0xc0, 0x75, 0x18]);
-    if (hits.length !== 1) return { ok: false, reason: 'alternate display: expected one provisioning check, found ' + hits.length };
+    if (hits.length !== 1) return fail('expected one provisioning check, found ' + hits.length);
     var at = hits[0], site = at + 7, fn = im.func(at);
-    if (!fn || at + 70 > fn.end || at - fn.off > 0x40 ||
-        !scan(buf, at + 44, at + 58, GATE[0].concat([0x22, 0x87, 0x1e, 4, 0, 0, 0xeb, 0xda])).length ||
-        !scan(buf, at + 60, at + 70, [0x83, 0xfe, 1, 0x0f, 0x96, 0xc2, 0x21, 0xd0, 0xeb, 0xce]).length)
-        return { ok: false, reason: 'alternate display: unrecognised variant or Wi-Fi check' };
-    var ins = linear(buf, fn.off, fn.end), calls = linear(buf, caller.off, caller.end);
-    if (!ins || !ins.some(function (x) { return x.at === at; }) || im.branchesInto(site, site + 6, true).length)
-        return { ok: false, reason: 'alternate display: unsafe provisioning load' };
-    if (!calls || !calls.some(function (x) { return x.i.kind === 'call' && x.i.to === fn.off; }))
-        return { ok: false, reason: 'alternate display: refusal path does not call the check' };
+    if (!fn) return fail('provisioning check outside the function table');
+    if (at + 70 > fn.end) return fail('provisioning check crosses the function boundary');
+    if (at - fn.off > 0x40) return fail('provisioning check too far from the function entry');
+    if (!scan(buf, at + 44, at + 58, GATE[0].concat([0x22, 0x87, 0x1e, 4, 0, 0, 0xeb, 0xda])).length)
+        return fail('unrecognised 5 GHz branch');
+    if (!scan(buf, at + 60, at + 70, [0x83, 0xfe, 1, 0x0f, 0x96, 0xc2, 0x21, 0xd0, 0xeb, 0xce]).length)
+        return fail('unrecognised hardware 2 branch');
+    var ins = linear(buf, fn.off, fn.end);
+    if (!ins) return fail('provisioning function not decoded');
+    if (!ins.some(function (x) { return x.at === at; })) return fail('hardware comparison not at an instruction');
+    if (im.branchesInto(site, site + 6, true).length) return fail('branch into the provisioning load');
+    var calls = linear(buf, caller.off, caller.end);
+    if (!calls) return fail('refusal function not decoded');
+    if (!calls.some(function (x) { return x.i.kind === 'call' && x.i.to === fn.off; }))
+        return fail('refusal path does not call the check');
     return { ok: true, site: site, len: 7 };
 }
 

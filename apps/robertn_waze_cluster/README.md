@@ -252,6 +252,7 @@ disconnected to keep the private download address out of the image.
 | General and display selection | ![](docs/id8-main-general.png) |
 | HUD size at 75% | ![](docs/id8-main-hud.png) |
 | CarPlay and Android Auto on a cluster with built-in support | ![](docs/id8-main-carplay.png) |
+| CarPlay with the high cluster display patch | ![](docs/id8-main-carplay-patched.png) |
 | Logs | ![](docs/id8-logs-page.png) |
 
 ### iDrive 7 settings previews
