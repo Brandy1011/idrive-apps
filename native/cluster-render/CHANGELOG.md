@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.5
+
 - Keep a single set of gauges when the example reconnects during startup.
 
 ## 0.11.4

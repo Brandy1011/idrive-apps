@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.5
+
 - Ignore invalid numbers for the size and position of the head-up display map. Report the current connection or settings error after reconnecting and clear it after a successful retry.
 
 ## 0.21.4
