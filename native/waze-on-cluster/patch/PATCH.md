@@ -857,8 +857,10 @@ The replacement load preserves the hardware comparison's flags, the
 IC_HIGH/IC_MID test and the MGU21 check for a 5G Wi-Fi channel. It
 leaves the stored settings, variant table and AVB destination alone.
 The locator requires a unique provisioning check, verifies both branches
-and checks that the function logging the alternate-display refusal calls
-this predicate. The plan records coding 9 so recovery can detect a recode.
+and checks that the refusal logger and the display builder both call
+this predicate. The builder branches on its result and is called before
+`ConfigCollector::setupDisplaysConfiguration`. The plan records coding 9
+so recovery can detect a recode.
 The daemon reports `built_in` separately from patch availability so the
 map row can follow the native stream even after removal.
 

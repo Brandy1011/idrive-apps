@@ -127,6 +127,7 @@ var NAMES = {
         'resolution: ICSafeAreaProvider'],
     store: ['ICSafeAreaProvider::storeICParameters()', /^void (?:\w+::)*ICSafeAreaProvider::storeICParameters\(\)$/, 'resolution: storeICParameters'],
     confPath: ['/etc/carplay.conf', /^\/etc\/carplay\.conf$/, 'resolution: /etc/carplay.conf'],
+    setup: ['ConfigCollector::setupDisplaysConfiguration(', /^void (?:\w+::)*ConfigCollector::setupDisplaysConfiguration\(/, 'alternate display: setupDisplaysConfiguration'],
     noAlt: ['Head-Unit does not support Alternate Displays feature.', /^Head-Unit does not support Alternate Displays feature\.$/, 'alternate display: refusal'],
     avbBase: ['avb://media_transport.avb_streaming.15', /^avb:\/\/media_transport\.avb_streaming\.15$/, 'sink: AVB stream 15 base URL'],
 };
@@ -371,6 +372,26 @@ function locateAlternate(im, str, refs) {
     if (!calls) return fail('refusal function not decoded');
     if (!calls.some(function (x) { return x.i.kind === 'call' && x.i.to === fn.off; }))
         return fail('refusal path does not call the check');
+    /* ConfigCollector calls the builder just before its display setup,
+     * with two other configuration calls in between on 23.12.3. */
+    var setup = funcOfString(im, refs, str.setup, NAMES.setup[2]);
+    if (setup.err) return { ok: false, reason: setup.err };
+    var users = im.callers(setup.off);
+    if (users.length !== 1) return fail('expected one display setup call, found ' + users.length);
+    var parent = im.func(users[0]), before = parent && linear(buf, parent.off, users[0]);
+    if (!before) return fail('display setup caller not decoded');
+    var builders = before.filter(function (x) { return x.i.kind === 'call'; }).slice(-3).filter(function (x) {
+        var f = im.func(x.i.to);
+        if (!f || f.off !== x.i.to || f.off === caller.off) return false;
+        var body = linear(buf, f.off, f.end);
+        return body && body.some(function (y, k) {
+            if (y.i.kind !== 'call' || y.i.to !== fn.off) return false;
+            var p = y.at + y.i.len, jne = body[k + 2];
+            return jne && buf[p] === 0x84 && buf[p + 1] === 0xc0 && buf[jne.at] === 0x75 &&
+                jne.i.to > jne.at + jne.i.len && body.some(function (z) { return z.at === jne.i.to; });
+        });
+    });
+    if (builders.length !== 1) return fail(builders.length ? 'ambiguous display builder' : 'display builder does not branch on the check');
     return { ok: true, site: site, len: 7 };
 }
 

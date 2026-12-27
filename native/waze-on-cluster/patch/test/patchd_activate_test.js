@@ -1146,6 +1146,26 @@ async function coding() {
         headUnit.coding(7);
     }
 
+    ENV.WOC_MAINAPP21 = dir;
+    for (var from of [7, 9]) {
+        var to = from === 7 ? 9 : 7;
+        headUnit.coding(from);
+        fresh(require('./synthetic_carplay_conf.js').build({ alternate: true }).buf);
+        hook('activate');
+        headUnitStart();
+        headUnit.coding(to);
+        st = await daemonStatus();
+        ok('iDrive 8 recoded from ' + from + ' to ' + to + ': the running plan needs the other edit',
+            mem() === 'patched' && st.state === 'unknown' && !st.pending && st.removable &&
+            st.conflict === 'in-memory plan unusable: planned for ' + headUnit.NAMES[from] + ', the car reads ' + headUnit.NAMES[to], JSON.stringify(st));
+        hook('activate');
+        headUnitStart();
+        st = await daemonStatus();
+        ok('iDrive 8 planned for ' + to + ': patched', rec().coding === to && st.state === 'patched' && !st.conflict, JSON.stringify(st));
+    }
+    delete ENV.WOC_MAINAPP21;
+    headUnit.coding(7);
+
     /* An earlier release's patch of the file on a car coded otherwise
      * (its install's, recorded proven or on trial, or CarPlay's Patch
      * button's, unproven): put back as it ships, our backup dropped, nothing

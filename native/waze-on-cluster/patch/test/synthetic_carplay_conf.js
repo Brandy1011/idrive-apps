@@ -75,6 +75,10 @@ function build(o) {
         b(0x90, 0x90);
         label('variant'); b(0x83, 0xfe, 1, 0x0f, 0x96, 0xc2, 0x21, 0xd0, 0xeb); rel('exit', 1);
         fn('handler'); call('check'); lea(0x48, 0x35, 's.refusal'); b(0xc3);
+        fn('builder'); call('check'); b(0x84, 0xc0, 0x75, 1, 0xc3, 0xc3);
+        fn('setup'); lea(0x48, 0x35, 's.setup'); b(0xc3);
+        fn('collect'); call('builder'); call('setup'); b(0xc3);
+        str('s.setup', 'void base::config::ConfigCollector::setupDisplaysConfiguration(utils::cinemo::CinemoCarPlayInfoWrapper::Ptr&)');
         str('s.refusal', 'Head-Unit does not support Alternate Displays feature.');
     }
     fn('last'); b(0xc3);
@@ -102,7 +106,8 @@ function build(o) {
         at: {
             id: buf.toString('hex', note + 16, note + 36),
             slot: labels['conv.table'] + 28, slotVa: va(labels['conv.table'] + 28),
-            load: labels.load, handler: labels.handler, ctor: labels.ctor, store: labels.store, avb: labels['s.avb'],
+            load: labels.load, handler: labels.handler, builder: labels.builder, collect: labels.collect,
+            ctor: labels.ctor, store: labels.store, avb: labels['s.avb'],
         },
     };
 }

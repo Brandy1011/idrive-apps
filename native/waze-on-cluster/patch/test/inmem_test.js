@@ -367,6 +367,39 @@ test('the boot step leaves a file holding our earlier patch and another change a
     try { fs.unlinkSync(T + '.woc-orig'); fs.unlinkSync(T + '.woc-orig.json'); fs.unlinkSync(T + '.woc-patch.json'); } catch (e) {}
 }, true);
 
+test('late iDrive 8 coding on every boot: the same alternate-display plan is turned off after three failures', async () => {
+    const main = process.env.WOC_MAINAPP21;
+    process.env.WOC_MAINAPP21 = dir;
+    try {
+        hu.coding(9);
+        fs.writeFileSync(T, require('./synthetic_carplay_conf.js').build({ alternate: true }).buf);
+        const first = await plan();
+        assert.deepStrictEqual(first.edits, ['alternate']);
+        fs.writeFileSync(process.env.WOC_RECOVERY_STATE, '{}');
+        assert.strictEqual((await decide(rec('start'))).action, 'armed');
+        for (let n = 1; n <= 3; n++) {
+            const st = state();
+            st.arm.crashes = 1;
+            fs.writeFileSync(process.env.WOC_RECOVERY_STATE, JSON.stringify(st));
+            hu.coding(null);
+            assert(await new Promise(resolve => recovery.codingMoved('carplay', resolve)));
+            assert(!inmem.armed('carplay'));
+            hu.coding(9);
+            assert(await new Promise(resolve => recovery.retryPlan('carplay', resolve)));
+            assert.strictEqual(inmem.current('carplay').planSha256, first.planSha256);
+            const result = await decide(rec('late-' + n));
+            assert.strictEqual(result.fails, n);
+            assert.strictEqual(result.action, n === 3 ? 'restored' : 'armed');
+        }
+        assert.strictEqual(inmem.readRecord('carplay').by, 'recovery');
+        assert(!inmem.armed('carplay'));
+    } finally {
+        if (main === undefined) delete process.env.WOC_MAINAPP21;
+        else process.env.WOC_MAINAPP21 = main;
+        hu.coding(7);
+    }
+});
+
 test('an aa-layouts line: read with its numbers, once; malformed ones refuse the plan; records v 6 and v 7 read', async () => {
     const head = 'wocplan 1\nbuild-id 01\nedit e 10 00 01\n', nums = Array(inmem.AA_LAYOUTS_NUMS).fill('1f').join(' ');
     const line = 'aa-layouts /var/opt/l /run/l /run/v.sock 523deb44 ' + nums + '\n';

@@ -1103,7 +1103,7 @@ function readState(cb, fresh, low) {
         if (pending) { state = 'unknown'; mode = null; reason = pending.reason; carplay = 'deferred'; }
         var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, safeDefault: es.safeDefault, mapurl: mapurl, reason: reason, carplay: carplay,
                         pending: pending ? pending.action || 'apply' : null, pendingBy: pending ? pending.by : null,
-                        conflict: conflict, codingConflict: cc, builtIn: builtIn, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
+                        conflict: conflict, codingConflict: cc, coding: coding, builtIn: builtIn, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
                         otherBuild: !!other, replaced: replaced,
                         ours: es.ours, foreign: foreign, unreadable: !!(err && !text),
                         complete: !err && /^end:\s+complete$/m.test(text), _pid: 0 };
@@ -1178,7 +1178,13 @@ function inmemOverlay(t, st, low, cb) {
             st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : st.codingConflict || foreignStart(t);
             var res = inmem.result(t.name);
             var running = runsPatch(t, pid, mem);
-            if (!running && !inmem.armed(t.name)) {
+            /* On iDrive 8 both codings are supported, but they need
+             * different edits even if the old plan is still running. */
+            var planned = t === CP && require('./coding.js').plannedFor(cur);
+            if (planned && !st.conflict && st.coding && planned !== st.coding) {
+                st.state = 'unknown'; st.mode = null; st.reason = null; st[t.svc] = null; st.pending = null;
+                st.conflict = 'in-memory plan unusable: planned for ' + planned + ', the car reads ' + st.coding;
+            } else if (!running && !inmem.armed(t.name)) {
                 /* Planned but not armed (the library or the unit's user
                  * missing, /run not writable): the next start runs stock,
                  * and the next head-unit start tries again. */

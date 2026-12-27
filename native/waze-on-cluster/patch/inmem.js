@@ -305,12 +305,13 @@ function adopt(name) {
  * watcher at the next head-unit start, the Patch button) plans it.
  * failed: a plan was tried and failed (why is its error), as opposed to
  * one only waiting to be planned. */
-function planFailed(name, args, why, failed) {
+function planFailed(name, args, why, failed, previousPlanSha256) {
     var t = TARGETS[name], p = paths(name);
     /* A plan left that cannot be removed is never used: the record names no plan. */
     try { fs.unlinkSync(p.plan); } catch (e) {}
     ensureDir(STATE_DIR);
     writeWhole(p.record, JSON.stringify({ v: 1, enabled: true, needsPlan: true, target: t.target, args: args, error: why, failed: failed === true, build: buildOf(t.target),
+        previousPlanSha256: previousPlanSha256,
         at: new Date().toISOString() }) + '\n');
 }
 

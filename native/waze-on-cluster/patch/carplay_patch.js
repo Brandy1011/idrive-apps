@@ -525,7 +525,7 @@ function cmdStatus(target, kombiDir) {
 
 /* Where each edit sits and how it reads, and whether the patcher can patch
  * this build. Read-only. */
-function cmdProbe(target) {
+function cmdProbe(target, kombiDir) {
     var buf = readTarget(target), c = classifyInstalled(buf), loc = c.loc;
     header(target, buf, c);
     if (!c.ok) { line('patchable', 'no — ' + c.reason); return; }
@@ -548,6 +548,10 @@ function cmdProbe(target) {
     EDITS.concat(OPTIONAL).forEach(function (e) { line(e, (at[e] || '') + describe(e, c[e])); });
     var bad = unrecognised(c), refusal = displayRefusal(c);
     if (refusal) bad.unshift(refusal);
+    if (loc.alternate) {
+        line('alternate', loc.alternate.ok ? 'load ' + hex(loc.alternate.site) : loc.alternate.reason);
+        if (!loc.alternate.ok && alternateDisplay(c, coding.readSettled(kombiDir))) bad.unshift(loc.alternate.reason);
+    }
     line('patchable', bad.length ? 'no — ' + bad.join('; ') : 'yes');
 }
 
@@ -1119,7 +1123,7 @@ function main() {
     var cmd = a._[0];
     var target = a.target || '/usr/bin/carplay';
     if (cmd === 'status') { cmdStatus(target, a.kombi); line('end', 'complete'); }
-    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay');
+    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay', a.kombi);
     else if (cmd === 'revert') cmdRevert(target, a.yes, a.force, a.dropBackup);
     else if (cmd === 'verify') cmdVerify(target);
     else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out);

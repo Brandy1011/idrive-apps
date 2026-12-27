@@ -150,6 +150,10 @@ check('coding 9 rejects a changed Wi-Fi check or unrelated predicate and reports
     env.coding(9);
     var image = S.build({ alternate: true });
     [[image.at.load + 39, 'unrecognised 5 GHz branch'], [image.at.load + 55, 'unrecognised hardware 2 branch'],
+     [image.at.builder + 1, 'display builder does not branch on the check'],
+     [image.at.builder + 7, 'display builder does not branch on the check'],
+     [image.at.builder + 8, 'display builder does not branch on the check'],
+     [image.at.collect + 1, 'display builder does not branch on the check'],
      [image.at.handler + 1, 'refusal path does not call the check'],
      [image.at.load + 3, 'expected one provisioning check, found 0']].forEach(function (t) {
         var changed = Buffer.from(image.buf);
@@ -160,6 +164,8 @@ check('coding 9 rejects a changed Wi-Fi check or unrelated predicate and reports
         assert.strictEqual(report.patchable, false);
         assert.strictEqual(report.reasons.alternate, 'alternate display: ' + t[1]);
         assert(!/^alternate:/m.test(status));
+        var probe = patcher(['probe', process.env.WOC_CARPLAY]).out;
+        assert(probe.includes('patchable: no — ' + report.reasons.alternate), probe);
         var r = plan();
         assert.strictEqual(r.code, 1);
         assert(!fs.existsSync(r.plan));
@@ -178,6 +184,8 @@ check('coding 9 enables the alternate display alone and retains BMW geometry and
         fs.writeFileSync(process.env.WOC_CARPLAY, buf);
         var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
         assert(/^alternate:\s+ORIGINAL$/m.test(status), status);
+        var probe = patcher(['probe', process.env.WOC_CARPLAY]).out;
+        assert(/^alternate:\s+load 0x/m.test(probe) && /^patchable: yes$/m.test(probe), probe);
         assert.strictEqual(require('../patch_report.js').parse(status).edits.alternate, 'applied');
         var r = plan();
         assert.strictEqual(r.code, 0, r.err);
