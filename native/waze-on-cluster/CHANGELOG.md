@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep saved display settings intact when a control message is incomplete. Report the current connection or settings error after reconnecting and clear it after a successful retry.
+- Ignore invalid numbers for the size and position of the head-up display map. Report the current connection or settings error after reconnecting and clear it after a successful retry.
 
 ## 0.21.4
 
