@@ -44,6 +44,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include "rtti.h"
@@ -168,6 +169,13 @@ EXPORT int CinemoCreateAndroidAuto(void **out) {
     void **obj = calloc(1, 0x100);
     if (!obj) return -1;
     obj[0] = aa_vt + 2;
+    const char *kind = getenv("WOC_TEST_AAL");
+    if (kind && !strcmp(kind, "nohead")) {
+        /* SetCallbacks must remain callable even with an unreadable RTTI header. */
+        char *pages = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (pages == MAP_FAILED || mprotect(pages, 4096, PROT_NONE) != 0) return -1;
+        obj[0] = memcpy(pages + 4096, aa_vt + 2, AA_SLOTS * sizeof(void *));
+    }
     *out = obj;
     return 0;
 }

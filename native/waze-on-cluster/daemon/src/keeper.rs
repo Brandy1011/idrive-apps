@@ -71,6 +71,7 @@ use crate::sys::*;
 
 const FILES: usize = 10;
 const FILE_MAX: usize = 384 * 1024;
+const INPUT_MAX: usize = 64 * 1024;
 const LINE_MAX: usize = 1024;
 const RATE: f64 = 256.0 * 1024.0;
 const PENDING_MAX: usize = 256 * 1024;
@@ -1201,7 +1202,7 @@ fn run(k: &mut K, lp: &mut Lp<K>, follow: bool, mut on_entry: OnEntry, ended: En
     }
     args.extend(["+", "_PID=1", "+", "_TRANSPORT=kernel"].iter().map(|s| s.to_string()));
     let o = ExecOpts {
-        out_line_max: 64 * LINE_MAX,
+        out_line_max: INPUT_MAX,
         on_out_line: Some(Box::new(move |k: &mut K, lp: &mut Lp<K>, l: &[u8]| {
             if let Some(e) = Json::parse(&utf8(l)) {
                 if e.truthy() {

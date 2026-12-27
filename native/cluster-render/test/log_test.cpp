@@ -4,7 +4,7 @@
  * format; the start line; every line with its time and level; a line that
  * would pass the cap renames the file to .1 and starts a new one, a second
  * rotation replaces .1, and the two together stay within twice the cap; the
- * file is appended to across opens; no descriptor stays open between lines,
+ * file is appended to across opens. No descriptor stays open after a flush,
  * rotation included; a file system that is read-only (open, rename) or full
  * (write, a short write) drops the line without a word and the next line
  * writes again; a path that cannot be opened is one warning and logging goes
@@ -165,7 +165,7 @@ int main()
                                                  stamped(l[2], 'W') && l[2].substr(26) == "careful" &&
                                                  stamped(l[3], 'E') && l[3].substr(26) == "broken");
     ok("no .1 yet", file_size(old) < 0);
-    ok("no descriptor stays open between lines", open_fds() == fds && !fd_on(path));
+    ok("no descriptor stays open after a flush", open_fds() == fds && !fd_on(path));
 
     /* 26 + 40 + 1 = 67 bytes a line */
     const std::string pad(40, 'a');

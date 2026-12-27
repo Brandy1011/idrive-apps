@@ -189,7 +189,7 @@ async function main() {
     await sleep(10);
     assert.strictEqual(t.s.current(), null);
     assert.deepStrictEqual([t.logs, run.calls, t.changes, t.samples], [[], [], 0, 0]);
-    assert.deepStrictEqual(t.state(), { at: t.state().at, carplay: false, band: null, iface: null, freq: null, rate: null,
+    assert.deepStrictEqual(t.state(), { at: new Date(t.now).toISOString(), carplay: false, band: null, iface: null, freq: null, rate: null,
         reason: 'no CarPlay session', rates: {} });
     console.log('ok   no CarPlay: band unknown, no D-Bus call, nothing logged, the state file says why');
 

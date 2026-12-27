@@ -494,22 +494,27 @@ test('recmgr\'s list older than the boot (btime): a crash turns the patch off an
     assert(w.record().enabled === false);
 }, { recmgr: 'btime' });
 
-test('the state lock held by a live process is taken over after 2 s, by a dead one at once; the crash is counted either way', async (w) => {
-    w.inmem({ proven: true, trial: false });
-    w.runs('carplay', 'run-1', 4001);
-    w.start();
-    await w.probed();
-    await sleep(200);
-    const holder = cp.spawn('sleep', ['30']);
-    /* taken as a holder takes it: not while the watcher holds it */
-    await until(() => { try { fs.writeFileSync(w.p('shm', 'boot-recovery.json.lock'), String(holder.pid), { flag: 'wx' }); return true; } catch (e) { return false; } }, 5000, 'the lock');
-    w.ends('carplay', 'run-1', 4001, 'crash');
-    await until(() => { const s = w.state('carplay'); return s && s.arm && s.arm.crashes === 1; }, 8000, 'the crash counted');
-    await until(() => /boot-recovery\.json\.lock held by \d+ for 2000 ms: taken over/.test(w.out), 8000, 'the takeover logged');
-    holder.kill();
-    fs.writeFileSync(w.p('shm', 'aa-boot-recovery.json.lock'), '999999');
-    assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
-}, { recmgr: false });
+for (const live of [true, false]) {
+    const when = live ? 'a live process after 2 s' : 'a dead process at once';
+    test('the state lock taken over from ' + when + ' and the crash counted', async (w) => {
+        w.inmem({ proven: true, trial: false });
+        w.runs('carplay', 'run-1', 4001);
+        w.start();
+        await until(() => w.state('carplay').arm.ran, 5000, 'the run recorded');
+        const lock = w.p('shm', 'boot-recovery.json.lock');
+        const holder = live ? process.pid : cp.spawnSync('true').pid;
+        assert(holder > 0);
+        await until(() => {
+            try { fs.writeFileSync(lock, String(holder), { flag: 'wx' }); return true; }
+            catch (e) { if (e.code !== 'EEXIST') throw e; return false; }
+        }, 5000, 'the lock');
+        w.ends('carplay', 'run-1', 4001, 'crash');
+        await until(() => w.state('carplay').arm.crashes === 1, live ? 8000 : 1500, 'the crash counted');
+        assert.deepStrictEqual(await w.stop(), { code: 0, signal: null });
+        assert(!fs.existsSync(lock), 'state lock released');
+        assert.strictEqual(w.out.includes('boot-recovery.json.lock held by ' + holder + ' for 2000 ms: taken over'), live, w.out);
+    }, { recmgr: false });
+}
 
 test('the remount lock held by a live process defers recording the trial proven; a dead holder\'s lock is taken over', async (w) => {
     w.inmem({ proven: false, trial: true });
@@ -604,9 +609,7 @@ test('a start due while patchd holds the remount lock waits for it', async (w) =
 /* The native watcher only: killed outright, its boot decision's Node
  * process gets SIGTERM (it ends once no decision is under way), so a
  * restarted watcher never runs beside a leftover one (Linux). */
-async function starterDiesWithWatcher() {
-    if (!process.env.WOC_WATCHER || process.platform !== 'linux') return 'skipped (Linux, the native watcher)';
-    const impl = watcher.implementations().find((x) => x.name === 'native');
+async function starterDiesWithWatcher(impl) {
     const w = world(impl, {});
     const fake = w.p('fake-recovery.js'), pidFile = w.p('starter.pid'), term = w.p('starter.term');
     fs.writeFileSync(fake, 'var fs = require("fs"); fs.writeFileSync(' + JSON.stringify(pidFile) + ', String(process.pid));\n' +
@@ -617,7 +620,6 @@ async function starterDiesWithWatcher() {
     await until(() => fs.existsSync(pidFile), 5000, 'the starter');
     child.kill('SIGKILL');
     await until(() => fs.existsSync(term), 5000, 'the starter told to end');
-    return 'ok';
 }
 
 async function main() {
@@ -653,11 +655,20 @@ async function main() {
         if (error) failed++;
         console.log(error ? 'FAIL ' + c.name + '\n     ' + (error && error.stack) : 'ok   ' + c.name);
     }
-    if (!only) {
-        try { const r = await starterDiesWithWatcher(); console.log('ok   the boot decision\'s Node process ends with a watcher killed outright: ' + r); ran++; }
-        catch (e) { ran++; failed++; console.log('FAIL the boot decision\'s Node process ends with a watcher killed outright\n     ' + (e && e.stack)); }
+    const starter = "the boot decision's Node process ends with a watcher killed outright";
+    let skipped = 0;
+    if (!only || starter.includes(only)) {
+        const native = impls.find((x) => x.name === 'native');
+        if (!native || process.platform !== 'linux') {
+            console.log('SKIP ' + starter + ' (requires Linux and WOC_WATCHER)');
+            skipped++;
+        } else {
+            ran++;
+            try { await starterDiesWithWatcher(native); console.log('ok   ' + starter); }
+            catch (e) { failed++; console.log('FAIL ' + starter + '\n     ' + (e && e.stack)); }
+        }
     }
-    console.log(`${ran - failed}/${ran} passed`);
+    console.log(`${ran - failed}/${ran} passed, ${skipped} skipped`);
     process.exit(failed ? 1 : 0);
 }
 

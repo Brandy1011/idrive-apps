@@ -909,7 +909,7 @@ function statKey(files) {
 function statusStatKey(t) {
     var ip = inmem.paths(t.name);
     var files = [t.target, t.target + '.woc-orig', record.recordPath(t.target), t.pending,
-        ip.record, ip.plan, ip.env, ip.result, ip.err];
+        ip.record, ip.plan, ip.env, ip.result, ip.armError];
     if (t === AA) {
         files.push(AAPD_CONF, AAPD_CONF + '.woc-orig', AA_DPI_FILE, AA_CARD_FILE, AA_CROP_ENV);
         if (ip.copies && ip.copies[0]) files.push(ip.copies[0].state, ip.copies[0].run);
@@ -3220,6 +3220,7 @@ function handle(line, sock) {
                 operate('aa', 'applying', aaEnable);
                 return;
             }
+            aaError = null;
             idle();
         }, true);
     }

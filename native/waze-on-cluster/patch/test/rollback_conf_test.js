@@ -44,9 +44,20 @@ if (list === null) { process.stdout.write('SKIP: not in a git checkout\n'); proc
 /* none, or only those earlier_patcher.js fetched */
 if (list.indexOf('waze-on-cluster@0.5.0') < 0) { releaseTags.fetch('waze-on-cluster@*'); list = releaseTags.list() || []; }
 var RELEASES = list.map(function (t) { return t.slice('waze-on-cluster@'.length); }).filter(function (v) { return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmp);
-ok('every release from 0.5.0 to 0.10.9 is at hand', ['0.5.0', '0.10.7', '0.10.8', '0.10.9'].every(function (v) { return RELEASES.indexOf(v) >= 0; }),
-    RELEASES.join(' '));
-if (!RELEASES.length) process.exit(1);
+/* The changelog starts at 0.10.12. Some earlier patch numbers were never released. */
+var earlier = [
+    '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3',
+    '0.7.0', '0.7.1', '0.7.2', '0.7.3', '0.7.5', '0.7.6', '0.7.7', '0.7.8', '0.7.9', '0.7.11', '0.7.13',
+    '0.8.0', '0.8.1', '0.8.2', '0.8.3', '0.8.4', '0.8.5', '0.8.6', '0.8.7', '0.8.8',
+    '0.9.0', '0.9.1', '0.9.2', '0.9.3', '0.9.4', '0.9.5', '0.9.6', '0.9.7', '0.9.8', '0.9.9',
+    '0.9.10', '0.9.11', '0.9.12', '0.9.13', '0.9.14',
+    '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.10.7', '0.10.8', '0.10.9', '0.10.10', '0.10.11'
+];
+var changelog = fs.readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8');
+var published = Array.from(changelog.matchAll(/^## (\d+\.\d+\.\d+)$/gm), function (m) { return m[1]; });
+var missing = earlier.concat(published).filter(function (v) { return !RELEASES.includes(v); });
+ok('every release tag is at hand', !missing.length, 'missing ' + missing.join(' '));
+if (missing.length) process.exit(1);
 
 /* A conf's lines as Config::load reads them: [key, value] or [null, line]
  * for one without '='. */
@@ -125,21 +136,24 @@ var ENV = require('./patchd_env.js')(dir, {
 });
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-var hookCode = null;   /* the last hook's exit code */
-function hook(which) {
+function hook(which, expected = 0) {
     var r = require('./fast_cli.js').hook(which, ENV, 60000);
-    hookCode = r.status;
-    return (r.stdout || '') + (r.stderr || '');
+    var out = (r.stdout || '') + (r.stderr || '');
+    if (r.status !== expected) throw Error(which + ' exited with ' + (r.error || r.signal || r.status) + ': ' + out.slice(-300));
+    return out;
 }
 /* A head-unit start: patchd's daemon, up to its socket, then stopped. */
 async function boot() {
-    try { fs.unlinkSync(SOCK); } catch (e) {}
+    fs.rmSync(SOCK, { force: true });
     var c = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: 'ignore' });
-    for (var t = 0; t < 10000 && !fs.existsSync(SOCK); t += 50) await sleep(50);
-    var up = fs.existsSync(SOCK);
+    var exit = new Promise(function (r) { c.once('exit', r); });
+    for (var t = 0; t < 10000 && !fs.existsSync(SOCK) && c.exitCode === null && !c.signalCode; t += 50) await sleep(50);
+    if (c.exitCode !== null || c.signalCode) throw Error('patchd exited at startup: ' + (c.signalCode || c.exitCode));
+    var up = fs.existsSync(SOCK) && fs.statSync(SOCK).isSocket();
     c.kill('SIGKILL');
-    await new Promise(function (r) { if (c.exitCode !== null || c.signalCode) r(); else c.on('exit', r); });
-    return up ? '' : 'patchd did not come up';
+    await exit;
+    if (!up) throw Error('patchd did not create its socket');
+    return '';
 }
 var STEPS = {
     'an install or update': function () { return hook('activate'); },
@@ -217,10 +231,10 @@ var ON = 'hosted_vpp_scale = 1\nalways_packed = 1\n';
     fs.mkdirSync(LOCAL + '.tmp');
     var refusedDir = path.join(dir, 'refused');
     ENV.WOC_PATCH_SOCK = path.join(refusedDir, 'patch.sock');
-    out = hook('deactivate');
+    out = hook('deactivate', 1);
     ENV.WOC_PATCH_SOCK = SOCK;
     ok('the local conf cannot be written: the removal refused, the local conf as it was',
-        hookCode !== 0 && read(LOCAL) === LOCAL0 && /could not be moved/.test(out), hookCode + ' ' + out.slice(-300));
+        read(LOCAL) === LOCAL0 && /could not be moved/.test(out), out.slice(-300));
     fs.rmdirSync(LOCAL + '.tmp');
     /* The move cut short between its two writes (features.conf cannot be
      * written): the local conf is rewritten first, so every release starts

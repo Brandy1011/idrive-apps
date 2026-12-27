@@ -177,6 +177,21 @@ struct Raw {
         read_available<4096>(fd, in);
         return in;
     }
+    cr::Json event(const std::string &name)
+    {
+        read_available<4096>(fd, in);
+        size_t off = 0, used = 0, n = 0;
+        uint8_t type = 0;
+        const char *body = nullptr;
+        bool bad = false;
+        while (cr::next_message(in.data() + off, in.size() - off, &used, &type, &body, &n, &bad)) {
+            cr::Json j;
+            if (type == cr::kJson && cr::parse_json(std::string(body, n), &j) && j["ev"] == name)
+                return j;
+            off += used;
+        }
+        return {};
+    }
 };
 
 /* A mesh message body: header and then raw bytes as given. */
@@ -769,10 +784,10 @@ static void display_drops()
 static const int32_t kHeavyZ = 77;
 static const int64_t kKombiMs = 2000;
 
-static bool heavy_shown(Rig &r)
+static bool shown_at_z(Rig &r, int32_t z)
 {
     for (const Layer *l : r.svc->compositor().layers())
-        if (l->params.z == kHeavyZ && l->attached() && l->ready(r.now) &&
+        if (l->params.z == z && l->attached() && l->ready(r.now) &&
             r.svc->slots().status(l->target()).state == TargetState::Shown)
             return true;
     return false;
@@ -799,7 +814,7 @@ static int drive(Rig &r, int64_t ms, int64_t away_ms = 9000, int max_losses = 0,
         if (each)
             each();
         r.pump(50);
-        if (!r.port.up || !heavy_shown(r)) {
+        if (!r.port.up || !shown_at_z(r, kHeavyZ)) {
             since = -1;
             continue;
         }
@@ -906,6 +921,10 @@ static void loss_guard_hidden_waze()
 static void loss_guard_late_app()
 {
     Rig r;
+    TargetSpec hud;
+    hud.name = "hud"; hud.slot = 0x323; hud.scene_id = 0x010004f9; hud.width = 800; hud.height = 480;
+    r.sc.targets.push_back(hud);
+    r.start();
     cr::Client t("theme", r.path), l("late", r.path), w("waze", r.path);
     int64_t ready_at = -1;
     uint32_t ref = 0;
@@ -918,7 +937,7 @@ static void loss_guard_late_app()
     r.clients = {&t, &l, &w};
     r.pump(50);
     const int64_t start = r.now;
-    bool others = false;
+    bool others = false, drawing = false;
     const int losses = drive(r, 600000, 9000, 0, [&] {
         if (!others && r.now - start >= 30000) {
             others = true;
@@ -927,7 +946,10 @@ static void loss_guard_late_app()
         }
         if (l.connected() && !ref && ready_at >= 0 && r.now - ready_at >= 35000)
             ref = effect_on(l, "panel", kHeavyZ);
+        if (!drawing && ref)
+            drawing = shown_at_z(r, kHeavyZ) && shown_at_z(r, 2) && shown_at_z(r, 1);
     });
+    ok("late app: theme, waze and late all drawing before a loss", drawing && losses > 0);
     const std::string st = r.svc->server().status_text(r.now);
     ok(("late heavy app ahead of waze: late quarantined, waze and theme never struck (" + std::to_string(losses) +
         " losses)")
@@ -1116,7 +1138,7 @@ static void shader_pacing()
             "), the rest wait why")
                .c_str(),
            first >= 16 && first <= 26 && has(st, Compositor::kShaderWaitReason));
-        r.pump(8000);
+        r.pump(6500);
         ok(("  all shown within 60 x 125 ms (" + std::to_string(shown(ec)) + ")").c_str(), shown(ec) == 60);
 
         r.port.watchdog();
@@ -2056,8 +2078,11 @@ static void scene_sequence_ticks()
     r.gpu.no_sequences = true;
     cr::Client b("other", r.path);
     r.clients = {&a, &b};
+    Raw raw(r.path);
+    raw.send(R"({"op":"hello","app":"capabilities"})");
     r.pump(100);
-    ok("a display that cannot play sequences: the hello says scene_anim 0", !b.takes_scene_anim());
+    ok("a display that cannot play sequences: the hello says scene_anim 0",
+       b.connected() && !b.takes_scene_anim() && raw.event("hello")["scene_anim"] == "0");
 }
 
 static void scene_files()
@@ -4839,6 +4864,19 @@ static void hidden_host_across_targets()
        producer.hosts.count("map") && producer.hosts["map"].into == "hud" && producer.hosts["map"].shown);
 }
 
+static const FakeBuffer *visible_video(FakeGraph *g)
+{
+    if (!g)
+        return nullptr;
+    for (int q : g->visible())
+        for (const auto &texture : g->shown.quads.at(q).textures) {
+            const FakeBuffer &b = g->shown.buffers.at(texture.second);
+            if (b.f == TexFormat::R8)
+                return &b;
+        }
+    return nullptr;
+}
+
 /* fresh_ms gives way to the target: a held video with tiles left unwritten
  * under an opaque image (a frame that changed there while covered), the
  * image hidden while the target was off screen: on resume the video's
@@ -4896,21 +4934,33 @@ static void fresh_frames_give_way()
         return on;
     };
     const bool covered = e.target["panel"] == "shown" && image_drawn();
-    r.port.steal(r.sc.targets[1], kStock);
+    const TargetSpec &panel = r.sc.targets[1];
+    // Losing the slot entirely would upload the whole scene again before the uncover.
+    for (SlotInfo &row : r.port.table)
+        if (row.slot == panel.slot && row.content == panel.scene_id)
+            row.map_status = 3;
+    r.port.stock_map(panel.slot, kStock);
+    r.svc->slots().on_parked(panel.scene_id, r.now);
     c.frame(vid, f3.data(), f3.size(), 3);
     r.pump(1000);
     cr::LayerOptions hidden = il;
     hidden.visible = false;
     cover.set(img, hidden);
     r.pump(200);
-    r.port.stock_unmap(0x203, kStock);
+    const FakeBuffer *parked = visible_video(r.gpu.graph("panel"));
+    const size_t under = 128 * 1088 + 128, outside = 352 * 1088 + 672;
+    ok("fresh_ms: parked behind stock, frame two written only outside the cover",
+       e.target["panel"] == "parked" && e.holder["panel"] == "stock" && image_drawn() &&
+           parked && parked->px.size() == f1.size() && parked->px[under] == f1[under] && parked->px[outside] == f2[outside]);
+    r.port.stock_unmap(panel.slot, kStock);
     int steps = 0;
     for (; steps < 400 && e.target["panel"] != "shown"; steps++)
         r.pump(5);
     r.pump(100);
+    const FakeBuffer *resumed = visible_video(r.gpu.graph("panel"));
     ok("fresh_ms: a held video with tiles under an image hidden while off screen: its uncovering write goes, the "
        "hide flushed at once, not after fresh_ms",
-       covered && steps < 400 && !image_drawn());
+       covered && steps < 400 && !image_drawn() && resumed && resumed->px == f3);
 }
 
 /* fresh_ms (PROTOCOL.md): a video's frame that came while its target was
@@ -5006,6 +5056,8 @@ static void fresh_frames()
                 r.pump(300);
                 ok("fresh_ms: shown again with no newer frame: the older waits, then is written after fresh_ms",
                    parked && !older && holds(r.gpu.graph("panel"), f2));
+            } else {
+                ok("no fresh_ms: with no newer frame, the older is shown at once", parked && steps < 400 && older);
             }
         }
     }
@@ -5305,23 +5357,26 @@ int main()
     ok("a layer's uniform names are limited", got.find("at most 32 uniforms") != std::string::npos);
     ok("a uniform must be finite", got.find("finite numbers") != std::string::npos);
 
-    /* A target waiting on a timer is reported once, not every pass. */
-    r.port.grant_ms = 100000;   /* requests go unanswered: the 5 s timeout, then the ladder */
-    cr::Client w("waiter", r.path);
-    r.clients.push_back(&w);
-    int target_events = 0;
-    w.on_target = [&](const std::string &t, const std::string &, const std::string &, const std::string &) {
-        if (t == "map")
-            target_events++;
-    };
-    r.pump(50);
-    cr::LayerOptions wl;
-    wl.target = "map";
-    w.effect(wl, cr::EffectOptions{"#version 100\nvoid main(){gl_FragColor=vec4(1.0);}", "", 0});
-    r.pump(5100);
-    target_events = 0;
-    r.pump(1900);
-    ok("waiting for its retry: no repeated target events", target_events == 0);
+    {
+        Rig idle;
+        idle.port.grant_ms = 100000;
+        cr::Client w("waiter", idle.path);
+        idle.clients = {&w};
+        std::vector<std::string> states;
+        w.on_target = [&](const std::string &t, const std::string &state, const std::string &, const std::string &) {
+            if (t == "map")
+                states.push_back(state);
+        };
+        idle.pump(50);
+        states.clear();
+        effect_on(w, "map", 1);
+        idle.pump(5100);
+        ok("an unanswered request waits after the 5 s timeout",
+           idle.port.requests == 1 && states == std::vector<std::string>{"acquiring", "waiting"});
+        states.clear();
+        idle.pump(1900);
+        ok("waiting for its retry: no repeated target events", states.empty());
+    }
 
     /* An image layer the app has not drawn yet is not sent, so it asks for
      * nothing; overlapping updates bigger than the image go whole. */
@@ -5347,11 +5402,9 @@ int main()
     ok("updates outgrowing the image go whole: the client is not disconnected",
        ebig.ready == 1 && ebig.layer[full] == "shown");
     r.clients.pop_back();
-    r.clients.pop_back();
 
     /* Assets, binds, uniform arrays, a turned image, a mesh layer and
      * animations, over the socket. */
-    r.port.grant_ms = 50;
     cr::Client dash("dash", r.path);
     Events ed;
     ed.wire(dash);
@@ -5553,9 +5606,11 @@ int main()
         Raw raw8(r8.path);
         raw8.send("{\"op\":\"hello\",\"app\":\"etc2\"}");
         raw8.send("{\"op\":\"asset\",\"ref\":1,\"target\":\"panel\",\"format\":\"etc2rgba\",\"w\":8,\"h\":8}");
+        raw8.send(R"({"op":"status"})");
         r8.pump(50);
-        const std::string said8 = raw8.events();
-        ok("iDrive 8 takes etc2rgba too", said8.find("\"ev\":\"error\"") == std::string::npos);
+        ok("iDrive 8 takes etc2rgba too",
+           raw8.event("hello")["backend"] == "id8" && raw8.event("error").empty() &&
+               has(raw8.event("status")["text"], "etc2rgba 8x8 of etc2 on panel"));
     }
 
     {

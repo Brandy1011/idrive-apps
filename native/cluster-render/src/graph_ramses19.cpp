@@ -293,8 +293,8 @@ public:
         gpu_.detach(this);
         if (!scene_)
             return;
-        /* A borrowed scene went first, with every object in it (graph.h
-         * FileScene::layers): only the client's resources are left. */
+        /* FileScene owns a borrowed scene and its objects. The graph
+         * still owns the client resources used by its layers. */
         if (!borrowed_ && scene_->isPublished())
             scene_->unpublish();
         if (!borrowed_)

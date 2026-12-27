@@ -109,12 +109,17 @@ function report(text) { fs.writeFileSync(STATE, text); }
 
     var r0 = await c.ask({ cmd: 'carplay-view', colours: 'auto' });
     ok('auto: the reply carries it', r0.ok === true && r0.carplay_view.colours === 'auto');
+    var other = client();
+    await other.wait('auto on the second client', function (m) { return m.ev === 'status' && m.carplay_view.colours === 'auto'; });
+    var from = other.msgs.length;
     var r = await c.ask({ cmd: 'carplay-view', colours: 'night' });
     ok('night: the reply carries it', r.ok === true && r.carplay_view.colours === 'night');
     ok('night: saved whole', read(SAVED) === saved('night', 0, false) && mode(SAVED) === 0o644);
     ok('night: handed to the preload', read(SETTINGS) === settings('night'));
-    s = await c.wait('a status after the change', function (m) { return m.ev === 'status' && m.carplay_view.colours === 'night'; });
-    ok('night: a status to every client', !!s);
+    function night(m) { return m.ev === 'status' && m.carplay_view.colours === 'night'; }
+    await c.wait('night after the reply', night, c.msgs.indexOf(r) + 1);
+    await other.wait('night on the second client', night, from);
+    other.s.end();
     var before = fs.statSync(SAVED);
     r = await c.ask({ cmd: 'carplay-view', colours: 'dusk' });
     ok('a colour that is not auto, day or night: refused, nothing written', r.ok === false && !!r.reason &&

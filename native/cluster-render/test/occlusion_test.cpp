@@ -566,6 +566,8 @@ static void opaque_rules()
 
 enum class Over { Camera, Image, Blocks, Fade };
 
+static unsigned long long count_of(const std::string &st, const char *name);
+
 /* The map (counting frames every 33 ms, exact) under a 320x240 camera or
  * image moved every 37 ms to places on and off the tile grid and partly off
  * the target, hidden and shown, made translucent and opaque again, turned
@@ -597,7 +599,7 @@ static void never_stale(Over over)
     FakeGraph *g = r.g("map");
     const int xs[] = {64, 704, 768, 320, 900, 66, 512, -40};
     const int ys[] = {64, 0, 192, 300, 63};
-    int flushes = 0, checked = 0, stale = 0, newest = -1;
+    int flushes = 0, checked = 0, stale = 0;
     for (int t = 0; t < 7000; t++) {
         /* With packed blocks, a pause lets the exact atlas back. */
         if (t % 33 == 0 && (over != Over::Blocks || t % 1000 < 500)) {
@@ -648,7 +650,6 @@ static void never_stale(Over over)
         checked++;
         if (l.frames != 1)
             stale++;
-        newest = std::max(newest, l.k);
     }
     const char *names[] = {"a camera", "an image", "a camera, the map with packed blocks", "a camera, faded out and in"};
     char name[300];
@@ -658,17 +659,17 @@ static void never_stale(Over over)
                   names[(int)over], flushes, checked, stale);
     ok(name, stale == 0 && checked > 20);
     const std::string st = m->stats();
+    const int last = look(g, W, H, W, H).k;
+    const bool hid = count_of(st, " tiles left hidden") > 0;
     if (over == Over::Blocks) {
-        std::snprintf(name, sizeof name, "  and the map went packed and back to exact (frame %d of %d shown)", newest,
-                      k & 255);
-        ok(name, newest >= 0 && st.find(" 0 packed") == std::string::npos &&
-                     st.find(" 0 back to exact") == std::string::npos && st.find("tiles left hidden") != std::string::npos);
+        std::snprintf(name, sizeof name, "  and the map went packed and back to exact (frame %d of %d shown)", last, k);
+        ok(name, last == k && hid && count_of(st, " packed") > 0 && count_of(st, " back to exact") > 0);
         return;
     }
     std::snprintf(name, sizeof name, "  and the map kept up (frame %d of %d shown), hidden tiles used and uncovered",
-                  newest, k & 255);
-    ok(name, newest >= 0 && st.find("tiles left hidden") != std::string::npos &&
-                 st.find(", 0 uncovered") == std::string::npos);
+                  last, k);
+    /* A full 1088x720 atlas at 1500 KB/s costs 510 ms, or 16 offers. */
+    ok(name, last >= k - 16 && last <= k && hid && count_of(st, " uncovered") > 0);
 }
 
 /* A composite (on a display holding one video's buffers) of a 768x480 map
@@ -1253,15 +1254,18 @@ static void alert_removed_with_moves()
     PanelFrames frames{r, m, v, {}};
     FakeGraph *g = frames.warm();
     int checked = 0, stale = 0, removals = 0;
+    bool alert_shown = false;
     for (int t = 0; t < 14000; t++) {
         frames.tick(t);
         const int p = t % 700;
         if (p == 100)
             make_alert();
         if (p == 400) {
+            const FakeQuad *q = quad_of(g, TexFormat::RGBA8, 300);
+            alert_shown = q && q->visible && opacity_of(*q) > 0 &&
+                          g->shown.buffers.at(q->textures.at("u_image")).px[3] == 255;
             r.comp->remove(4, a->id());
             a = nullptr;
-            removals++;
             d->params.visible = false;
             r.comp->changed(d);
             x->params.rect.x = 1100;
@@ -1283,6 +1287,13 @@ static void alert_removed_with_moves()
         if (l.shown && l.frames) {
             checked++;
             stale += l.frames > 1;
+            if (alert_shown && p >= 400) {
+                const FakeQuad *q = quad_of(g, TexFormat::RGBA8, 300);
+                if (!q || !q->visible) {
+                    removals++;
+                    alert_shown = false;
+                }
+            }
         }
     }
     char name[300];
@@ -1530,8 +1541,9 @@ static void refused_composite()
     const Look l = look(r.g("map"), W, H, W / 2, H / 2);
     ok("a composite the renderer refuses, two cameras over a scaled map: 2 s of ticks, the cameras in error, the "
        "map hiding nothing and showing its newest frame",
-       cv && !cv->attached() && r.comp->state(a->id(), &why) == LayerState::Error && !m->hidden_mask() &&
-           l.shown && l.frames == 1 && ((k & 255) - l.k + 256) % 256 <= 2);
+       cv && !cv->attached() && r.comp->state(a->id(), &why) == LayerState::Error &&
+           r.comp->state(b->id(), &why) == LayerState::Error && !m->hidden_mask() && l.shown &&
+           l.frames == 1 && ((k & 255) - l.k + 256) % 256 <= 2);
 }
 
 /* The map panning past the budget, and on the panel a video under an opaque
@@ -1549,6 +1561,7 @@ static void held_opacity_fade()
     PanelFrames frames{r, m, v, {}};
     FakeGraph *g = frames.warm(1500);
     int checked = 0, stale = 0, fades = 0;
+    float previous = 0;
     for (int t = 0; t < 15000; t++) {
         frames.tick(t);
         const int p = t % 1500;
@@ -1557,7 +1570,7 @@ static void held_opacity_fade()
             img->params.opacity = p == 0 ? 1.0f : 0.5f;
             r.comp->changed(img);
             r.comp->changed(v);
-            fades += p == 900;
+            previous = 0;
         }
         if (!g)
             g = r.g("panel");
@@ -1565,6 +1578,15 @@ static void held_opacity_fade()
         r.step(1);
         if (!g || g->flushes == f0)
             continue;
+        if (p >= 900 && previous >= 0) {
+            const FakeQuad *q = quad_of(g, TexFormat::R8, W);
+            const float alpha = q && q->visible ? opacity_of(*q) : 0;
+            if (alpha > 0 && alpha < previous) {
+                fades++;
+                previous = -1;
+            } else
+                previous = alpha;
+        }
         const Look l = look(g, 1920, 720, W, H);
         if (l.shown && l.frames) {
             checked++;

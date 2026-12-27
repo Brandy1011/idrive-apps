@@ -430,7 +430,6 @@ class WazeClusterControl extends EventEmitter {
         this._lastPatchCmd = 'apply';
         this._wakeTimer = null;
         this._forget();
-        this.captureState = { state: 'unavailable' };
         this.renderStatus = null;   /* the render tool's last status while connected */
         this._turnCardAsked = null; /* the position asked for, until the render confirms it */
         this._turnCardSizeAsked = null; /* the size asked for, until the render confirms it */
@@ -461,10 +460,9 @@ class WazeClusterControl extends EventEmitter {
         /* a new connection's status decides: an asked change it never answered is dropped */
         const reset = () => {
             this.renderStatus = null;
-            this._askedShownOn = null;
+            this._dropAsked();
             this._turnCardAsked = null;
             this._turnCardSizeAsked = null;
-            this._clearAskedHud();
             this.emit('change');
         };
         this.render.on('connect', reset);
@@ -577,16 +575,14 @@ class WazeClusterControl extends EventEmitter {
 
     /* Close both; the tools keep running. */
     close() {
-        clearTimeout(this._askedPosTimer);
+        this._dropAsked();
         clearTimeout(this._turnCardExample);
         this._turnCardExample = null;
-        this._askedPos = null;
         this._turnCardAsked = null;
         this._turnCardSizeAsked = null;
         this._stored = null;
         this._isOpen = false;
         this._storedShown(null, true);
-        this._clearAskedHud();
         this.render.close();
         this.patch.close();
         this.renderStatus = null;
@@ -1163,13 +1159,14 @@ class WazeClusterControl extends EventEmitter {
         return !!(rs && rs.guide_disabled === 1);
     }
 
-    /* Flips the turn box's setting; the render's next status shows it.
-     * Nothing while it is unavailable. */
+    canToggleGuidance() {
+        return this.hideGuidance() !== null && !this.guidanceUnavailable() && this.clusterOn() !== false;
+    }
+
     toggleGuidance() {
-        const hide = this.hideGuidance();
-        if (hide !== null && !this.guidanceUnavailable()) {
-            this.render.send({ cmd: 'guide', hide: hide ? 0 : 1 });
-        }
+        if (!this.canToggleGuidance()) return false;
+        this.render.send({ cmd: 'guide', hide: this.hideGuidance() ? 0 : 1 });
+        return true;
     }
 
     /* ---- Android Auto ---- */
@@ -1527,6 +1524,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* No status from patchd: no patch known in effect, no turn card asked for. */
     _forget() {
+        this.captureState = { state: 'unavailable' };
         this._restartRequested = false;
         this.ownSettings = null;    /* unknown */
         this._inFlight = 0;         /* map settings sent and not yet answered */

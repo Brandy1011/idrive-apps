@@ -226,8 +226,14 @@ struct Rig {
         *with = false;
         if (!g || g->drawn().empty())
             return false;
-        for (const auto &kv : g->shown.buffers)
-            *with = *with || (kv.second.f == crs::TexFormat::R8 && kv.second.px == f);
+        for (const auto &q : g->shown.quads) {
+            const auto t = q.second.textures.find("u_image");
+            if (!q.second.visible || t == q.second.textures.end())
+                continue;
+            const auto b = g->shown.buffers.find(t->second);
+            if (b != g->shown.buffers.end() && b->second.f == crs::TexFormat::R8 && b->second.px == f)
+                *with = true;
+        }
         return true;
     }
 };
@@ -586,13 +592,26 @@ static void hosting()
     whole.target = "map";
     whole.x = 700; whole.y = 160; whole.w = 544; whole.h = 240;   /* the map target, half size, no src: all of it */
     design.host(sc2, whole);
-    r.pump(2500, &f);
+    std::vector<uint8_t> colour = f;
+    for (size_t i = 1088 * 480; i < colour.size(); i++)
+        colour[i] = (uint8_t)(i / 7);
+    r.pump(2500, &colour);
+    /* Both the picture and the side-by-side U and V rows shrink four to one on each axis. */
+    std::vector<uint8_t> scaled(272 * (120 + 60));
+    for (int y = 0; y < 180; y++)
+        for (int x = 0; x < 272; x++) {
+            unsigned sum = 0;
+            for (int dy = 0; dy < 4; dy++)
+                for (int dx = 0; dx < 4; dx++)
+                    sum += colour[(4 * y + dy) * 1088 + 4 * x + dx];
+            scaled[y * 272 + x] = (uint8_t)((sum + 8) / 16);
+        }
     const crs::Layer *placed = r.map_layer();
     ok("a map smaller than the host's src: the half-size map at its place in the rect (836,220 272x120), "
        "its frame scaled to that",
        r.st().hosted && placed && placed->params.rect.x == 836 && placed->params.rect.y == 220 &&
            placed->params.rect.w == 272 && placed->params.rect.h == 120 &&
-           r.drawing("panel", f, &with));
+           r.drawing("panel", scaled, &with) && with);
 
     /* A host whose place cannot be drawn: the map stays on its own target,
      * never nowhere. */
@@ -834,9 +853,16 @@ static void hosted_wake()
     pump(200, nullptr);   /* the worker's last frame taken, the next one due */
     spare = f2;
     feeds.offer(&spare, (uint64_t)r.now, r.now);
-    ok("hosted cluster map: a frame with its worker signals its scale_fd without 5 ms polling",
-       feeds.cluster()->scaling_busy() && feeds.cluster()->scale_fd() >= 0 &&
-           feeds.wake_in_ms(r.now) != MapFeed::kScaleWaitMs);
+    std::vector<pollfd> fds;
+    const size_t first = feeds.poll_fds(&fds);
+    const int fd = feeds.cluster()->scale_fd();
+    const auto worker = std::find_if(fds.begin() + first, fds.end(), [fd](const pollfd &p) { return p.fd == fd; });
+    const bool ready = feeds.cluster()->scaling_busy() && feeds.wake_in_ms(r.now) != MapFeed::kScaleWaitMs &&
+                       fd >= 0 && worker != fds.end() && ::poll(&*worker, 1, 2000) == 1 && (worker->revents & POLLIN);
+    ok("hosted cluster map: the registered worker wakes poll without 5 ms polling", ready);
+    if (!ready)
+        return;
+    feeds.poll(r.now, fds, first);
     pump(500, nullptr);
     bool with = false;
     ok("hosted cluster map: that frame's part drawn", r.drawing("panel", crop_of(f2, 264, 40, 560, 400), &with) && with);

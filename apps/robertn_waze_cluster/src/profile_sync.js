@@ -7,6 +7,7 @@
  * It reads the head unit's current user account
  * (de.bmw.infotainment.personalization.SessionManager, field
  * currentUserAccountReference, a getter), read-only, when the app starts,
+ * once after each successful subscription,
  * every POLL_MS while a signed-in driver's currentUserOnChange subscription
  * is inactive (backing off when no user is signed in or reads fail), and
  * READ_RETRY_MS after a read that failed until
@@ -325,9 +326,8 @@ class ProfileSync extends EventEmitter {
         }
         if (this._read && typeof this._read.onSubscribed === 'function') {
             this._read.onSubscribed(() => {
-                if (!this._stopped && !this._polling && !this._loading && this._failed === 0) {
-                    this._schedule(false);
-                }
+                // A switch between the getter and registration may send no event.
+                if (!this._stopped) this._poll(false);
             });
         }
     }

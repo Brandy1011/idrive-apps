@@ -29,8 +29,9 @@ const inmem = require('../inmem.js');
 const recovery = require('../recovery.js');
 
 const CARPLAY_BIN = process.env.CARPLAY_BIN || '';
+const CINEMO_CP_LIB = process.env.CINEMO_CP_LIB || '';
 const tests = [];
-function test(name, fn, needsBin) { tests.push({ name, fn, needsBin }); }
+function test(name, fn, needsBin, needsCinemo) { tests.push({ name, fn, needsBin, needsCinemo }); }
 const P = inmem.paths('carplay');
 
 /* carplay_patch.js run on args: {status, stdout, stderr}. */
@@ -65,10 +66,8 @@ test('a plan of the stock build: the record on trial, the overlay reads patched,
 }, true);
 
 test('with Cinemo\'s CarPlay library located (CINEMO_CP_LIB): the plan carries the cp-view and cp-layouts lines, its record v 5, which this release reads', async () => {
-    const lib = process.env.CINEMO_CP_LIB || '';
-    if (!fs.existsSync(lib)) { process.stdout.write('  (skipped: set CINEMO_CP_LIB to carplay 22.28.3\'s libNmeCarPlay.so)\n'); return; }
     fs.copyFileSync(CARPLAY_BIN, T);
-    process.env.WOC_CINEMO_CP = lib;
+    process.env.WOC_CINEMO_CP = CINEMO_CP_LIB;
     try {
         const rec = await plan();
         assert.strictEqual(rec.v, 5, 'a plan with the line: record v 5');
@@ -85,7 +84,7 @@ test('with Cinemo\'s CarPlay library located (CINEMO_CP_LIB): the plan carries t
         delete process.env.WOC_CINEMO_CP;
     }
     await plan();
-}, true);
+}, true, true);
 
 test('the plan of a patched file is refused; a changed file or plan is no longer described', async () => {
     const rec = inmem.readRecord('carplay');
@@ -424,6 +423,7 @@ test('an aa-layouts line: read with its numbers, once; malformed ones refuse the
     let failed = 0, n = 0;
     for (const t of tests) {
         if (t.needsBin && !CARPLAY_BIN) { console.log('ok   ' + t.name + '\n     (skipped: CARPLAY_BIN not set)'); continue; }
+        if (t.needsCinemo && !fs.existsSync(CINEMO_CP_LIB)) { console.log('ok   ' + t.name + '\n     (skipped: set CINEMO_CP_LIB to carplay 22.28.3\'s libNmeCarPlay.so)'); continue; }
         n++;
         try { await t.fn(); console.log('ok   ' + t.name); } catch (e) { failed++; console.log('FAIL ' + t.name + '\n     ' + (e.stack || e).toString().split('\n').slice(0, 4).join('\n     ')); }
     }

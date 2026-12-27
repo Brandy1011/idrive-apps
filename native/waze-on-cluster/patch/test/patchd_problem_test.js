@@ -20,9 +20,9 @@ var car = require('./head_unit_env.js');   /* a HIGH head unit coded high_4_1 */
 var cp = require('child_process');
 var crypto = require('crypto');
 var fs = require('fs');
-var net = require('net');
 var path = require('path');
 var tmp = require('./tmp.js');
+var request = require('./patchd_request.js');
 
 var PATCHD = path.join(__dirname, '..', 'patchd.js');
 var dir = tmp.dir();
@@ -53,6 +53,7 @@ function patcher(name, modeFile) {
         "if (mode === 'partial-killed') { process.stdout.write('size: 22\\nknown: yes, pristine\\n'); process.kill(process.pid, 'SIGKILL'); }",
         "if (mode === 'ok' && cmd === 'status') process.stdout.write('size: 22\\nknown: yes, pristine\\nvariant: ORIGINAL\\nsink: ORIGINAL\\nbackup: none\\nend: complete\\n');",
         "if (mode === 'ic_box_high' && cmd === 'status') process.stdout.write('size: 22\\nknown: yes, pristine\\ncoding: kombi ic_box_high\\nvariant: ORIGINAL\\nsink: ORIGINAL\\nbackup: none\\nend: complete\\n');",
+        "if (mode === 'stock-aa' && cmd === 'status') process.stdout.write('size: 22\\nknown: yes, pristine\\ngate: ORIGINAL\\nselfstart-call: ORIGINAL\\nselfstart-guard: ORIGINAL\\nscreen: ORIGINAL\\ngeometry: ORIGINAL\\nbackup: none\\nend: complete\\n');",
         "if (mode === 'ok' && cmd === 'overlay') process.stdout.write('overlay: ok\\nvariant: PATCHED -> IC_HIGH\\nsink: ORIGINAL\\nselfstart: SELF-START\\nres: PATCHED (IC_HIGH advertises 1088x480, safe 8x368 at 534,72)\\n');",
     ].join('\n') + '\n');
     return f;
@@ -124,28 +125,26 @@ function problem() { var t = readStatus(); return t === null ? undefined : JSON.
 function stamp() { try { var s = fs.statSync(STATUS); return s.ino + ':' + s.mtimeMs; } catch (e) { return null; } }
 
 var out = '', p = null, c = null;
-/* A client keeping every status. */
-function client() {
-    var k = { n: 0, buf: '' };
-    k.s = net.connect(SOCK);
-    k.s.setEncoding('utf8');
-    k.s.on('data', function (d) {
-        k.buf += d;
-        var lines = k.buf.split('\n');
-        k.buf = lines.pop();
-        lines.forEach(function (l) { try { if (JSON.parse(l).ev === 'status') k.n++; } catch (e) {} });
-    });
-    return k;
+async function start(env) {
+    out = '';
+    p = cp.spawn(process.execPath, [PATCHD], { env: env, stdio: ['ignore', 'pipe', 'pipe'] });
+    p.stdout.on('data', function (d) { out += d; });
+    p.stderr.on('data', function (d) { out += d; });
+    for (var t = 0; t < 5000 && out.indexOf('patchd listening on') < 0; t += 50) await sleep(50);
+    if (out.indexOf('patchd listening on') < 0) throw new Error('patchd did not start');
 }
-/* A fresh status read of both patches, as the app's status command makes. */
+function isStatus(m) { return m.ev === 'status'; }
 async function statusRead() {
-    var n = c.n;
+    var from = c.msgs.length;
     c.s.write(JSON.stringify({ cmd: 'status' }) + '\n');
-    for (var t = 0; t < 10000 && c.n === n; t += 25) await sleep(25);
-    if (c.n === n) throw new Error('no status');
+    for (var t = 0; t < 10000; t += 25) {
+        if (c.msgs.slice(from).some(isStatus)) return;
+        await sleep(25);
+    }
+    throw new Error('no status');
 }
 /* Status reads until cond holds (a read another change started may be the
- * one a request joins), at most 8 s. */
+ * one a request joins), up to eight reads. */
 async function expect(name, cond) {
     for (var i = 0; i < 8 && !cond(); i++) { await statusRead(); if (!cond()) await sleep(200); }
     ok(name, cond(), readStatus());
@@ -158,16 +157,13 @@ function shows() { return out.split('\n').filter(function (l) { return /the Stor
     fs.writeFileSync(MODE, 'crash');
     fs.writeFileSync(AA_MODE, 'none');
     needsPlan('carplay', CRASH, true);
-    p = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
-    p.stdout.on('data', function (d) { out += d; });
-    p.stderr.on('data', function (d) { out += d; });
+    await start(ENV);
     for (var t = 0; t < 10000 && problem() === undefined; t += 50) await sleep(50);
     var want = "CarPlay patch not working: Cannot find module './cinemo_view_locate.js'";
     ok('a patcher that cannot load its module: the problem, read at patchd\'s start', problem() === want, readStatus());
     ok('the file holds the problem alone', readStatus() === JSON.stringify({ problem: want }) + '\n', readStatus());
-    for (t = 0; t < 5000 && out.indexOf('patchd listening on') < 0; t += 50) await sleep(50);
-    c = client();
-    await sleep(200);
+    c = request.client(SOCK, { interval: 25 });
+    await c.wait('initial status', isStatus);
 
     var s0 = stamp(), n0 = shows();
     await statusRead();
@@ -237,6 +233,9 @@ function shows() { return out.split('\n').filter(function (l) { return /the Stor
 
     /* CarPlay's Patch button, whose plan fails (the patcher cannot read
      * carplay, here a folder): patchd records it failed. */
+    needsPlan('carplay', 'cannot read /usr/bin/carplay: EIO', true);
+    await expect('a failed plan before removing the record',
+        function () { return problem() === 'CarPlay patch not working: could not be planned (cannot read /usr/bin/carplay: EIO)'; });
     record('carplay', null);
     fs.renameSync(CARPLAY, CARPLAY + '.file');
     fs.mkdirSync(CARPLAY);
@@ -258,6 +257,39 @@ function shows() { return out.split('\n').filter(function (l) { return /the Stor
     await expect('the patch works again: the field removed, the other fields kept', function () { return readStatus() === JSON.stringify({ other: 'kept' }) + '\n'; });
     writeStatus({ problem: 'old' });
     await expect('nothing left but the problem: the file goes', function () { return readStatus() === null; });
+
+    /* Only connections read the state here. A background read would refresh
+     * the cache even if its key missed a change to the arm error. */
+    c.s.end();
+    c = null;
+    if (!p.kill()) throw new Error('patchd exited before restart');
+    await new Promise(function (resolve) { p.once('exit', resolve); });
+    fs.mkdirSync(path.join(ENV.WOC_PROC, '4242'), { recursive: true });
+    fs.writeFileSync(path.join(BIN, 'systemctl'), '#!/bin/sh\necho MainPID=4242\n');
+    fs.writeFileSync(ARMERR, 'missing service user\n');
+    fs.writeFileSync(AA_MODE, 'stock-aa');
+    await start(Object.assign({}, ENV, {
+        WOC_PROBLEM_POLL_MS: '600000', WOC_REPORT_AFTER_MS: '600000', WOC_DENSITY_SPACING_MS: '1'
+    }));
+    var first = (await request(SOCK, [], isStatus))[0];
+    fs.writeFileSync(ARMERR, 'unwritable preload directory\n');
+    c = request.client(SOCK, { interval: 25 });
+    var next = await c.wait('initial status', isStatus);
+    ok('with the same live PID, the next connection sees the changed arm error',
+        /missing service user/.test(first.reason) && /unwritable preload directory/.test(next.reason), next.reason);
+
+    var blocked = path.join(VAR, 'aa-card.tmp');
+    fs.mkdirSync(blocked);
+    var change = '{"cmd":"aa-card","value":"hidden"}\n';
+    c.s.write(change);
+    var failed = await c.wait('failed card save', function (m) { return m.ev === 'status' && m.aa.state === 'error'; });
+    ok('failed card save: the status carries the error', /^saving the choice failed:/.test(failed.aa.error), failed.aa.error);
+    fs.rmdirSync(blocked);
+    var from = c.msgs.length;
+    c.s.write(change);
+    var saved = await c.wait('successful card retry', function (m) { return m.ev === 'status' && !m.busy && m.aa.card === 'hidden'; }, from);
+    ok('a successful retry without a plan clears the error', saved.aa.state === 'original' && !('error' in saved.aa) &&
+        fs.readFileSync(path.join(VAR, 'aa-card'), 'utf8') === 'hidden\n', JSON.stringify(saved.aa));
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {

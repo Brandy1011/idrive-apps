@@ -48,6 +48,14 @@ struct Rig {
         g.evidence(Evidence::LinkStall, now);
         g.evidence(Evidence::LinkStall, now);
     }
+    void lower_to_4000()
+    {
+        for (int i = 0; i < 3; i++) {
+            stall();
+            run(16000, true);
+        }
+        ok("three stall pairs bring the cap to 4000 KB/s before removal", kb() == 4000);
+    }
 };
 
 static void no_single_error()
@@ -99,8 +107,9 @@ static void evidence_adds_up()
     r.g.evidence(Evidence::SlowFlush, r.now);
     r.run(29000, true);
     r.g.evidence(Evidence::SlowFlush, r.now);
+    ok("two slow flushes 29 s apart both count", r.g.score(r.now) == 2);
     r.run(2000, true);
-    ok("events further apart than the window do not add up", r.kb() == 4500);
+    ok("at 31 s only the second slow flush counts", r.g.score(r.now) == 1 && r.kb() == 4500);
     Rig q;
     q.g.evidence(Evidence::FlushFailure, q.now);
     q.g.evidence(Evidence::WriteRefused, q.now);
@@ -193,10 +202,7 @@ static void removal_holds()
     r.run(60000, true);
     ok("after 10 min it stays: 5500 is barred", r.kb() == 5000);
     Rig h;   /* at or below 4000 KB/s the hold ends with a step up */
-    while (h.kb() > 4000) {
-        h.stall();
-        h.run(16000, true);
-    }
+    h.lower_to_4000();
     h.g.evidence(Evidence::Removal, h.now);
     h.run(100, true);
     const bool lowered = h.kb() == 3500;
@@ -261,10 +267,7 @@ static void barred()
     ok("so the cap stays at 4000", b.kb() == 4000);
 
     Rig l;   /* at or below 4000 nothing is barred */
-    while (l.kb() > 4000) {
-        l.stall();
-        l.run(16000, true);
-    }
+    l.lower_to_4000();
     l.g.evidence(Evidence::Removal, l.now);
     l.run(16000, true);
     l.g.evidence(Evidence::Removal, l.now);

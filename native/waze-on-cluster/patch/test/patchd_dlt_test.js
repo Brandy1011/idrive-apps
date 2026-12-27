@@ -221,10 +221,9 @@ function faultRun(fault) {
 }
 
 /* A fake capture service: answers each command with the state set, and
- * keeps which were asked and counts the status requests; with delay, the next status is answered that
- * many ms late with the state it had when asked. */
+ * with hold, saves the next status reply until release. */
 function fakeCapture(sock) {
-    var f = { state: 'closed', asked: {}, statuses: 0, fail: 0, delay: 0 };
+    var f = { state: 'closed', asked: {}, statuses: 0, fail: 0 };
     f.server = net.createServer(function (c) {
         var buf = '';
         c.on('error', function () {});
@@ -240,14 +239,10 @@ function fakeCapture(sock) {
             var reply = JSON.stringify({ state: f.state }) + '\n';
             if (cmd === 'status' && f.hold) {
                 f.hold = false;
-                f.release = function () { c.end(reply); };
-                return;
-            }
-            if (cmd === 'status' && f.delay) {
-                var ms = f.delay;
-                f.delay = 0;
-                f.held = true;
-                setTimeout(function () { f.held = false; c.end(reply); }, ms);
+                f.release = function () {
+                    if (c.destroyed) throw Error('held status timed out');
+                    c.end(reply);
+                };
                 return;
             }
             c.end(reply);
@@ -260,17 +255,19 @@ function fakeCapture(sock) {
 /* A client on patchd's socket; resolves once connected, keeps its events. */
 function client(p) {
     return new Promise(function (resolve) {
-        var c = net.connect(p.sock), events = [];
+        var c = net.connect(p.sock), events = [], buf = '';
         c.setEncoding('utf8');
-        c.on('data', function (d) { d.split('\n').filter(Boolean).forEach(function (l) { events.push(JSON.parse(l)); }); });
+        c.on('data', function (d) {
+            var lines = (buf + d).split('\n');
+            buf = lines.pop();
+            lines.filter(Boolean).forEach(function (l) { events.push(JSON.parse(l)); });
+        });
         c.on('connect', function () { resolve({ c: c, events: events }); });
         c.on('error', function () { resolve(null); });
     });
 }
 
-async function capturePolls() {
-    var fake = fakeCapture(path.join(dir, 'capture.sock'));
-    var p = startPatchd('e', path.join(dir, 'no-such-dlt-receive'), { WOC_CAPTURE_SOCK: path.join(dir, 'capture.sock') }, true);
+async function captureClock(p) {
     var done = new Set(), n = 0;
     p.child.on('message', function (id) { done.add(id); });
     async function tick() {
@@ -278,8 +275,15 @@ async function capturePolls() {
         p.child.send(id);
         if (!await until(function () { return done.has(id); })) throw Error('capture did not finish ' + id);
     }
-    async function twice() { await tick(); await tick(); }
     ok('capture: one-second poll scheduled', await until(function () { return done.has(1000); }));
+    return tick;
+}
+
+async function capturePolls() {
+    var fake = fakeCapture(path.join(dir, 'capture.sock'));
+    var p = startPatchd('e', path.join(dir, 'no-such-dlt-receive'), { WOC_CAPTURE_SOCK: path.join(dir, 'capture.sock') }, true);
+    var tick = await captureClock(p);
+    async function twice() { await tick(); await tick(); }
     await twice();
     ok('capture: its status asked at most once at start, then not while no client is connected and it is closed',
         fake.statuses <= 1, fake.statuses);
@@ -334,23 +338,31 @@ async function capturePolls() {
 async function windowGates() {
     var fake = fakeCapture(path.join(dir, 'capture2.sock')), dlt = fakeDlt('g');
     dlt.set('hold');
-    var p = startPatchd('g', dlt.path, { WOC_CAPTURE_SOCK: path.join(dir, 'capture2.sock') });
+    var p = startPatchd('g', dlt.path, { WOC_CAPTURE_SOCK: path.join(dir, 'capture2.sock') }, true);
+    var tick = await captureClock(p);
     await waitFor(p, 'patchd up', function (r) { return r; });
     var c = await client(p);
+    if (!await until(function () { return c.events.some(function (e) { return e.ev === 'status'; }); })) throw Error('no initial status');
     fake.statuses = 0;
-    await until(function () { return fake.statuses >= 2; });
+    await tick();
+    await tick();
+    if (fake.statuses < 2) throw Error('missing capture polls');
     var r = await logs(p);
     ok('a session without a window: the capture asked for its status alone, no dlt-receive', Object.keys(fake.asked).join() === 'status' &&
         r.dlt.runs === 0 && r.dlt.state === 'idle', Object.keys(fake.asked) + ' ' + JSON.stringify(r.dlt));
     fake.state = 'open';
     r = await waitFor(p, 'a run in the window', function (r) { return r.dlt.runs === 1; });
-    fake.delay = 800;
-    await until(function () { return fake.held; });
+    fake.hold = true;
+    var pending = tick();
+    if (!await until(function () { return fake.release; })) throw Error('no pending open status');
     c.c.write('{"cmd":"capture-stop"}\n');
-    await until(function () { return c.events.some(function (e) { return e.ev === 'capture-reply'; }); });
+    if (!await until(function () {
+        return c.events.some(function (e) { return e.ev === 'capture-reply' && e.capture.state === 'closed'; });
+    })) throw Error('no closed capture reply before releasing the open status');
     dlt.set('quit');
-    await until(function () { return !fake.held; });
-    await sleep(300);
+    await waitFor(p, 'receiver stopped', function (r) { return r.dlt.state === 'idle'; });
+    fake.release();
+    await pending;
     r = await logs(p);
     ok('the window stopped: dlt-receive not started again, not by a status from before the stop either',
         r.dlt.runs === 1 && r.dlt.state === 'idle', JSON.stringify(r.dlt));

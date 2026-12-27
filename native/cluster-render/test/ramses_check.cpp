@@ -284,10 +284,10 @@ static bool gauge_edited(ramses::RamsesClient &client, float turn)
     const bool read = ok_status(pivot->getRotation(rx, ry, rz)) && ok_status(level->getValue(v)) &&
                       ok_status(needle->getAppearance()->getEffect().findUniformInput("u_color", color)) &&
                       ok_status(needle->getAppearance()->getInputValueVector4f(color, r, g, b, a));
-    std::printf("     rotation %g, level %g, colour %g %g %g, quad %s, viewport %ux%u, glow %s\n", rz, v, r, g, b,
+    std::printf("     rotation %g, level %g, colour %g %g %g %g, quad %s, viewport %ux%u, glow %s\n", rz, v, r, g, b, a,
                 quad->getVisibility() ? "shown" : "hidden", cam->getViewportWidth(), cam->getViewportHeight(),
                 glow->isEnabled() ? "on" : "off");
-    return read && rz == turn && v == 0.75f && r == 1 && g == 0 && !quad->getVisibility() &&
+    return read && rz == turn && v == 0.75f && r == 1 && g == 0 && b == 0 && a == 1 && !quad->getVisibility() &&
            cam->getViewportWidth() == 960 && cam->getViewportHeight() == 360 && !glow->isEnabled();
 }
 
@@ -732,14 +732,14 @@ static void backend(Gpu &gpu)
             moves += at == needle_at;
             needle_at = at;
         }
-        while (g->animations_due() && made) {
+        for (size_t k = 0; k < dials.size() && made && within && g->animations_due(); k++) {
             made = g->flush(15);
             const uint64_t b = g->take_animation_bytes();
             within = within && b >= one && b < 2 * one;
             moves++;
         }
         ok("animations: past the threshold within the allowance, the dials moved to a new system a dial a flush, starts kept",
-           made && within && moves >= (int)dials.size() - 1 && read_kept &&
+           made && within && !g->animations_due() && moves >= (int)dials.size() - 1 && read_kept &&
                g->read_animation(played[5], &kept_after) && kept_after == kept_before);
         ok("animations: the scene described whole once they moved", described("check"));
     }
@@ -1515,10 +1515,16 @@ int main()
                         comp.state(fx, &reason) == LayerState::Shown);
     const std::string s = video->stats();
     std::printf("     video: %s\n", s.c_str());
-    ok("whole, partial and packed writes all went", s.find(" 0 whole") == std::string::npos &&
-                                                       s.find(" 0 partial") == std::string::npos &&
-                                                       s.find(" 0 packed") == std::string::npos &&
-                                                       s.find(" 0 failed") != std::string::npos);
+    auto positive = [&s](const char *name) {
+        const size_t at = s.find(name);
+        if (at == std::string::npos)
+            return false;
+        const size_t comma = s.rfind(", ", at);
+        char *end = nullptr;
+        return comma != std::string::npos && std::strtol(s.c_str() + comma + 2, &end, 10) > 0 && end == s.c_str() + at;
+    };
+    ok("whole, partial and packed writes all went",
+       positive(" whole,") && positive(" partial,") && positive(" packed,") && s.find(" 0 failed") != std::string::npos);
 
     LayerParams xp;
     xp.klass = Klass::Alert;
@@ -1655,7 +1661,8 @@ int main()
        uniforms.size() == 12 && gpu.types().sampler2d == gpu.types().sampler_cube && datas.size() == 5 && !uniforms.count(0) && !datas.count(0));
     ok("the two kinds of animation system and the sequence learned, each different: sequences can be played",
        gpu.types().system && gpu.types().realtime && gpu.types().sequence &&
-           gpu.types().system != gpu.types().realtime && gpu.sequences());
+           gpu.types().system != gpu.types().realtime && gpu.types().sequence != gpu.types().system &&
+           gpu.types().sequence != gpu.types().realtime && gpu.sequences());
     for (int i = 0; i <= 30; i++) {
         ed->add("--rotate ^needle_pivot$=0,0," + std::to_string(i * 3));
         run(33);
@@ -1694,8 +1701,8 @@ int main()
                     mid, ending, end, kept, again);
         ok("the file's animation sequence: played, skipped to its end within 250 ms, left at its end by another "
            "skip, played again from its start, an unknown one reported; the scene still described",
-           mid > 0 && mid < 10 && ending >= 7.5f && ending < 10 && end == 10 && kept == 10 && again < mid &&
-               unknown.size() == 1 &&
+           mid > 0 && mid < 10 && ending >= 7.5f && ending < 10 && end == 10 && kept == 10 &&
+               again >= 0 && again < mid && unknown.size() == 1 &&
                unknown[0].reason.find("no animation sequence nowhere") != std::string::npos && described("gauge"));
     }
     /* A sequence of a system without a clock of its own: its time set by
@@ -1731,8 +1738,8 @@ int main()
                     mid, end, (unsigned long long)at_end, again, skipped, rest, settled_end);
         ok("a sequence the service sets the time of: played on its ticks, held at its end, played again from its "
            "start, skipped to its end, another skipped to its end with nothing playing; the scene still described",
-           mid > 2 && mid < 8 && end == 10 && at_end >= 601000 && again < mid && skipped == 10 && read_rest &&
-               rest == 0 && read_end && settled_end == 10 && described("gauge"));
+           mid > 2 && mid < 8 && end == 10 && at_end >= 601000 && again >= 0 && again < mid && skipped == 10 &&
+               read_rest && rest == 0 && read_end && settled_end == 10 && described("gauge"));
     }
 
     /* Published again: the HUD (the panel's scene id) shown while the HMI holds the panel. */

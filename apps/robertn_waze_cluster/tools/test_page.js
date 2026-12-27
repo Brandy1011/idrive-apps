@@ -229,6 +229,15 @@ function runSource() {
 
 /* ---- scenario ----------------------------------------------------------------- */
 
+function checkBindings() {
+    const bound = Object.values(byName).filter((c) => ['button', 'checkBox'].includes(c.desc.type) && c.listenerCount('action') > 0)
+        .map((c) => c.desc.name).sort();
+    assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCpSameView', 'wocDisable', 'wocEnable',
+        'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
+        'wocRestart', 'wocTurnCardShow'],
+        'bound buttons and checkboxes');
+}
+
 async function main() {
     const components = UI.containers['1'].components;
     const xmlIds = (cid) => [...XML.split('<container id="').find((c) => c.startsWith(`${cid}"`))
@@ -408,11 +417,7 @@ async function main() {
         byName.wocLogsUrl.emit('focus', { row: 0 });
         byName.wocLogsRow5.emit('focus', { row: 0 });
         assert.strictEqual(logsPreview['0:Description'], LOGS.capture, 'layout events are not focus');
-        const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCpSameView', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
-            'wocRestart', 'wocTurnCardShow'],
-            'bound buttons and checkbox');
+        checkBindings();
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
         assert(!Object.keys(require.cache).some((k) => /\/src\/qr\.js$/.test(k)), 'qr.js not loaded before the Logs page opens');
@@ -654,6 +659,7 @@ async function main() {
             guide.text === "Hide BMW's turn box");
         await sleep(450);
         guide.press();
+        assert.strictEqual(guide.selected, false, 'a stale press restores the unavailable checkbox');
         await sleep(100);
         assert.deepStrictEqual(render.received, [], 'no command while unavailable');
         render.guideDisabled = 0;
@@ -726,6 +732,8 @@ async function main() {
             byName.wocHud.text === 'HUD map: Showing' && byName.wocMap.text === 'Cluster map: Off' && byName.wocGuide.enabled === false);
         assert.deepStrictEqual(mapWrites().slice(-2), [{ cmd: 'hud', on: 1, profile: GUEST, own: 0 }, { cmd: 'cluster', on: 0, profile: GUEST, own: 0 }],
             'each write names the driver profile and the settings the page showed');
+        guide.press();
+        assert.deepStrictEqual(guide.ticks.slice(-2), [false, true], 'a stale press restores the saved tick while the cluster is off');
         byName.wocGuide.emit('focus', { value: 1 });
         assert.strictEqual(preview['0:Description'], HINTS.cluster);
         size.emit('focus', { value: true });
@@ -735,6 +743,7 @@ async function main() {
         await until('saved', () => patch.map.hud === 1 && patch.map.cluster === 0);
         size.turn(1);
         await until('larger', () => size.text === 'Size: 60 %' && render.hudWidth === 60 && size.cells['0:Value'] === 6);
+        assert.strictEqual(render.count('guide'), 0, 'no turn box change while the cluster is off');
         await until('saved', () => patch.received.some((m) => m.cmd === 'hud-size' && m.hud_width_pct === 60));
         size.turn(-1);
         size.turn(-1);
@@ -1297,6 +1306,7 @@ async function mainId8() {
         await until('page shows the cluster\'s own map', () => byName.wocMap.cells['0:Text'] === 'Cluster map: Shown by the cluster' &&
             byName.wocStatus.cells['0:Text'] === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
+        checkBindings();
         assert.strictEqual(byName.wocEnable.cells['0:Text'], 'Patch', 'button text in Text');
         assert.strictEqual(byName.wocHeadGeneral.cells['0:Text'], 'General', 'header text in Text');
         const showOn = byName.wocShowOn;

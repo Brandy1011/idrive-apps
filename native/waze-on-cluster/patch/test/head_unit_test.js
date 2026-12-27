@@ -75,7 +75,8 @@ try {
 
     fresh();
     headUnit.set(headUnit.HIGH);
-    run(earlier.script(), ['apply', '--panel', 'high', '--target', tgt, '--yes', '--unproven']);
+    var applied = run(earlier.script(), ['apply', '--panel', 'high', '--target', tgt, '--yes', '--unproven']);
+    ok('HIGH: 0.10.12 patches carplay on disk', applied.code === 0 && !fs.readFileSync(tgt).equals(stock), applied.out);
     headUnit.set(headUnit.NONE);
     var r = run(CARPLAY_PATCH, ['revert', '--target', tgt, '--yes']);
     ok('no hwvariant=: carplay revert restores the original an earlier release patched', r.code === 0 && fs.readFileSync(tgt).equals(stock), r.out);

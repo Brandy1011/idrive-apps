@@ -92,13 +92,9 @@ refused('UpdateViewArea\'s parameters logged under other names', function (b) {
     if (o < 0) throw new Error('no UpdateViewArea parameters text');
     bytes(b, o + 24, '78');
 });
-refused('SetInitialInfoResponse\'s log text twice', function (b) {
-    var t = Buffer.from('[0x%p]->SetInitialInfoResponse()\0', 'latin1'), o = b.indexOf(t), u = Buffer.from('[0x%p]->UpdateViewArea()\0', 'latin1');
-    var o2 = b.indexOf(u);
-    if (o < 0 || o2 < 0) throw new Error('no texts');
-    /* the second one where UpdateViewArea's was, cut to fit: a stray copy */
-    bytes(b, o2, Buffer.from('[0x%p]->SetInitialInfoResponse()', 'latin1').slice(0, u.length - 1).toString('hex'));
-});
+var duplicate = L.lib(Buffer.concat([REF, Buffer.from('\0[0x%p]->SetInitialInfoResponse()\0', 'latin1')]));
+ok('SetInitialInfoResponse\'s log text twice: refused as ambiguous',
+    !duplicate.ok && duplicate.reason === 'SetInitialInfoResponse: its log text found 2 times', duplicate.reason);
 
 process.stdout.write(ok.fails ? ok.fails + ' failed\n' : 'all passed\n');
 process.exit(ok.fails ? 1 : 0);

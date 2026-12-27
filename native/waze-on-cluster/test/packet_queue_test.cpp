@@ -184,15 +184,16 @@ int main()
     }
     {
         PacketQueue q(8, 1 << 20);
-        bool popped = true;
+        bool woke = false;
         std::thread waiter([&] {
             PacketQueue::Packet p;
-            popped = q.pop(&p, 5000);
+            const int64_t t0 = PacketQueue::now_us();
+            woke = !q.pop(&p, 5000) && PacketQueue::now_us() - t0 < 2000000;
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         q.close();
         waiter.join();
-        ok("close wakes a waiting pop, which returns nothing", !popped);
+        ok("close wakes a waiting pop, which returns nothing", woke);
     }
     {
         PacketQueue q(8, 1 << 20);

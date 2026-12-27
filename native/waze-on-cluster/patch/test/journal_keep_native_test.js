@@ -190,6 +190,7 @@ function sameKept(a, b, what) {
 }
 
 const tests = [];
+const skipParity = Symbol('native keeper required');
 function test(name, fn) { tests.push({ name, fn }); }
 
 test('this boot so far and live lines: the same lines in the same files, the same failure and stop kept', async (impls) => {
@@ -206,7 +207,7 @@ test('this boot so far and live lines: the same lines in the same files, the sam
 });
 
 test('a restart: only what follows the newest line kept, over the other keeper\'s files too', async (impls) => {
-    if (impls.length < 2) return;
+    if (impls.length < 2) return skipParity;
     seed = 11; i = 0;
     const first = journal(400), l1 = JSON.stringify(entry({ _SYSTEMD_UNIT: 'waze-on-cluster.service', SYSLOG_IDENTIFIER: 'woc', _PID: '3', MESSAGE: 'INCIDENT before the restart' }));
     const more = journal(200, true), l2 = JSON.stringify(entry({ _SYSTEMD_UNIT: 'cluster-render.service', SYSLOG_IDENTIFIER: 'cr', _PID: '5', MESSAGE: 'INCIDENT after the restart' }));
@@ -229,7 +230,7 @@ test('a restart: only what follows the newest line kept, over the other keeper\'
  * and the drops counted, may differ by what each run's own time can have
  * refilled, and everything else must be the same. */
 test('a live flood past the tools\' share: the same lines kept and the drops counted', async (impls) => {
-    if (impls.length < 2) return;
+    if (impls.length < 2) return skipParity;
     const jk = require('../journal_keep.js'), FIT = jk.RATE / 2 / jk.LINE_MAX, N = FIT + 12;
     seed = 5; i = 0;
     const backlog = journal(0);
@@ -260,6 +261,24 @@ test('a live flood past the tools\' share: the same lines kept and the drops cou
         assert(x.flood.length <= FIT + slack && x.dropped > 0 && x.flood.length + x.dropped === N,
             impls[k].name + ': ' + x.flood.length + ' kept, ' + x.dropped + ' dropped, of ' + N + ' in ' + runs[k].ms + ' ms');
     });
+});
+
+test('journal input limit counts bytes through the last character before the newline', async (impls) => {
+    const record = (message) => JSON.stringify(entry({ _SYSTEMD_UNIT: 'waze-on-cluster.service', MESSAGE: message }));
+    const atLimit = record('limit ' + 'x'.repeat(2000)).padEnd(65536);
+    const beyond = record('oversize é').padEnd(65536);
+    const backlog = [atLimit, beyond, ' '.repeat(100000) + record('suffix'), record('next')];
+    const live = [record('INCIDENT after input')];
+    for (const impl of impls) {
+        const r = await service(impl, backlog, live);
+        const lines = fs.readFileSync(path.join(r.ram, 'journal.log'), 'utf8').split('\n');
+        assert(lines[0].includes(': limit '));
+        assert.strictEqual(Buffer.byteLength(lines[0]) + 1, 1024);
+        assert.strictEqual(lines.length, 4, impl.name);
+        assert(lines[1].endsWith(': next'));
+        assert(lines[2].endsWith(': INCIDENT after input'));
+        assert.strictEqual(lines[3], '');
+    }
 });
 
 test('keep shutdown over the same files: the same file kept, condensed, windowed and cut alike', async (impls) => {
@@ -327,11 +346,22 @@ test('keep with nothing to keep, an empty ring, a link in place of a file: the s
 
 (async function main() {
     const impls = keeper.implementations();
-    if (impls.length < 2) console.log('note: WOC_JOURNAL_KEEPER unset: journal_keep.js only');
-    let failed = 0;
-    for (const t of tests.filter((x) => !process.env.TEST_ONLY || x.name.indexOf(process.env.TEST_ONLY) >= 0)) {
-        try { await t.fn(impls); console.log('ok   ' + t.name); } catch (e) { failed++; console.log('FAIL ' + t.name + '\n     ' + (e && e.stack)); }
+    const only = process.env.TEST_ONLY;
+    const selected = tests.filter(t => !only || t.name.includes(only));
+    if (!selected.length) { console.error('No tests matched TEST_ONLY=' + only); process.exit(1); }
+    if (impls.length < 2) console.log('SKIP native comparisons (WOC_JOURNAL_KEEPER unset)');
+    let failed = 0, skipped = 0;
+    for (const t of selected) {
+        try {
+            if (await t.fn(impls) === skipParity) {
+                skipped++;
+                console.log('SKIP ' + t.name + ' (requires WOC_JOURNAL_KEEPER)');
+            } else {
+                console.log((impls.length < 2 ? 'ok   JS only: ' : 'ok   ') + t.name);
+            }
+        } catch (e) { failed++; console.log('FAIL ' + t.name + '\n     ' + (e && e.stack)); }
     }
-    console.log(failed ? failed + ' failed' : 'journal_keep_native: all passed');
+    const ran = selected.length - skipped;
+    console.log(`${ran - failed}/${ran} passed, ${skipped} skipped`);
     process.exit(failed ? 1 : 0);
 })();

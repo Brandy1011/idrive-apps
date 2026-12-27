@@ -1308,8 +1308,11 @@ static void two_buffers()
     std::string err;
     const std::vector<uint8_t> big = frame(W, H, 1), small = frame(320, 240, 2);
     VideoLayer *m = r.video(1, r.map, R(0, 0, W, H), W, H, &err);
-    m->offer(big.data(), r.now);
     VideoLayer *p = r.video(2, r.panel, R(416, 120, W, H), W, H, &err);
+    ok("two buffers: a video on the map and one on the panel", m && p);
+    if (!m || !p)
+        return;
+    m->offer(big.data(), r.now);
     p->offer(big.data(), r.now);
     r.show("map");
     r.show("panel");
@@ -1319,24 +1322,31 @@ static void two_buffers()
     for (int round = 0; round < 3; round++) {
         VideoLayer *a = r.video(10 + round, r.map, R(64, 64, 320, 240), 320, 240, &err, 1.0f, 1);
         VideoLayer *b = r.video(20 + round, r.panel, R(600, 200, 320, 240), 320, 240, &err, 0.5f, 1);
-        VideoLayer *c = r.video(30 + round, r.panel, R(0, 0, 320, 240), 320, 240, &err, 1.0f, 2);
+        VideoLayer *c = r.video(30 + round, r.panel, R(416, 120, 320, 240), 320, 240, &err, 1.0f, 2);
+        ok("two buffers: one video joins the map and two join the panel", a && b && c);
+        if (!a || !b || !c)
+            return;
         for (VideoLayer *x : {a, b, c})
-            if (x)
-                x->offer(small.data(), r.now);
+            x->offer(small.data(), r.now);
         r.run(200, 10);
-        if (c) {
-            c->params.rect.y = 480;
-            r.comp->changed(c);
-            r.run(100, 10);
-        }
+        LayerParams moved = c->params;
+        moved.rect.y = 480;
+        ok("two buffers: the panel video can move", r.comp->check(c, moved, &err));
+        c->params = moved;
+        r.comp->changed(c);
+        r.run(900, 10);   /* past kRemakeMs from the joins */
+        const CompositeVideo *panel = r.comp->composite(r.panel);
+        ok("two buffers: both targets compose, the panel grows to fit all three videos",
+           r.comp->composite(r.map) && panel && panel->sources() == 3 && panel->video().h == 600);
         const TargetSpec &spec = r.slots.targets()[r.panel];
         r.comp->unpublish(spec);
-        r.comp->publish(spec, &err);
+        ok("two buffers: the panel scene published again", r.comp->publish(spec, &err));
         r.run(100, 10);
         r.comp->remove_owner(10 + round);
         r.run(100, 10);
         VideoLayer *s = r.video(40 + round, r.hud, R(0, 0, 400, 240), 320, 240, &err);   /* a third buffer: refused */
-        ok(round ? "again" : "a video on a third target, both buffers in use: refused", !s);
+        ok(round ? "again" : "a video on a third target, both buffers in use: refused",
+           !s && err.find("too many video buffers on the display") == 0);
         r.comp->remove_owner(20 + round);
         r.comp->remove_owner(30 + round);
         r.run(100, 10);

@@ -398,6 +398,7 @@ class FakePatch extends LineServer {
             this._send(socket, { ev: 'profile-own-reply', ok: false, reason: 'not the driver profile in effect' });
             return;
         }
+        const ownBefore = this._ownSettings();
         if (msg.cmd === 'profile') this.current = id;
         if (this.active) this.own[this.active] = this.map; else this.shared = this.map;
         if (msg.cmd === 'profile-own') {
@@ -406,14 +407,13 @@ class FakePatch extends LineServer {
         }
         const target = id && this.own[id] ? id : null;
         const want = target ? this.own[target] : this.shared;
-        const ownBefore = msg.cmd === 'profile-own' ? !msg.on || this._ownSettings() : null;
         const changed = JSON.stringify(want) !== JSON.stringify(this.map);
         this.active = target;
         this.map = want;
         const r = { ev: `${msg.cmd}-reply`, ok: true, id, own: !!target, changed, settings: want, own_settings: this._ownSettings() };
         if (this.profileDelayMs) setTimeout(() => this._send(socket, r), this.profileDelayMs);
         else this._send(socket, r);
-        if (ownBefore !== null && ownBefore !== this._ownSettings()) setTimeout(() => this._broadcast(this._status()), this.statusDelayMs || 0);
+        if (ownBefore !== this._ownSettings()) setTimeout(() => this._broadcast(this._status()), this.statusDelayMs || 0);
     }
 
     /* A map layout waiting for the next phone connection, as patchd sends it: a status. */

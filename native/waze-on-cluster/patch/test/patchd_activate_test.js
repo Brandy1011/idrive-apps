@@ -124,6 +124,7 @@ fs.writeFileSync(path.join(BIN, 'systemctl'), [
     'case " $* " in *" DropInPaths "*) echo DropInPaths=;; esac',
     'case " $* " in *" MainPID "*)',
     '    p=0; [ ! -e "' + PROC + '/4242" ] || p=4242',
+    '    if [ "$p" = 0 ]; then echo ActiveState=inactive; else echo ActiveState=active; fi',
     '    echo MainPID=$p; echo InvocationID=inv-$p; echo ExecMainStartTimestampMonotonic=5;;',
     'esac', ''
 ].join('\n'), { mode: 0o755 });
@@ -1057,20 +1058,24 @@ async function coding() {
     stops();
     fs.rmSync(RUN, { recursive: true, force: true });
     var bootStep = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'recovery.js'), 'boot', 'carplay'], { env: ENV, encoding: 'utf8', timeout: 60000 });
+    function armRan() {
+        var state = JSON.parse(fs.readFileSync(require('../recovery.js').TARGETS.carplay.state, 'utf8'));
+        return state.arm && state.arm.ran;
+    }
     var toPlan = rec();
     ok('a patch in carplay\'s file at the boot step: put back as it ships before carplay starts, planned there and that start armed',
         bootStep.status === 0 && /in-memory patch planned/.test(bootStep.stdout) && /carplay boot check: armed/.test(bootStep.stdout) && stockBytes() &&
-        armed() && !!toPlan && toPlan.enabled === true && !toPlan.needsPlan && !!inmem.current('carplay') &&
+        armed() && armRan() === false && !!toPlan && toPlan.enabled === true && !toPlan.needsPlan && !!inmem.current('carplay') &&
         JSON.stringify(toPlan.args) === JSON.stringify(['--panel', 'high']) && ro(),
         JSON.stringify([bootStep.stdout.slice(-600), toPlan]));
     runs(TGT);
     var wc2 = watcher.command(Object.assign({}, ENV, { WOC_RECOVERY_TICK_MS: '100' }));
     var watcher2 = cp.spawn(wc2.file, wc2.args, { env: wc2.env, stdio: 'ignore' });
-    for (var wt2 = Date.now(); Date.now() - wt2 < 20000 && !(replanned() && armed());) await new Promise(function (res) { setTimeout(res, 50); });
+    for (var wt2 = Date.now(); Date.now() - wt2 < 20000 && !armRan();) await new Promise(function (res) { setTimeout(res, 50); });
     watcher2.kill('SIGTERM');
     await new Promise(function (res) { if (watcher2.exitCode !== null || watcher2.signalCode !== null) res(); else watcher2.on('exit', res); });
     ok('a patch in carplay\'s file at the boot step: the watcher keeps the plan armed, the file as it ships',
-        replanned() && !!inmem.current('carplay') && armed() && stockBytes(), JSON.stringify(rec()));
+        armRan() === true && replanned() && !!inmem.current('carplay') && rec().planSha256 === toPlan.planSha256 && armed() && stockBytes(), JSON.stringify(rec()));
     noInmem();
 
     /* A coding that cannot be read: the install plans it by itself as on a

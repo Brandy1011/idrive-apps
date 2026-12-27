@@ -114,7 +114,7 @@ try {
     bk[0x1000] ^= 1;
     fs.writeFileSync(tgt + '.woc-orig', bk);
     r = run(['revert', '--target', tgt, '--yes']);
-    ok('the proven build patched, its backup not the recorded original: rebuilt from its shipped bytes, the backup never written', r.code === 0 &&
+    ok('the proven build patched, its backup not the recorded original: revert restores the shipped target byte for byte', r.code === 0 &&
         fs.readFileSync(tgt).equals(REF), r.out);
     patchedRef();
     var pr = fs.readFileSync(tgt);

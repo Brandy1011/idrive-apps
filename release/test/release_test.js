@@ -448,8 +448,10 @@ test('an app\'s cluster-map-layouts.json must be in its package.json files', () 
     pkg(['package.json']);
     assert.throws(() => components(root), /"files" lacks cluster-map-layouts.json/);
     pkg(['package.json', 'cluster-map-layouts.json']);
-    /* past the check: the next one wants the app's RHMI title */
-    assert.throws(() => components(root), (e) => !/cluster-map-layouts/.test(e.message));
+    const rhmi = path.join(dir, 'package', 'rhmiData');
+    fs.mkdirSync(rhmi);
+    fs.writeFileSync(path.join(rhmi, 'application.json'), JSON.stringify({ application: { name: 'Maps' } }));
+    assert.deepStrictEqual(components(root).map((app) => [app.id, app.title]), [['robertn_x', 'Maps']]);
 });
 
 test('unmetRequires: same-repo requirements must be met; external catalog components like mgu-deploy are allowed', () => {
