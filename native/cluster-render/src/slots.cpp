@@ -900,18 +900,23 @@ bool SlotManager::prepare(int i, int64_t now_ms)
     return true;
 }
 
-void SlotManager::acquire(int i, int64_t now_ms)
+bool SlotManager::prepare_scene(int i, int64_t now_ms, bool preload)
 {
-    Target &t = t_[i];
-    const TargetSpec &spec = specs_[i];
-    if (scene_busy(i)) {
+    if (scene_busy(i) || (preload && scene_wanted(i))) {
         set(i, TargetState::Waiting, Holder::None, "scene id in use by another target", now_ms, now_ms);
-        return;
+        return false;
     }
     preparing_ = i;
     const bool prepared = prepare(i, now_ms);
     preparing_ = -1;
-    if (!prepared)
+    return prepared;
+}
+
+void SlotManager::acquire(int i, int64_t now_ms)
+{
+    Target &t = t_[i];
+    const TargetSpec &spec = specs_[i];
+    if (!prepare_scene(i, now_ms, false))
         return;
     t.requested = true;
     t.remapped = false;
@@ -935,14 +940,7 @@ void SlotManager::load(int i, int64_t now_ms)
 {
     Target &t = t_[i];
     const TargetSpec &spec = specs_[i];
-    if (scene_busy(i) || scene_wanted(i)) {
-        set(i, TargetState::Waiting, Holder::None, "scene id in use by another target", now_ms, now_ms);
-        return;
-    }
-    preparing_ = i;
-    const bool prepared = prepare(i, now_ms);
-    preparing_ = -1;
-    if (!prepared)
+    if (!prepare_scene(i, now_ms, true))
         return;
     log_info("target %s: a layer has preload 1: fetching scene 0x%llx, not mapping it", spec.name.c_str(),
              (unsigned long long)spec.scene_id);
@@ -971,8 +969,7 @@ void SlotManager::reshow(int i, uint64_t other, int64_t now_ms)
 {
     Target &t = t_[i];
     const TargetSpec &spec = specs_[i];
-    if (!spec.take_over_stock || !spec.follows.empty() || !t.requested || t.status.state != TargetState::Shown ||
-        !port_->unmap(spec))
+    if (!t.requested || !port_->unmap(spec))
         return;
     log_warn("INCIDENT target %s hidden: the display unmapped 0x%llx after its fetch failed, which hides slot 0x%llx "
              "on the KOMBI; unmapping scene 0x%llx, kept fetched, and mapping it again once the slot table reports "

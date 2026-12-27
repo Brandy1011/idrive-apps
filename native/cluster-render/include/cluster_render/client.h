@@ -105,8 +105,8 @@ struct ImageOptions {
 
 /* How an effect layer or a mesh part is drawn (PROTOCOL.md "Render
  * state"), to a service whose hello has render_state
- * (Client::takes_render_state()). An empty field is not sent: the
- * service's default. */
+ * (Client::takes_render_state()). An empty field takes the service's
+ * default. */
 struct RenderState {
     std::string blend;   /* alpha, add, none, premultiplied, max, min or subtract */
     /* zero, one, src_alpha, one_minus_src_alpha, dst_alpha, one_minus_dst_alpha */
@@ -116,10 +116,10 @@ struct RenderState {
     std::string depth_func;   /* parts: less, less_equal, equal, not_equal, greater, greater_equal, always, never */
     int depth_write = -1;     /* parts: 0 or 1; -1: as depth */
     /* In a canvas with depth only, to a service whose hello has canvas:
-     * stencil_func never, always, equal, not_equal, less, less_equal,
+     * stencil_func off, never, always, equal, not_equal, less, less_equal,
      * greater, greater_equal; the ops keep, zero, replace, increment,
      * increment_wrap, decrement, decrement_wrap, invert; ref and mask 0-255
-     * (-1: not sent). */
+     * (-1: default). */
     std::string stencil_func, stencil_fail, stencil_depth_fail, stencil_pass;
     int stencil_ref = -1, stencil_mask = -1;
     /* Parts, to a service whose hello has draw (Client::takes_draw()): draw
@@ -411,7 +411,7 @@ public:
     void unhost(const std::string &target);
     /* Everything of lo but its target. */
     void set(uint32_t ref, const LayerOptions &lo);
-    /* An effect layer's render state, in place of its EffectOptions'. */
+    /* Replaces an effect layer's render state, resetting omitted fields. */
     void set_look(uint32_t ref, const RenderState &look);
     /* A mesh layer's camera and projection (orthographic or not as made). */
     void camera(uint32_t ref, const MeshOptions &mo);
@@ -640,6 +640,7 @@ private:
     std::string host_json(const std::pair<std::string, std::string> &by, const Host &h) const;
     /* A scene's kept edit lines as one edit message, oldest first. */
     std::string edits_json(uint32_t ref, const Layer &l) const;
+    bool pending_image(uint32_t ref, const Layer &l) const;
     bool next_image(std::string *msg);
     std::string uniform_json(uint32_t ref, const std::string &name, const std::vector<float> &v) const;
     uint32_t add(const Layer &l);

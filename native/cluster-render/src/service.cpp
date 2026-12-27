@@ -181,6 +181,20 @@ void Service::after_poll(const std::vector<pollfd> &fds, size_t first, int64_t n
     trim(now_ms);
 }
 
+static bool replace_file(const std::string &path, const std::string &text)
+{
+    const std::string tmp = path + ".tmp";
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    const bool whole = write(fd, text.data(), text.size()) == (ssize_t)text.size();
+    close(fd);
+    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
+        return true;
+    unlink(tmp.c_str());
+    return false;
+}
+
 void Service::write_status(int64_t now_ms)
 {
     status_ms_ = now_ms;
@@ -200,18 +214,9 @@ void Service::write_status(int64_t now_ms)
         status_stamp_ = stamp;
         return;
     }
-    const std::string text = server_->status_text(now_ms);
-    const std::string tmp = cfg_.status_path + ".tmp";
-    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0)
-        return;
-    const bool whole = write(fd, text.data(), text.size()) == (ssize_t)text.size();
-    close(fd);
-    if (whole && rename(tmp.c_str(), cfg_.status_path.c_str()) == 0) {
+    if (replace_file(cfg_.status_path, server_->status_text(now_ms))) {
         status_key_ = key;
         status_stamp_ = stamp;
-    } else {
-        unlink(tmp.c_str());
     }
 }
 
@@ -265,25 +270,19 @@ void Service::probe(int64_t now_ms)
 
 void Service::sample(int64_t now_ms)
 {
-    /* A layer gone since takes its counts with it: that second counts 0. */
-    auto since = [](uint64_t now, uint64_t then) { return now >= then ? now - then : 0; };
     WriteStats w;
     bool shown = false;
     for (size_t i = 0; i < slots_.targets().size(); i++) {
-        const WriteStats t = comp_->write_stats((int)i);
-        w.frames += t.frames;
-        w.bytes += t.bytes;
-        w.holds += t.holds;
-        w.age_ms += t.age_ms;
+        w.add(comp_->write_stats((int)i));
         const TargetSpec &spec = slots_.targets()[i];
         shown = shown || (slots_.status((int)i).state == TargetState::Shown && spec.follows.empty() && !spec.share);
     }
     LinkTrace::Second s;
-    s.kb = since(w.bytes, written_.bytes) / 1024;
-    s.holds = since(w.holds, written_.holds);
-    const uint64_t frames = since(w.frames, written_.frames);
+    s.kb = (w.bytes - written_.bytes) / 1024;
+    s.holds = w.holds - written_.holds;
+    const uint64_t frames = w.frames - written_.frames;
     if (frames)
-        s.flush_ms = (int64_t)(since(w.age_ms, written_.age_ms) / frames);
+        s.flush_ms = (int64_t)((w.age_ms - written_.age_ms) / frames);
     /* Read only while writes go. */
     if (s.kb)
         for (const std::string &path : cfg_.tcp_tables) {
@@ -295,7 +294,7 @@ void Service::sample(int64_t now_ms)
             }
         }
     if (cfg_.link_probe)
-        probe_.second(since(w.bytes, written_.bytes));
+        probe_.second(w.bytes - written_.bytes);
     s.low_kb = probe_second_.low_kb;
     s.undrained_ms = probe_second_.undrained_ms;
     s.timeouts = probe_second_.timeouts;
@@ -314,10 +313,7 @@ void Service::sample(int64_t now_ms)
     if (!slow.empty())
         comp_->governor().evidence(Evidence::LinkSlow, now_ms, slow);
     trace_.add(s);
-    const bool more = since(w.bytes, written_.bytes) || since(w.frames, written_.frames) || since(w.holds, written_.holds);
-    uploaded_.bytes += since(w.bytes, written_.bytes);
-    uploaded_.frames += since(w.frames, written_.frames);
-    uploaded_.holds += since(w.holds, written_.holds);
+    const bool more = w.bytes != written_.bytes || frames || s.holds;
     written_ = w;
     if (more || !counters_written_)
         write_counters();
@@ -334,16 +330,7 @@ bool Service::write_beside(const char *name, const std::string &text)
     const size_t slash = cfg_.status_path.rfind('/');
     if (slash == std::string::npos)
         return false;
-    const std::string path = cfg_.status_path.substr(0, slash + 1) + name, tmp = path + ".tmp";
-    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0)
-        return false;
-    const bool whole = write(fd, text.data(), text.size()) == (ssize_t)text.size();
-    close(fd);
-    if (whole && rename(tmp.c_str(), path.c_str()) == 0)
-        return true;
-    unlink(tmp.c_str());
-    return false;
+    return replace_file(cfg_.status_path.substr(0, slash + 1) + name, text);
 }
 
 /* counters.txt beside status.txt, rewritten each second something was
@@ -353,8 +340,8 @@ void Service::write_counters()
 {
     char text[160];
     std::snprintf(text, sizeof text, "upload: bytes=%llu frames=%llu holds=%llu\n",
-                  (unsigned long long)uploaded_.bytes, (unsigned long long)uploaded_.frames,
-                  (unsigned long long)uploaded_.holds);
+                  (unsigned long long)written_.bytes, (unsigned long long)written_.frames,
+                  (unsigned long long)written_.holds);
     if (write_beside("counters.txt", text))
         counters_written_ = true;
 }
@@ -370,18 +357,16 @@ void Service::log_minute(int64_t now_ms)
         if (slots_.status((int)i).state != TargetState::Shown)
             continue;
         const WriteStats w = comp_->write_stats((int)i), &last = stats_[i];
-        /* A layer gone since takes its counts with it. */
-        auto since = [](uint64_t now, uint64_t then) { return now >= then ? now - then : now; };
         const std::string rendering = slots_.rendering_text((int)i, now_ms);
-        const uint64_t frames = since(w.frames, last.frames);
+        const uint64_t frames = w.frames - last.frames;
         const Governor &gov = comp_->governor();
         log_info("target %s: in the last %lld s its layers wrote %llu frames (%llu ms from offer to flush on average), "
                  "%llu KB, %llu failed, %llu budget holds (cap %llu KB/s, ceiling %llu); %s",
                  slots_.targets()[i].name.c_str(), (long long)((now_ms - stats_ms_[i]) / 1000),
                  (unsigned long long)frames,
-                 (unsigned long long)(frames ? since(w.age_ms, last.age_ms) / frames : 0),
-                 (unsigned long long)(since(w.bytes, last.bytes) / 1024),
-                 (unsigned long long)since(w.failed, last.failed), (unsigned long long)since(w.holds, last.holds),
+                 (unsigned long long)(frames ? (w.age_ms - last.age_ms) / frames : 0),
+                 (unsigned long long)((w.bytes - last.bytes) / 1024),
+                 (unsigned long long)(w.failed - last.failed), (unsigned long long)(w.holds - last.holds),
                  (unsigned long long)(gov.cap() / 1024), (unsigned long long)(gov.ceiling() / 1024),
                  rendering.c_str());
         stats_[i] = w;

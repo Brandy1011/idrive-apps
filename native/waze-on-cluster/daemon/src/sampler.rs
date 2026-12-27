@@ -309,8 +309,7 @@ type Usage = (u64, u64, Vec<(String, u64, u64)>);
 struct Thread {
     sched: String,
     comm: String,
-    run: u64,
-    wait: u64,
+    last_schedstat: Option<(u64, u64)>,
     /// its schedstat, kept open (OPEN_MAX at most), read again from 0
     file: Option<fs::File>,
 }
@@ -436,23 +435,19 @@ impl Sampler {
         }
     }
 
-    fn event(&mut self, t: String) {
-        self.events.push(t);
-    }
-
     /// A source's read: its failure said once until it changes, its
     /// recovery once.
     fn check<T>(&mut self, source: &str, r: Result<T, String>) -> Option<T> {
         match r {
             Ok(v) => {
                 if self.errors.remove(source).is_some() {
-                    self.event(format!("{}: readable again", source));
+                    self.events.push(format!("{}: readable again", source));
                 }
                 Some(v)
             }
             Err(e) => {
                 if self.errors.get(source) != Some(&e) {
-                    self.event(format!("{}: {}", source, e));
+                    self.events.push(format!("{}: {}", source, e));
                     self.errors.insert(source.to_string(), e);
                 }
                 None
@@ -497,7 +492,7 @@ impl Sampler {
                 kept.push(p);
             } else {
                 self.open -= p.open_files();
-                self.event(format!("proc {}/{} gone", p.name, p.pid));
+                self.events.push(format!("proc {}/{} gone", p.name, p.pid));
             }
         }
         for (name, pid, start) in found {
@@ -507,7 +502,7 @@ impl Sampler {
             let uid = read(&join(&proc_, &format!("{}/status", pid))).ok().and_then(|s| {
                 s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|r| r.split_whitespace().next()).and_then(|u| u.parse().ok())
             });
-            self.event(format!("proc {}/{} found", name, pid));
+            self.events.push(format!("proc {}/{} found", name, pid));
             kept.push(Proc { name, pid, start, uid, threads: BTreeMap::new(), ticks: None });
         }
         kept.sort_by(|a, b| WATCH.iter().position(|w| w.0 == a.name).unwrap_or(99).cmp(&WATCH.iter().position(|w| w.0 == b.name).unwrap_or(99)).then(a.pid.cmp(&b.pid)));
@@ -525,6 +520,8 @@ impl Sampler {
         let (name, pid) = (self.procs[i].name, self.procs[i].pid.clone());
         let dir = join(&proc_, &format!("{}/task", pid));
         let source = format!("threads of {}/{}", name, pid);
+        // A delta needs two consecutive samples from the same counter.
+        let previous_ticks = self.procs[i].ticks.take();
         let tids = match readdir_sorted(&dir) {
             Ok(t) => {
                 self.check(&source, Ok(()));
@@ -532,6 +529,9 @@ impl Sampler {
             }
             Err(e) if e.raw_os_error() == Some(libc::ENOENT) || e.raw_os_error() == Some(libc::ESRCH) => return None,
             Err(e) => {
+                for t in self.procs[i].threads.values_mut() {
+                    t.last_schedstat = None;
+                }
                 self.check::<()>(&source, Err(sys_err(&e, "scandir", &dir, None).message));
                 return Some(None);
             }
@@ -543,7 +543,7 @@ impl Sampler {
         for tid in tids {
             let base = join(&dir, &tid);
             let prev = self.procs[i].threads.remove(&tid);
-            let mut t = prev.unwrap_or(Thread { sched: String::new(), comm: String::new(), run: u64::MAX, wait: u64::MAX, file: None });
+            let mut t = prev.unwrap_or(Thread { sched: String::new(), comm: String::new(), last_schedstat: None, file: None });
             let had = t.file.is_some();
             let keep = had || self.open < OPEN_MAX;
             let r = read_schedstat(&mut t.file, &join(&base, "schedstat"), keep);
@@ -562,10 +562,6 @@ impl Sampler {
                     None
                 }
             };
-            if let (Some((run, w)), u64::MAX) = (ss, t.run) {
-                t.run = run;
-                t.wait = w;
-            }
             if sched || t.sched.is_empty() {
                 if let Some(st) = read(&join(&base, "stat")).ok().and_then(|x| parse_stat(&x)) {
                     let s = sched_text(&st);
@@ -576,16 +572,15 @@ impl Sampler {
                     }
                 }
             }
-            if let Some((run, w)) = ss {
-                let (dr, dw) = (delta(run, t.run) / 1000, delta(w, t.wait) / 1000);
+            if let (Some((run, w)), Some((prev_run, prev_wait))) = (ss, t.last_schedstat) {
+                let (dr, dw) = (delta(run, prev_run) / 1000, delta(w, prev_wait) / 1000);
                 if dr >= THREAD_MIN_US || dw >= THREAD_MIN_US {
                     moved.push((tid.clone(), dr, dw));
                 }
                 cpu += dr;
                 wait += dw;
-                t.run = run;
-                t.wait = w;
             }
+            t.last_schedstat = ss;
             seen.insert(tid, t);
         }
         let left = std::mem::replace(&mut self.procs[i].threads, seen);
@@ -596,9 +591,8 @@ impl Sampler {
                 self.check::<()>(&source, Err(e));
                 /* CPU from the process's ticks (10 ms), no wait */
                 let ticks = read(&join(&proc_, &format!("{}/stat", pid))).ok().and_then(|x| parse_stat(&x)).map(|s| s.ticks);
-                let before = self.procs[i].ticks;
                 self.procs[i].ticks = ticks;
-                cpu = match (ticks, before) {
+                cpu = match (ticks, previous_ticks) {
                     (Some(a), Some(b)) => delta(a, b) * 10000,
                     _ => 0,
                 };
@@ -642,7 +636,7 @@ impl Sampler {
                 }
             };
             if self.sessions.get(s) != Some(&text) {
-                self.event(format!("session {}: {}", s, text));
+                self.events.push(format!("session {}: {}", s, text));
                 self.sessions.insert(s, text);
             }
         }
@@ -733,20 +727,20 @@ impl Sampler {
                 }
             }
         }
+        let field = |j: &Json, k: &str| {
+            let v = j.get(k);
+            if v.is_undef() { "-".to_string() } else { v.js_string() }
+        };
         /* the map's state */
         let status = join(&self.r.render, "status.json");
         if let Some(text) = self.changed("render status.json", &status, |s| &mut s.map_stamp) {
             if let Some(j) = self.check("render status.json content", Json::parse(&text).ok_or_else(|| format!("{}: not JSON", status))) {
-                let f = |k: &str| {
-                    let v = j.get(k);
-                    if v.is_undef() { "-".to_string() } else { v.js_string() }
-                };
                 let m = format!(
                     "map {} on {} (hosted {}), cluster {}, hud {} ({}), upload cap {} KB/s: {}",
-                    f("state"), f("target"), f("hosted"), f("cluster"), f("hud"), f("hud_state"), f("upload_cap_kb_per_s"), f("reason")
+                    field(&j, "state"), field(&j, "target"), field(&j, "hosted"), field(&j, "cluster"), field(&j, "hud"), field(&j, "hud_state"), field(&j, "upload_cap_kb_per_s"), field(&j, "reason")
                 );
                 if m != self.map_text {
-                    self.event(m.clone());
+                    self.events.push(m.clone());
                     self.map_text = m;
                 }
             }
@@ -755,13 +749,9 @@ impl Sampler {
         let wifi = self.r.wifi.clone();
         if let Some(text) = self.changed("CarPlay Wi-Fi band", &wifi, |s| &mut s.wifi_stamp) {
             if let Some(j) = self.check("CarPlay Wi-Fi band content", Json::parse(&text).ok_or_else(|| format!("{}: not JSON", wifi))) {
-                let f = |k: &str| {
-                    let v = j.get(k);
-                    if v.is_undef() { "-".to_string() } else { v.js_string() }
-                };
-                let w = format!("CarPlay Wi-Fi: session {}, {} on {} at {} MHz ({})", f("carplay"), f("band"), f("iface"), f("freq"), f("reason"));
+                let w = format!("CarPlay Wi-Fi: session {}, {} on {} at {} MHz ({})", field(&j, "carplay"), field(&j, "band"), field(&j, "iface"), field(&j, "freq"), field(&j, "reason"));
                 if w != self.wifi_text {
-                    self.event(w.clone());
+                    self.events.push(w.clone());
                     self.wifi_text = w;
                 }
             }
@@ -828,16 +818,14 @@ impl Sampler {
         for i in gone.into_iter().rev() {
             let p = self.procs.remove(i);
             self.open -= p.open_files();
-            self.event(format!("proc {}/{} gone", p.name, p.pid));
+            self.events.push(format!("proc {}/{} gone", p.name, p.pid));
         }
         for w in SESSIONS {
             if !self.procs.iter().any(|p| p.name == w) {
                 cpu.push(format!("{}/-", w));
             }
         }
-        if !cpu.is_empty() {
-            parts.push(format!("cpu={}", cpu.join(" ")));
-        }
+        parts.push(format!("cpu={}", cpu.join(" ")));
 
         let mut out: Vec<String> = self.events.drain(..).map(|e| format!("{} # {}", time, e)).collect();
         let prev = self.at.replace(now_mono);
@@ -967,6 +955,28 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn alternating_cpu_sources() {
+        let t = Tree::new("alternating");
+        let stat = |ticks| t.put("proc/42/stat", &stat_line("42", "carplay", (ticks, 0), 0, 500, (0, 0)));
+        stat(1);
+        let mut s = Sampler::new(t.roots());
+        s.enumerate();
+        let mut sample = |ticks, schedstat| {
+            stat(ticks);
+            t.put("proc/42/task/42/schedstat", schedstat);
+            s.threads(0, false).unwrap().unwrap()
+        };
+        let idle = (0, 0, vec![]);
+        assert_eq!(sample(1, "10000000 2000000 1"), idle);
+        assert_eq!(sample(2, ""), idle);
+        assert_eq!(sample(4, ""), (20000, 0, vec![]));
+        assert_eq!(sample(5, "50000000 4000000 2"), idle);
+        assert_eq!(sample(6, "60000000 5000000 3"), (10000, 1000, vec![("42".into(), 10000, 1000)]));
+        assert_eq!(sample(7, ""), idle);
+        assert_eq!(sample(8, ""), (10000, 0, vec![]));
     }
 
     #[test]

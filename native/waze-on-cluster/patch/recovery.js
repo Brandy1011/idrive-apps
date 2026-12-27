@@ -558,27 +558,13 @@ function restoreReason(st, kind, crashThreshold, saved) {
 
 /* ---- the restore ---- */
 
-/* / is read-only per /proc/mounts (the last `/` entry is the effective root). */
-function rootIsReadOnly() {
-    try {
-        var lines = fs.readFileSync(PROC_MOUNTS, 'utf8').split('\n');
-        var opts = null;
-        for (var i = 0; i < lines.length; i++) {
-            var p = lines[i].split(' ');
-            if (p[1] === '/') opts = p[3];
-        }
-        if (opts !== null) return /(^|,)ro(,|$)/.test(opts);
-    } catch (e) {}
-    return false;
-}
-
 function remount(rw, cb) {
     cp.execFile(MOUNT, ['-o', 'remount,' + (rw ? 'rw' : 'ro'), '/'], { timeout: STEP_MS }, function (err) { cb(err); });
 }
 
 function remountRo(tries, cb) {
     remount(false, function () {
-        if (rootIsReadOnly()) { cb(null); return; }
+        if (lock.rootIsReadOnly(PROC_MOUNTS)) { cb(null); return; }
         if (tries > 1) { setTimeout(function () { remountRo(tries - 1, cb); }, 500); return; }
         cb(new Error('/ is still read-write after remount'));
     });
@@ -759,21 +745,11 @@ var SHOW_PROPS = ['-p', 'InvocationID', '-p', 'ExecMainStartTimestampMonotonic',
     '-p', 'MainPID', '-p', 'ActiveState', '-p', 'Result', '-p', 'ExecMainCode', '-p', 'ExecMainStatus'];
 var parseShow = inmem.parseShow;
 
-/* t.unit's current run: its id (InvocationID, else the main process's start
- * time), main PID, ActiveState, Result, and how its main process ended
- * (ExecMainCode, a CLD_* code, and ExecMainStatus). */
-function probeTarget(t, cb) {
-    cp.execFile(SYSTEMCTL, ['show', t.unit].concat(SHOW_PROPS), { timeout: STEP_MS }, function (err, out) {
-        cb(parseShow((out || '') + ''));
-    });
-}
-
 /* Queries several units in one systemctl show invocation (blocks separated by
  * a blank line in the units' order). */
 function probeTargets(list, cb) {
-    if (list.length === 1) { probeTarget(list[0], function (info) { cb([info]); }); return; }
     cp.execFile(SYSTEMCTL, ['show'].concat(list.map(function (t) { return t.unit; }), SHOW_PROPS), { timeout: STEP_MS }, function (err, out) {
-        var blocks = ((out || '') + '').trim().split(/\n\n+/);
+        var blocks = list.length === 1 ? [out] : (out || '').trim().split(/\n\n+/);
         cb(list.map(function (t, i) { return parseShow(blocks[i] || ''); }));
     });
 }
@@ -917,7 +893,7 @@ function Recovery(opts) {
     };
     this._prove = opts.prove || function (cb) { proveInmem(t, runsTarget, cb); };
     this._defaultProbe = !opts.probe;
-    this._probe = opts.probe || function (cb) { probeTarget(t, cb); };
+    this._probe = opts.probe || function (cb) { probeTargets([t], function (infos) { cb(infos[0]); }); };
     this._systemState = opts.systemState || realSystemState;
     this._start = opts.start || function (cb) { startTarget(t, cb); };
     this._freeRelays = opts.freeRelays || function (cb) { freeInputRelays(t, cb); };
@@ -1207,9 +1183,8 @@ Recovery.prototype._decide = function (cb) {
         /* An enabled plan takes the original back by its SHA-256 (adopt);
          * a record still to plan keeps the arguments it holds; without
          * either the patch is recorded as one to plan. */
-        var drec = record.current(t.target);
         if (!prior || (prior.enabled === true && !prior.planSha256 && prior.needsPlan !== true)) {
-            try { inmem.planFailed(t.name, t.planArgs(drec), 'a patch in ' + t.name + '\'s files was put back as they ship at the start; planned again'); }
+            try { inmem.planFailed(t.name, t.planArgs(record.current(t.target)), 'a patch in ' + t.name + '\'s files was put back as they ship at the start; planned again'); }
             catch (e) { this._log(t.name + ': recording the patch to plan failed: ' + e.message); }
         }
         this._putBack = true;
@@ -1283,15 +1258,11 @@ Recovery.prototype._restoreWith = function (fails, saved, cb, refused, why) {
 Recovery.prototype.resetCount = function () {
     var st = this._load();
     if (st.fails || st.unknown) note(st, this.bootId, this.target.name + ': a new patch; failed ' + st.fails + ' and no record ' + st.unknown + ' set to 0');
-    st.fails = 0;
-    st.unknown = 0;
-    st.arm = null;
-    this._crashes = 0;
-    this._save(st);
+    this._clear(null, st);
 };
 
-Recovery.prototype._clear = function (what) {
-    var st = this._load();
+Recovery.prototype._clear = function (what, st) {
+    if (!st) st = this._load();
     if (what) note(st, this.bootId, what);
     st.fails = 0;
     st.unknown = 0;
@@ -1359,9 +1330,8 @@ Recovery.prototype._onProbe = function (info, now, cb) {
     self._systemState(function (sys) {
         /* An end while the head unit shuts down, its mark already written, is no crash. */
         if (sys === 'stopping' || markOf(self.target, self.bootId)) { self._busy = false; cb({ action: 'watch' }); return; }
-        if (killed) { self._onKill(info, cb); return; }
-        if (exited) { self._onExit(info, cb); return; }
-        self._onCrash(info, cb);
+        if (ended) self._onCrash(info, cb);
+        else self._onExit(info, killed, cb);
     });
 };
 
@@ -1450,13 +1420,12 @@ Recovery.prototype._trial = function (now, st) {
     if (now < this._proveAt) return true;
     if (!this._runsTarget()) return false;
     this.restoring = true;
-    this._prove(function (err, wrote, roErr) {
+    this._prove(function (err, wrote) {
         self.restoring = false;
         if (err) {
             self._proveAt = self._now() + PROVE_RETRY_MS;
             self._log(t.name + ' ran its patch healthy; recording it proven failed: ' + err.message + '; trying again in ' + PROVE_RETRY_MS / 1000 + ' s');
         } else if (wrote) self._log(t.name + ' ran its patch healthy: the patch is recorded proven');
-        if (roErr) self._log(roErr.message + ': / stays read-write until the next head-unit start');
         self._restored.splice(0).forEach(function (f) { f(); });
     });
     return true;
@@ -1515,24 +1484,14 @@ Recovery.prototype._onCrash = function (info, cb) {
     this._restoreWith(total, saved, function (r) { next({ fails: total, restore: r.action }); }, undefined, t.crashThreshold ? 'crash' : 'boot');
 };
 
-/* A SIGKILL that was not patchd's (the OOM killer, a shell): the service is
- * started again where recmgr loaded its entry (without it, recmgr restarts
- * the head unit for the exit). */
-Recovery.prototype._onKill = function (info, cb) {
-    this._log(this.target.name + ' (run ' + info.run + ') was killed');
+/* After an external SIGKILL or a clean exit of a service that must stay
+ * up, restart it only where recmgr loaded its entry. Otherwise recmgr
+ * restarts the head unit for the exit. */
+Recovery.prototype._onExit = function (info, killed, cb) {
+    this._log(this.target.name + ' (run ' + info.run + ') ' + (killed ? 'was killed' : 'exited'));
     if (this._recmgrLoaded(this.target.name)) this._scheduleStart();
     this._busy = false;
-    cb({ action: 'killed' });
-};
-
-/* A clean exit of a service that must not stay down (aapd): started again
- * where recmgr loaded its entry (without it, recmgr restarts the head
- * unit for the exit). */
-Recovery.prototype._onExit = function (info, cb) {
-    this._log(this.target.name + ' (run ' + info.run + ') exited');
-    if (this._recmgrLoaded(this.target.name)) this._scheduleStart();
-    this._busy = false;
-    cb({ action: 'exited' });
+    cb({ action: killed ? 'killed' : 'exited' });
 };
 
 Recovery.prototype._startsThisBoot = function () {

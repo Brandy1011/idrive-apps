@@ -71,9 +71,8 @@ fi
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 NAME=woc-logs-$STAMP
 OUT=$OUTDIR/$NAME.tar.gz
-PART=$OUTDIR/.$NAME.tar.gz.part
 STAGE=$(mktemp -d /tmp/woc-logs.XXXXXX) || { echo "collect-logs: cannot make a folder in /tmp" >&2; exit 1; }
-trap 'rm -rf "$STAGE"; rm -f "$PART"' EXIT
+trap 'rm -rf "$STAGE"' EXIT
 trap 'exit 1' INT TERM
 # DIR: what is gathered, unscrubbed; OUTDIR/NAME: the archive's, scrubbed
 DIR=$STAGE/raw
@@ -231,8 +230,19 @@ else
     echo "no scrubber; everything is left out" > "$STAGE/$NAME/left-out.txt"
 fi
 
+# Standalone collectors can pick the same second. Only the owner of the
+# reservation may write or clean up the partial archive.
+LOCK=$OUTDIR/.$NAME.lock
+PART=$OUTDIR/.$NAME.tar.gz.part
+mkdir "$LOCK" || exit 1
+trap 'rm -rf "$STAGE"; rmdir "$LOCK"' EXIT
+if [ -e "$PART" ] || [ -L "$PART" ] || ! (set -C; : > "$PART"); then
+    echo "collect-logs: cannot reserve $OUT" >&2
+    exit 1
+fi
+trap 'rm -rf "$STAGE"; rm -f "$PART"; rmdir "$LOCK"' EXIT
 if ! tar -cf "$STAGE/$NAME.tar" -C "$STAGE" "$NAME" 2>/dev/null || ! gzip -c "$STAGE/$NAME.tar" > "$PART" ||
-        ! mv "$PART" "$OUT"; then
+        [ -e "$OUT" ] || [ -L "$OUT" ] || ! mv "$PART" "$OUT"; then
     echo "collect-logs: could not write $OUT" >&2
     exit 1
 fi

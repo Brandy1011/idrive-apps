@@ -619,7 +619,7 @@ public:
     void set_clock(int64_t (*clock_us)()) { clock_us_ = clock_us; }
     /* Layers by id, for status reports. */
     std::vector<const Layer *> layers() const;
-    /* The sum of the target's layers' write_stats(). */
+    /* All writes to the target, including layers and composites since dropped. */
     WriteStats write_stats(int target) const;
     std::vector<const Asset *> assets() const;
     uint64_t owner_of(uint32_t id) const;
@@ -711,6 +711,7 @@ private:
         std::map<int, Host> hosts;   /* by hosted target */
     };
     struct Target {
+        WriteStats retired;   /* writes made before a layer or composite was removed */
         bool flushing = false;   /* slots_->flushing() at the last render() */
         int64_t key_tokens = 0;  /* its key bucket's bytes (refill_keys()) */
         std::unique_ptr<Graph> graph;

@@ -53,6 +53,7 @@ var fs = require('fs');
 var path = require('path');
 var cp = require('child_process');
 var crypto = require('crypto');
+var fsyncPath = require('./patch_record.js').fsyncPath;
 
 var STATE_DIR = process.env.WOC_STATE_DIR || '/var/opt/waze-on-cluster';
 var RUN_DIR = process.env.WOC_PRELOAD_DIR || '/run/woc-preload';
@@ -108,11 +109,6 @@ function ensureDir(d) {
 
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 function readOr(f, enc) { try { return fs.readFileSync(f, enc); } catch (e) { return null; } }
-
-function fsyncPath(p) {
-    var fd = fs.openSync(p, 'r');
-    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-}
 
 /* Writes data to file whole: a temporary file (PID-suffixed so concurrent
  * writers do not collide), fsynced unless sync is false (tmpfs /run files),

@@ -243,7 +243,28 @@ static int first_object(struct dl_phdr_info *info, size_t size, void *data) {
     return 1;
 }
 
-/* The main program's GNU build-id, from its PT_NOTE segments in memory. */
+struct image_lookup { uintptr_t a; struct image img; };
+static int find_image(struct dl_phdr_info *info, size_t size, void *data) {
+    struct image_lookup *lookup = data;
+    (void)size;
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
+        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
+        if (p->p_type == PT_LOAD && lookup->a >= lo && lookup->a - lo < p->p_memsz) {
+            lookup->img = (struct image){ info->dlpi_addr, info->dlpi_phdr, info->dlpi_phnum, 1 };
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static struct image image_of(const void *a) {
+    struct image_lookup lookup = { .a = (uintptr_t)a };
+    dl_iterate_phdr(find_image, &lookup);
+    return lookup.img;
+}
+
+/* The object's GNU build-id, from its PT_NOTE segments in memory. */
 static int build_id(const struct image *img, const unsigned char **id, size_t *len) {
     for (int i = 0; i < img->phnum; i++) {
         const ElfW(Phdr) *p = &img->phdr[i];
@@ -299,6 +320,22 @@ static int is(const char *s, size_t len, const char *word) { return len == strle
 static int parse_view(struct view_plan *v, const char *p, const char *nl);
 static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl);
 
+static int parse_layout_header(const char **at, const char *end, char *catalogue, char *run, char *view, unsigned char *id, size_t *id_len) {
+    char *dst[] = { catalogue, run, view };
+    size_t len;
+    for (int i = 0; i < 3; i++) {
+        const char *path = field(at, end, &len);
+        if (!path || len >= PATH_MAX_ || path[0] != '/' || memchr(path, 0, len)) return -1;
+        memcpy(dst[i], path, len);
+        dst[i][len] = 0;
+    }
+    const char *hex = field(at, end, &len);
+    long n = hex ? unhex(hex, len, id, ID_MAX) : -1;
+    if (n <= 0) return -1;
+    *id_len = (size_t)n;
+    return 0;
+}
+
 /* An aa-layouts line's fields after its kind: 0, or -1 when one is missing,
  * malformed or out of range, or there is one more: the stream even and at
  * most 4096x4096, the UI, the crop (each at least 16x16, even) and the
@@ -306,18 +343,8 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl);
  * the display 1 to 7; the listeners' vtables two distinct, aligned
  * addresses. */
 static int parse_aal(struct aal_plan *v, const char *p, const char *nl) {
-    size_t l[4], more = 0;
-    const char *f[4];
-    char *dst[3] = { v->catalogue, v->run, v->view };
-    for (int i = 0; i < 4; i++) if (!(f[i] = field(&p, nl, &l[i]))) return -1;
-    for (int i = 0; i < 3; i++) {
-        if (l[i] >= PATH_MAX_ || f[i][0] != '/' || memchr(f[i], 0, l[i])) return -1;
-        memcpy(dst[i], f[i], l[i]);
-        dst[i][l[i]] = 0;
-    }
-    long n = unhex(f[3], l[3], v->id, ID_MAX);
-    if (n <= 0) return -1;
-    v->id_len = (size_t)n;
+    size_t more = 0;
+    if (parse_layout_header(&p, nl, v->catalogue, v->run, v->view, v->id, &v->id_len) < 0) return -1;
     for (int i = 0; i < AAL_NUMS; i++) {
         size_t k;
         const char *x = field(&p, nl, &k);
@@ -1534,8 +1561,8 @@ static char lay_uuid[KF_STR];   /* under kf_lock while the cluster's areas are d
 static int lay_map_started, lay_phone_page;
 
 /* One line on stderr: "wocpatch: <what>: " and the text. errno is kept. */
-static void vsay(const char *what, const char *fmt, va_list ap) {
-    char line[400];
+static void vsay(const char *what, size_t limit, const char *fmt, va_list ap) {
+    char line[limit];
     const int l = snprintf(line, sizeof line, "wocpatch: %s: ", what);
     const size_t cap = sizeof line - (size_t)l - 1;   /* one byte kept for the newline */
     int m = vsnprintf(line + l, cap, fmt, ap);
@@ -1549,7 +1576,7 @@ static void vsay(const char *what, const char *fmt, va_list ap) {
 static void __attribute__((format(printf, 1, 2))) kf_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("keyframe", fmt, ap);
+    vsay("keyframe", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -1621,26 +1648,8 @@ static int kf_force_call(void *self, const char *uuid) {
     return ((kf_force_fn)orig_of(*(void ***)self)[kf_force])(self, uuid);
 }
 
-/* The loaded object holding the address a: its load address and program
- * headers (phdr NULL when none holds it). */
-struct kf_lib { uintptr_t a, base; const ElfW(Phdr) *phdr; int phnum; };
-static int kf_lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct kf_lib *k = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && k->a >= lo && k->a - lo < p->p_memsz) {
-            k->base = info->dlpi_addr;
-            k->phdr = info->dlpi_phdr;
-            k->phnum = info->dlpi_phnum;
-            return 1;
-        }
-    }
-    return 0;
-}
 /* Whether a lies in an executable segment of lib. */
-static int kf_in_code(const struct kf_lib *lib, const void *a) {
+static int kf_in_code(const struct image *lib, const void *a) {
     for (int i = 0; i < lib->phnum; i++) {
         const ElfW(Phdr) *p = &lib->phdr[i];
         uintptr_t lo = lib->base + p->p_vaddr;
@@ -1661,7 +1670,7 @@ static int kf_log_text(const char *s, const char *end, const char *start, size_t
 /* The address of the log text with the start text (len bytes, no NUL) in
  * lib's readable segments, a whole string (a NUL before it), when there is
  * one; 0 when there is none or more than one. */
-static uintptr_t kf_text_in(const struct kf_lib *lib, const char *text, size_t len) {
+static uintptr_t kf_text_in(const struct image *lib, const char *text, size_t len) {
     uintptr_t at = 0;
     int n = 0;
     for (int i = 0; i < lib->phnum; i++) {
@@ -1702,7 +1711,7 @@ static int kf_loads(const void *fn, uintptr_t text, uintptr_t *at) {
  * functions s (those in lib's code) belongs to the slot whose function
  * starts nearest before it: that slot, or -1 when no lea or more than one
  * does, or two slots share that function; -2 when code cannot be read. */
-static int kf_slot_of(void *const *s, int n, const struct kf_lib *lib, uintptr_t text) {
+static int kf_slot_of(void *const *s, int n, const struct image *lib, uintptr_t text) {
     uintptr_t at = 0, a = 0;
     int slot = -1;
     for (int i = 0; i < n; i++) {
@@ -1728,11 +1737,11 @@ static const char lay_cb_text[] = "[0x%p]->SetCallbacks(";
 static const char lay_uva_text[] = "[0x%p]->UpdateViewArea(";
 static int lay_slot_sir = -1, lay_slot_cb = -1, lay_slot_uva = -1;
 static const char *lay_slot_why = "";
-static struct kf_lib cp_lib;      /* the library of the object's class */
+static struct image cp_lib;      /* the library of the object's class */
 
 /* The slot loading the log text `text` (len bytes) once, in lib, among the n
  * slots s: its index, or -1, or -2 when code cannot be read. */
-static int cp_slot(void *const *s, int n, const struct kf_lib *lib, const char *text, size_t len) {
+static int cp_slot(void *const *s, int n, const struct image *lib, const char *text, size_t len) {
     uintptr_t t = kf_text_in(lib, text, len);
     return t ? kf_slot_of(s, n, lib, t) : -1;
 }
@@ -1745,7 +1754,6 @@ static int cp_slot(void *const *s, int n, const struct kf_lib *lib, const char *
 static int kf_obj_ok(void **vt, void *obj) {
     const void *h[2];
     void *s[VT_MAX];
-    struct kf_lib lib = { 0, 0, NULL, 0 };
     (void)obj;
     if (vt_head(vt, h) != 0 || h[0] || !ti_named(h[1], "13CinemoCarPlay") || !derives(h[1], "14ICinemoCarPlay", 4)) {
         kf_why = lay_slot_why = "its class is not CinemoCarPlay with ICinemoCarPlay at offset 0";
@@ -1753,8 +1761,7 @@ static int kf_obj_ok(void **vt, void *obj) {
     }
     int n = slots_of(vt, VT_MAX);
     if (n <= 0 || n > VT_MAX || safe_copy(s, vt, (size_t)n * sizeof *s) < 0) { kf_why = lay_slot_why = "its vtable cannot be read"; return 0; }
-    lib.a = (uintptr_t)h[1];
-    dl_iterate_phdr(kf_lib_of, &lib);
+    struct image lib = image_of(h[1]);
     if (!lib.phdr) { kf_why = lay_slot_why = "its class is in no loaded object"; return 0; }
     cp_lib = lib;
     int kf_ok = 0, lay_ok = 0;
@@ -2047,7 +2054,7 @@ static int lay_sir_offmain;
 static void __attribute__((format(printf, 1, 2))) lay_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("layouts", fmt, ap);
+    vsay("layouts", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -2055,18 +2062,8 @@ static void __attribute__((format(printf, 1, 2))) lay_say(const char *fmt, ...) 
  * malformed or out of range, or there is one more. The structs' fields lie
  * inside them, at their types' alignment, below 4 KiB. */
 static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) {
-    size_t l[4], more = 0;
-    const char *f[4];
-    char *dst[3] = { v->catalogue, v->run, v->view };
-    for (int i = 0; i < 4; i++) if (!(f[i] = field(&p, nl, &l[i]))) return -1;
-    for (int i = 0; i < 3; i++) {
-        if (l[i] >= PATH_MAX_ || f[i][0] != '/' || memchr(f[i], 0, l[i])) return -1;
-        memcpy(dst[i], f[i], l[i]);
-        dst[i][l[i]] = 0;
-    }
-    long n = unhex(f[3], l[3], v->id, ID_MAX);
-    if (n <= 0) return -1;
-    v->id_len = (size_t)n;
+    size_t more = 0;
+    if (parse_layout_header(&p, nl, v->catalogue, v->run, v->view, v->id, &v->id_len) < 0) return -1;
     for (int i = 0; i < LAY_GEOM + LAY_FACTS; i++) {
         size_t k;
         const char *x = field(&p, nl, &k);
@@ -2098,14 +2095,8 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) 
     return 0;
 }
 
-/* Writes text to <run>/<name> whole, by rename (0644), from a temporary
- * file of the calling thread's (an lay_off_once off carplay's main thread
- * shares none with the main loop). */
-static void lay_write(const char *name, const char *text, size_t len) {
-    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 64];
-    snprintf(path, sizeof path, "%s/%s", lp.run, name);
-    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
-    int saved = errno, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
+static int write_layout_file(const char *path, const char *tmp, const char *text, size_t len) {
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
     if (fd >= 0) {
         size_t at = 0;
         while (at < len) {
@@ -2118,6 +2109,18 @@ static void lay_write(const char *name, const char *text, size_t len) {
         ok = close(fd) == 0 && ok && rename(tmp, path) == 0;
         if (!ok) unlink(tmp);
     }
+    return ok;
+}
+
+/* Writes text to <run>/<name> whole, by rename (0644), from a temporary
+ * file of the calling thread's (an lay_off_once off carplay's main thread
+ * shares none with the main loop). */
+static void lay_write(const char *name, const char *text, size_t len) {
+    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 64];
+    snprintf(path, sizeof path, "%s/%s", lp.run, name);
+    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
+    int saved = errno;
+    int ok = write_layout_file(path, tmp, text, len);
     if (!ok && !said_lay_write) { said_lay_write = 1; lay_say("%s cannot be written (%s)", path, strerror(errno)); }
     if (ok) said_lay_write = 0;
     errno = saved;
@@ -2301,6 +2304,16 @@ static int lay_catalogue(const char *path, struct lay_entry **out, int *n, char 
     return 0;
 }
 
+static int append_layout_id(char **ids, const char *id) {
+    size_t len = strlen(*ids) + strlen(id) + 2;
+    char *joined = malloc(len);
+    if (!joined) return 0;
+    snprintf(joined, len, "%s,%s", *ids, id);
+    free(*ids);
+    *ids = joined;
+    return 1;
+}
+
 /* The areas wanted (malloc'd, *n of them; the built-ins first) and their
  * kind (1 built-ins, 2 the catalogue's), with the catalogue's gen. */
 static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
@@ -2335,12 +2348,7 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
             t[k++] = (struct lay_area){ e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy, id };
             continue;
         }
-        size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = malloc(l);
-        if (!ids) { oom = 1; break; }
-        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
-        free(t[j].ids);
-        t[j].ids = ids;
+        if (!append_layout_id(&t[j].ids, e[i].id)) { oom = 1; break; }
     }
     free(e);
     if (oom) { lay_free(t, k); return NULL; }
@@ -2910,8 +2918,7 @@ static int lay_ev_io(void *chan, int cond, void *data) {
 static int lay_take(void) {
     const unsigned char *id;
     size_t idlen;
-    struct image img = { cp_lib.base, cp_lib.phdr, cp_lib.phnum, cp_lib.phdr != NULL };
-    if (!img.found || build_id(&img, &id, &idlen) != 0 || idlen != lp.id_len || memcmp(id, lp.id, idlen) != 0) {
+    if (!cp_lib.found || build_id(&cp_lib, &id, &idlen) != 0 || idlen != lp.id_len || memcmp(id, lp.id, idlen) != 0) {
         lay_off_once("libNmeCarPlay is not the build the plan was made for");
         return 0;
     }
@@ -3166,7 +3173,7 @@ static int said_aal_write;               /* atomic: any thread writes */
 static void __attribute__((format(printf, 1, 2))) aal_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("aa layouts", fmt, ap);
+    vsay("aa layouts", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -3191,19 +3198,8 @@ static void aal_write(const char *name, const char *text, size_t len) {
     char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 40];
     snprintf(path, sizeof path, "%s/%s", aal.run, name);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    int saved = errno, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
-    if (fd >= 0) {
-        size_t at = 0;
-        while (at < len) {
-            ssize_t w = write(fd, text + at, len - at);
-            if (w < 0 && errno == EINTR) continue;
-            if (w <= 0) break;
-            at += (size_t)w;
-        }
-        ok = at == len && fchmod(fd, 0644) == 0;
-        ok = close(fd) == 0 && ok && rename(tmp, path) == 0;
-        if (!ok) unlink(tmp);
-    }
+    int saved = errno;
+    int ok = write_layout_file(path, tmp, text, len);
     if (!ok && !__atomic_exchange_n(&said_aal_write, 1, __ATOMIC_ACQ_REL)) aal_say("%s cannot be written (%s)", path, strerror(errno));
     if (ok) __atomic_store_n(&said_aal_write, 0, __ATOMIC_RELEASE);
     errno = saved;
@@ -3304,12 +3300,7 @@ static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
             t[k++] = a;
             continue;
         }
-        size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = malloc(l);
-        if (!ids) { oom = 1; break; }
-        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
-        free(t[j].ids);
-        t[j].ids = ids;
+        if (!append_layout_id(&t[j].ids, e[i].id)) { oom = 1; break; }
     }
     free(e);
     if (oom) { aal_free(t, k); return NULL; }
@@ -3696,29 +3687,11 @@ static void aal_watch_start(void) {
 /* ---- the objects --------------------------------------------------------------- */
 
 /* Whether the loaded object holding a is the line's library build. */
-struct aal_lib { uintptr_t a; struct image img; };
-static int aal_lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct aal_lib *k = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && k->a >= lo && k->a - lo < p->p_memsz) {
-            k->img.base = info->dlpi_addr;
-            k->img.phdr = info->dlpi_phdr;
-            k->img.phnum = info->dlpi_phnum;
-            k->img.found = 1;
-            return 1;
-        }
-    }
-    return 0;
-}
 static int aal_of_build(const void *a) {
-    struct aal_lib k = { (uintptr_t)a, { 0, NULL, 0, 0 } };
+    struct image img = image_of(a);
     const unsigned char *id;
     size_t len;
-    dl_iterate_phdr(aal_lib_of, &k);
-    return k.img.found && build_id(&k.img, &id, &len) == 0 && len == aal.id_len && memcmp(id, aal.id, len) == 0;
+    return img.found && build_id(&img, &id, &len) == 0 && len == aal.id_len && memcmp(id, aal.id, len) == 0;
 }
 
 /* What a vtable says of its class, for the log: "<name> at <offset>". */
@@ -4033,18 +4006,10 @@ static long mono_s(void) {
 }
 
 static void __attribute__((format(printf, 1, 2))) view_say(const char *fmt, ...) {
-    char line[300];
-    int n = snprintf(line, sizeof line, "wocpatch: cluster view: ");
     va_list ap;
     va_start(ap, fmt);
-    int m = vsnprintf(line + n, sizeof line - (size_t)n - 1, fmt, ap);
+    vsay("cluster view", 300, fmt, ap);
     va_end(ap);
-    if (m < 0) return;
-    n += m < (int)(sizeof line - (size_t)n - 1) ? m : (int)(sizeof line - (size_t)n - 2);
-    line[n++] = '\n';
-    int saved = errno;
-    (void)!write(2, line, (size_t)n);
-    errno = saved;
 }
 
 /* A close notification from the last report can arrive during the next
@@ -4277,7 +4242,6 @@ static void *view_info(void *a, void *b, void *c) {
         if (p0 && p1) {
             ((cfappend_fn)VA(VF_APPEND))(list, p0);
             ((cfappend_fn)VA(VF_APPEND))(list, p1);
-            err = 0;
             if (((cfcount_fn)VA(VF_COUNT))(list) == 2) {
                 if (panels_fail()) view_say("/info: the phone kept ending its sessions after displayPanels: they are left out from now on");
                 else {
@@ -4394,24 +4358,6 @@ static int code_patch(unsigned char *a, const unsigned char *b, int prot) {
     return ok ? 0 : -1;
 }
 
-/* The loaded object holding o->a: its image. */
-static int lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct { uintptr_t a; struct image img; } *o = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && o->a >= lo && o->a - lo < p->p_memsz) {
-            o->img.base = info->dlpi_addr;
-            o->img.phdr = info->dlpi_phdr;
-            o->img.phnum = info->dlpi_phnum;
-            o->img.found = 1;
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* The protection of the library's executable segment holding [va, va+n), or -1. */
 static int exec_seg(const struct image *img, uintptr_t va, size_t n) {
     for (int j = 0; j < img->phnum; j++) {
@@ -4447,29 +4393,26 @@ static unsigned char *near_stub(uintptr_t a, uintptr_t to) {
 static void view_take(void *obj) {
     void **vt;
     char why[120];
-    struct { uintptr_t a; struct image img; } o;
     const unsigned char *id;
     size_t idlen;
     if (((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0 || !vt || ((uintptr_t)vt & 7)) { view_off("the ICinemoCarPlay cannot be read"); return; }
     void **own = orig_of(vt), **real = own ? own : vt;
-    memset(&o, 0, sizeof o);
-    o.a = (uintptr_t)real;
-    dl_iterate_phdr(lib_of, &o);
-    if (!o.img.found || build_id(&o.img, &id, &idlen) != 0 || idlen != vp.id_len || memcmp(id, vp.id, idlen) != 0) {
+    struct image img = image_of(real);
+    if (!img.found || build_id(&img, &id, &idlen) != 0 || idlen != vp.id_len || memcmp(id, vp.id, idlen) != 0) {
         view_off("libNmeCarPlay is not the build the plan was made for");
         return;
     }
-    view_base = o.img.base;
+    view_base = img.base;
     int n = slots_of(real, VT_MAX), slot = -1, hits = 0;
     for (int i = 0; i < n && n <= VT_MAX; i++) {
         void *f;
         if (safe_copy(&f, real + i, sizeof f) == 0 && (uintptr_t)f == view_base + vp.f[VF_NIGHT]) { slot = i; hits++; }
     }
     unsigned char *site = (unsigned char *)(view_base + vp.f[VF_SITE]);
-    int prot = exec_seg(&o.img, vp.f[VF_SITE], 5);
+    int prot = exec_seg(&img, vp.f[VF_SITE], 5);
     int32_t rel;
     if (hits != 1) { snprintf(why, sizeof why, "SetNightMode is in %d slots of its vtable", hits); view_off(why); return; }
-    if (prot < 0 || exec_seg(&o.img, vp.f[VF_INFO], 1) < 0 || site[0] != 0xe8 || (memcpy(&rel, site + 1, 4), (uintptr_t)(site + 5 + rel)) != view_base + vp.f[VF_INFO]) {
+    if (prot < 0 || exec_seg(&img, vp.f[VF_INFO], 1) < 0 || site[0] != 0xe8 || (memcpy(&rel, site + 1, 4), (uintptr_t)(site + 5 + rel)) != view_base + vp.f[VF_INFO]) {
         view_off("the /info call site is not a call of AirPlayCopyServerInfo");
         return;
     }

@@ -265,11 +265,13 @@ Filter.prototype.endBoot = function (out) {
     }
 };
 
+function mono() { var t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; }
+
 /* A token bucket of rate bytes a minute holding at most a minute's worth.
  * now() in ms. */
 function Limiter(rate, now) {
     this.rate = rate;
-    this.now = now || Date.now;
+    this.now = now || mono;
     this.tokens = rate;
     this.at = this.now();
     this.droppedLines = 0;
@@ -530,7 +532,7 @@ function prune(dir, keep) {
 function LoadSampler(proc, now, state) {
     this.proc = proc;
     this.state = state || DEPLOY_STATE;
-    this.now = now || function () { var t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; };
+    this.now = now || mono;
     this.prev = null;
 }
 LoadSampler.prototype.line = function () {
@@ -555,7 +557,6 @@ function main() {
     var pending = [], pendingBytes = 0, flushTimer = null, cursor = null, child = null, quitting = false, warned = '';
     var keepTimer = null, keepWhy = null, lastKeep = -Infinity;
     function warn(msg) { if (msg !== warned) { warned = msg; console.error('journal-keep: ' + msg); } }
-    function mono() { var t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; }
     try { ring.trim(); } catch (e) { warn(e.message); }
 
     /* The files' newest lines to KEPT (see the top). */

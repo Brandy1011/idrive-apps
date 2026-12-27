@@ -123,6 +123,7 @@ var fs = require('fs');
 var crypto = require('crypto');
 var path = require('path');
 var locator = require('./carplay_locate.js');
+var onlyRegionsDiffer = locator.elf.onlyRegionsDiffer;
 var headUnit = require('./head_unit.js');
 var record = require('./patch_record.js');
 var fileMode = require('./file_mode.js');
@@ -269,7 +270,7 @@ function mapUrlState(m) {
     if (m.slotIs !== m.leaIs) return { state: 'unknown', reason: 'map URL: partly patched', sites: sites };
     return { state: m.slotIs === 'stock' ? 'original' : m.slotIs === 'current' ? 'patched' : 'eta', sites: sites };
 }
-function mapUrlOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
+function urlOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
 
 /* 'original', 'patched' (SHOWUI_URL) or 'eta' (SHOWUI_ETA_URL) when both
  * sites read stock or both hold that form; 'unknown' when they differ or one
@@ -283,7 +284,6 @@ function showUiState(m) {
     if ((m.strIs === 'eta' ? 'patched' : m.strIs) !== m.callIs || m.strIs === 'mixed') return { state: 'unknown', reason: 'ShowUI URL: partly patched', sites: sites };
     return { state: m.strIs === 'stock' ? 'original' : m.strIs, sites: sites };
 }
-function showUiOurs(s) { return s.state === 'patched' || s.state === 'eta'; }
 
 /* 'original' or 'patched' (CLUSTER_FPS) as the site reads, or 'absent'
  * with why when the locator does not find it: the edit is then left alone.
@@ -294,7 +294,7 @@ function fpsState(m) {
 }
 
 /* The URL edits' states (`c` classified): ours when any holds our bytes. */
-function urlsOurs(c) { return mapUrlOurs(c.mapurl) || showUiOurs(c.showui); }
+function urlsOurs(c) { return urlOurs(c.mapurl) || urlOurs(c.showui); }
 
 function selfstartState(buf, s) {
     if (!s.ok) return { state: 'unknown', reason: s.reason };
@@ -365,8 +365,8 @@ function brief(reasons) { return reasons[0] + (reasons.length > 1 ? ' (+' + (rea
 function notPristine(c) {
     var bad = unrecognised(c);
     if (bad.length) return brief(bad);
-    var edited = EDITS.filter(function (e) { return !asBuilt(c[e]); }).concat(mapUrlOurs(c.mapurl) ? ['mapurl'] : [],
-        showUiOurs(c.showui) ? ['showui'] : [], c.fps.state === 'patched' ? ['fps'] : []);
+    var edited = EDITS.filter(function (e) { return !asBuilt(c[e]); }).concat(urlOurs(c.mapurl) ? ['mapurl'] : [],
+        urlOurs(c.showui) ? ['showui'] : [], c.fps.state === 'patched' ? ['fps'] : []);
     return edited.length ? edited.join(', ') + ' edited' : null;
 }
 
@@ -1052,17 +1052,6 @@ function cmdOverlay(target, planFile) {
  * caller remounts / read-write around this (the remount window). */
 function writeInPlace(target, buf) {
     try { fileMode.replace(target, buf, wantedMode(target), true); } catch (e) { die('writing ' + target + ': ' + e.message); }
-}
-
-function onlyRegionsDiffer(a, b, regions) {
-    if (a.length !== b.length) return false;
-    var rs = regions.slice().sort(function (x, y) { return x[0] - y[0]; }), pos = 0;
-    for (var i = 0; i < rs.length; i++) {
-        var s = Math.min(rs[i][0], a.length), e = Math.min(rs[i][0] + rs[i][1], a.length);
-        if (s > pos && !a.slice(pos, s).equals(b.slice(pos, s))) return false;
-        if (e > pos) pos = e;
-    }
-    return pos >= a.length || a.slice(pos).equals(b.slice(pos));
 }
 
 function parseArgs(argv) {

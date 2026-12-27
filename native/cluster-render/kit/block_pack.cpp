@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Robert Nisipeanu */
 #include "block_pack.h"
+#include "block_shader.h"
 
 #include <time.h>
 
@@ -42,16 +43,7 @@ uniform sampler2D u_image;
 uniform vec2 u_size;
 uniform float u_opacity;
 varying vec2 v_uv;
-float byte_of(float s) { return floor(s * 255.0 + 0.5); }
-vec3 rgb565(float lo, float hi) {
-    float r = floor(hi * 0.125);
-    float g_hi = hi - r * 8.0;
-    float g_lo = floor(lo * 0.03125);
-    float b = lo - g_lo * 32.0;
-    float g = g_hi * 8.0 + g_lo;
-    return vec3(r * (1.0 / 31.0), g * (1.0 / 63.0), b * (1.0 / 31.0));
-}
-)";
+)" CRK_BLOCK_DECODE_GLSL;
 static const char *const kBlockCoords = R"(void main() {
     vec2 p = clamp(floor(v_uv * u_size), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p * 0.25);
@@ -507,23 +499,20 @@ public:
         }
         cv_work_.notify_all();
         for (std::thread &t : workers_)
-            if (t.joinable())
-                t.join();
+            t.join();
     }
 
     void run(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, uint32_t n, uint64_t *cpu_ns)
     {
         std::lock_guard<std::mutex> call_lock(call_mu_);
         const uint32_t want = n - 1;
-        if (workers_.size() < want) {
-            try {
-                while (workers_.size() < want) {
-                    const uint32_t idx = (uint32_t)workers_.size();
-                    workers_.emplace_back([this, idx] { worker(idx); });
-                }
-            } catch (const std::system_error &) {
-                /* No thread to spare: pack with the workers already running. */
+        try {
+            while (workers_.size() < want) {
+                const uint32_t idx = (uint32_t)workers_.size();
+                workers_.emplace_back([this, idx] { worker(idx); });
             }
+        } catch (const std::system_error &) {
+            /* No thread to spare: pack with the workers already running. */
         }
         const uint32_t active_workers = std::min<uint32_t>(want, (uint32_t)workers_.size());
         const uint32_t parts = active_workers + 1;
@@ -565,34 +554,31 @@ private:
             const uint8_t *atlas = nullptr;
             uint8_t *out = nullptr;
             uint32_t w = 0, h = 0, by0 = 0, by1 = 0;
-            bool run_slice = false, timed = false;
+            bool timed = false;
             {
                 std::unique_lock<std::mutex> lock(mu_);
                 cv_work_.wait(lock, [this, seen] { return stop_ || gen_ != seen; });
                 if (stop_)
                     return;
                 seen = gen_;
-                if (idx < active_workers_) {
-                    run_slice = true;
-                    atlas = atlas_;
-                    w = w_;
-                    h = h_;
-                    out = out_;
-                    const uint32_t t = idx + 1;
-                    by0 = rows_ * t / parts_;
-                    by1 = rows_ * (t + 1) / parts_;
-                    timed = timed_;
-                }
+                if (idx >= active_workers_)
+                    continue;
+                atlas = atlas_;
+                w = w_;
+                h = h_;
+                out = out_;
+                const uint32_t t = idx + 1;
+                by0 = rows_ * t / parts_;
+                by1 = rows_ * (t + 1) / parts_;
+                timed = timed_;
             }
-            if (run_slice) {
-                const int64_t cpu0 = timed ? thread_cpu_ns() : 0;
-                pack_rows(atlas, w, h, by0, by1, out, true, &scratch);
-                const int64_t spent = timed ? std::max<int64_t>(0, thread_cpu_ns() - cpu0) : 0;
-                std::lock_guard<std::mutex> lock(mu_);
-                workers_cpu_ns_ += (uint64_t)spent;
-                if (--remaining_ == 0)
-                    cv_done_.notify_one();
-            }
+            const int64_t cpu0 = timed ? thread_cpu_ns() : 0;
+            pack_rows(atlas, w, h, by0, by1, out, true, &scratch);
+            const int64_t spent = timed ? std::max<int64_t>(0, thread_cpu_ns() - cpu0) : 0;
+            std::lock_guard<std::mutex> lock(mu_);
+            workers_cpu_ns_ += (uint64_t)spent;
+            if (--remaining_ == 0)
+                cv_done_.notify_one();
         }
     }
 

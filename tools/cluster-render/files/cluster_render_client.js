@@ -227,8 +227,14 @@ class ClusterRender extends EventEmitter {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
         if (this.sock) this.sock.destroy();
+        this._disconnected();
+    }
+
+    _disconnected() {
         this.sock = null;
         this.ready = false;
+        this.connected = false;
+        this.pendingFrames.clear();
         this._releaseFpsCap();
         this._releaseQuarantine();
     }
@@ -254,12 +260,7 @@ class ClusterRender extends EventEmitter {
         sock.on('close', () => {
             if (this.sock !== sock) return;
             const wasReady = this.ready;
-            this.sock = null;
-            this.ready = false;
-            this.connected = false;
-            this.pendingFrames.clear();
-            this._releaseFpsCap();
-            this._releaseQuarantine();
+            this._disconnected();
             if (wasReady) this.emit('disconnected');
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
@@ -517,14 +518,19 @@ class ClusterRender extends EventEmitter {
         });
     }
 
-    _uniformMsg(ref, name, v) {
-        return { op: 'uniform', ref: ref, name: name, v: v.join(' ') };
+    _register(l) {
+        const ref = this.nextRef++;
+        Object.assign(l, { uniforms: {}, parts: new Map(), binds: {}, links: {}, anims: new Map(), nextAnim: 1,
+            edits: new Map(), hosts: new Map() });
+        if (l.msg) l.msg.ref = ref;
+        this.layers.set(ref, l);
+        if (this.sock) this._send(this._layerMsg(ref, l));
+        return ref;
     }
 
     _add(kind, opts) {
         const o = Object.assign({}, opts);
-        const l = { kind: kind, opts: o, uniforms: {}, parts: new Map(), binds: {}, links: {}, anims: new Map(), nextAnim: 1,
-            dirty: [], dirtyBytes: 0, whole: false, have: false, edits: new Map(), hosts: new Map() };
+        const l = { kind: kind, opts: o, dirty: [], dirtyBytes: 0, whole: false, have: false };
         l.atlas = !!o.atlas;   /* a font's own (font()): held as fonts are */
         delete o.atlas;
         if (kind === 'scene' && !(o.file && [].concat(o.sha256 || []).length === (o.res || []).length + 1)) return 0;
@@ -557,10 +563,7 @@ class ClusterRender extends EventEmitter {
             l.ih = o.h;
         }
         if (l.bpp) l.image = Buffer.alloc(l.bytes || l.iw * l.ih * l.bpp);
-        const ref = this.nextRef++;
-        this.layers.set(ref, l);
-        if (this.sock) this._send(this._layerMsg(ref, l));
-        return ref;
+        return this._register(l);
     }
 
     /* opts: target, klass, z, x, y, w, h, visible, exclusive, prewarm,
@@ -620,16 +623,10 @@ class ClusterRender extends EventEmitter {
         const a = this.layers.get(asset);
         if (!a || !opts || a.kind !== 'asset' || a.opts.format !== 'r8' || a.opts.cube || !(opts.line > 0) ||
             !opts.glyphs) return 0;
-        const ref = this.nextRef;
-        const l = { kind: 'font', opts: { target: a.opts.target, font: asset }, uniforms: {}, parts: new Map(),
-            binds: {}, links: {}, anims: new Map(), nextAnim: 1, edits: new Map(), hosts: new Map() };
-        l.msg = { op: 'font', ref: ref, asset: asset, line: opts.line, glyphs: opts.glyphs };
-        if (opts.sdf) l.msg.sdf = opts.sdf;
-        if (opts.kerning) l.msg.kerning = opts.kerning;
-        this.nextRef++;
-        this.layers.set(ref, l);
-        this._send(l.msg);
-        return ref;
+        const msg = { op: 'font', asset: asset, line: opts.line, glyphs: opts.glyphs };
+        if (opts.sdf) msg.sdf = opts.sdf;
+        if (opts.kerning) msg.kerning = opts.kerning;
+        return this._register({ kind: 'font', opts: { target: a.opts.target, font: asset }, msg: msg });
     }
 
     /* font({ target, w, h, pixels, line, glyphs, kerning, sdf }): a font
@@ -667,11 +664,7 @@ class ClusterRender extends EventEmitter {
         const text = o.text === undefined ? '' : String(o.text);
         if (!stringOk(text)) return 0;
         delete o.text;
-        const ref = this.nextRef++;
-        this.layers.set(ref, { kind: 'text', opts: o, text: text, uniforms: {}, parts: new Map(), binds: {}, links: {},
-            anims: new Map(), nextAnim: 1, edits: new Map(), hosts: new Map() });
-        this._send(this._layerMsg(ref, this.layers.get(ref)));
-        return ref;
+        return this._register({ kind: 'text', opts: o, text: text });
     }
 
     /* The text layer's string; false, nothing sent, for a layer that is not
@@ -857,7 +850,7 @@ class ClusterRender extends EventEmitter {
         const l = this.layers.get(ref);
         const o = opts || {};
         if (!l || !values.length) return;
-        const m = this._uniformMsg(ref, name, values);
+        const m = { op: 'uniform', ref: ref, name: name, v: values.join(' ') };
         if (o.type) {
             const w = UNIFORM_WIDTH[o.type];
             if ((l.kind !== 'effect' && l.kind !== 'mesh') || !w || values.length > 1024 || values.length % w) return;
@@ -879,15 +872,9 @@ class ClusterRender extends EventEmitter {
         const width = { float: 1, vec2: 2, vec3: 3, vec4: 4 }[opts.type || 'float'];
         const v = [].concat(opts.v === undefined ? new Array(width || 0).fill(0) : opts.v);
         if (!width || v.length !== width || !v.every((x) => typeof x === 'number' && isFinite(x))) return 0;
-        const ref = this.nextRef;
-        const l = { kind: 'value', opts: { target: opts.target, type: opts.type || 'float' }, width: width,
-            uniforms: {}, parts: new Map(), binds: {}, links: {}, anims: new Map(), nextAnim: 1, edits: new Map(),
-            hosts: new Map() };
-        l.msg = { op: 'value', ref: ref, target: opts.target, type: l.opts.type, v: v.join(' ') };
-        this.nextRef++;
-        this.layers.set(ref, l);
-        this._send(l.msg);
-        return ref;
+        const o = { target: opts.target, type: opts.type || 'float' };
+        const msg = { op: 'value', target: o.target, type: o.type, v: v.join(' ') };
+        return this._register({ kind: 'value', opts: o, width: width, msg: msg });
     }
 
     setValue(ref, v) {
@@ -967,7 +954,10 @@ class ClusterRender extends EventEmitter {
             !per(g.colors, 4) || !(g.indices.length >= 1 && g.indices.length <= 196605)) {
             return false;
         }
-        for (let i = 0; i < g.indices.length; i++) if (!(g.indices[i] < v)) return false;
+        for (let i = 0; i < g.indices.length; i++) {
+            const index = g.indices[i];
+            if (!Number.isInteger(index) || index < 0 || index >= v) return false;
+        }
         p.geometry = meshMessage(ref, part, g);
         if (!this._held(ref)) this._write(p.geometry);
         return true;

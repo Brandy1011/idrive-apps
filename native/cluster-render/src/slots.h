@@ -877,6 +877,7 @@ private:
     void set(int i, TargetState s, Holder h, const std::string &reason, int64_t now_ms, int64_t retry_ms = -1);
     /* Incidents (above): the lost line of target i's open incident. */
     void log_incident(int i, TargetState s, Holder h, const std::string &reason);
+    bool prepare_scene(int i, int64_t now_ms, bool preload);
     void acquire(int i, int64_t now_ms);
     /* Kept through a lock instead of released; false: the port cannot. */
     bool keep(int i, int64_t now_ms);

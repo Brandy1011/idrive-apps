@@ -96,7 +96,6 @@ function readJson(f) {
 }
 function list(d) { try { return fs.readdirSync(d); } catch (e) { return null; } }
 function isDir(d) { try { return fs.statSync(d).isDirectory(); } catch (e) { return false; } }
-function exists(p) { try { fs.lstatSync(p); return true; } catch (e) { return false; } }
 
 /* One layout of owner as a component declares it: { name, w, h, safe: { w,
  * h, x, y } }. Null when it is one, else why not. */
@@ -460,7 +459,6 @@ Layouts.prototype.check = function () {
         self.log('layouts: ' + id + ' was removed: its layouts dropped');
         delete self.owners[id];
         delete self.goneAt[id];
-        delete self.fileRefusals[id];
     });
     Object.keys(this.fileRefusals).forEach(function (id) { if (!found[id]) delete self.fileRefusals[id]; });
     this.retryDue = retry;
@@ -473,6 +471,31 @@ Layouts.prototype.check = function () {
 Layouts.prototype.apply = function () {
     var self = this;
     var c = compile(this.owners, this.maxDistinct);
+    var st = this.storeJson(), previous = this.storeText;
+    var cat = catalogueText(c.lines), now = cat ? cat.text : null;
+    var changed = now !== readText(this.p.catalogue);
+    try {
+        if (st !== previous) {
+            writeAtomic(this.p.store, st, 0o600);
+            this.storeText = st;
+        }
+        if (changed) {
+            if (now) writeAtomic(this.p.catalogue, now, 0o644);
+            else fs.unlinkSync(this.p.catalogue);
+        }
+    } catch (e) {
+        var failed = (this.storeText !== st ? 'the owners file' : 'the catalogue') + ' could not be written: ' + e.message;
+        /* A restart reloads runtime registrations from the owners file. */
+        if (this.storeText !== previous) {
+            try {
+                writeAtomic(this.p.store, previous, 0o600);
+                this.storeText = previous;
+            } catch (undo) { failed += '; could not restore the owners file: ' + undo.message; }
+        }
+        this.log('layouts: ' + failed);
+        return failed;
+    }
+    if (changed) this.log('layouts: catalogue ' + (cat ? cat.gen + ', ' + c.ids.length + ' layouts in ' + c.keys.length + ' areas' : 'empty: the built-in layouts only'));
     var refusals = [];
     Object.keys(this.fileRefusals).sort().forEach(function (id) { refusals = refusals.concat(self.fileRefusals[id]); });
     refusals = refusals.concat(c.refusals);
@@ -481,31 +504,9 @@ Layouts.prototype.apply = function () {
         refusals.forEach(function (r) { self.log('layouts: ' + r.id + ' refused: ' + r.reason); });
         this.refusals = refusals;
     }
-    var st = this.storeJson(), failed = null;
-    if (st !== this.storeText) {
-        try {
-            writeAtomic(this.p.store, st, 0o600);
-            this.storeText = st;
-        } catch (e) {
-            failed = 'the owners file could not be written: ' + e.message;
-            this.log('layouts: ' + failed);
-        }
-    }
-    var cat = catalogueText(c.lines);
-    var now = cat ? cat.text : null, before = readText(this.p.catalogue);
-    if (now !== before) {
-        try {
-            if (now) writeAtomic(this.p.catalogue, now, 0o644);
-            else fs.unlinkSync(this.p.catalogue);
-            this.log('layouts: catalogue ' + (cat ? cat.gen + ', ' + c.ids.length + ' layouts in ' + c.keys.length + ' areas' : 'empty: the built-in layouts only'));
-        } catch (e) {
-            failed = failed || 'the catalogue could not be written: ' + e.message;
-            this.log('layouts: the catalogue could not be written: ' + e.message);
-        }
-    }
-    this.written = readCatalogue(readText(this.p.catalogue));
+    this.written = readCatalogue(now);
     this.onChange();
-    return failed;
+    return null;
 };
 
 /* An app's (or a tool's) runtime layouts, replacing its last ones: null, or
@@ -525,8 +526,6 @@ Layouts.prototype.setRuntime = function (owner, kind, layouts) {
     var refused = c.refusals.filter(function (x) { return mine[x.id]; });
     if (refused.length) return refused.map(function (x) { return x.id + ': ' + x.reason; }).join('; ');
     if (!r.declared.length && !r.runtime.length) delete owners[owner];
-    /* not taken when a file cannot be written: the owners before kept
-     * (the catalogue follows them at the next apply) */
     var before = this.owners;
     this.owners = owners;
     var failed = this.apply();
@@ -616,11 +615,16 @@ function writeAtomic(file, text, mode) {
     var tmp = file + '.tmp-' + process.pid;
     var fd = fs.openSync(tmp, 'w', mode);
     try {
-        fs.writeSync(fd, text);
-        fs.fsyncSync(fd);
-    } finally { fs.closeSync(fd); }
-    fs.chmodSync(tmp, mode);
-    fs.renameSync(tmp, file);
+        try {
+            fs.writeFileSync(fd, text);
+            fs.fsyncSync(fd);
+        } finally { fs.closeSync(fd); }
+        fs.chmodSync(tmp, mode);
+        fs.renameSync(tmp, file);
+    } catch (e) {
+        try { fs.unlinkSync(tmp); } catch (ignore) {}
+        throw e;
+    }
 }
 
 module.exports = {

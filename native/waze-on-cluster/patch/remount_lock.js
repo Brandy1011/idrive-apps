@@ -29,6 +29,20 @@ var LOCK = process.env.WOC_REMOUNT_LOCK || '/dev/shm/waze-on-cluster/remount.loc
 var STALE_MS = parseInt(process.env.WOC_REMOUNT_LOCK_STALE_MS, 10) || 120000;
 var PROC = process.env.WOC_PROC || '/proc';
 
+/* / is read-only per /proc/mounts (the last `/` entry is the effective root). */
+function rootIsReadOnly(mounts) {
+    try {
+        var lines = fs.readFileSync(mounts, 'utf8').split('\n');
+        var opts = null;
+        for (var i = 0; i < lines.length; i++) {
+            var p = lines[i].split(' ');
+            if (p[1] === '/') opts = p[3];
+        }
+        if (opts !== null) return /(^|,)ro(,|$)/.test(opts);
+    } catch (e) {}
+    return false;
+}
+
 function monoMs() { var t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; }
 /* Process start time (field 22 of /proc/<pid>/stat), or null when unavailable. */
 function procStartTime(pid) {
@@ -61,10 +75,6 @@ function tryAcquire() {
     var fd;
     try {
         fd = fs.openSync(LOCK, 'wx');
-        var start = procStartTime(process.pid);
-        fs.writeSync(fd, process.pid + (start ? ' ' + start : '') + ' ' + new Date().toISOString() + '\n');
-        fs.closeSync(fd);
-        return true;
     } catch (e) {
         if (e.code === 'ENOENT') { try { ensureDir(path.dirname(LOCK)); } catch (e2) { return false; } return tryAcquire(); }
         if (e.code !== 'EEXIST') return false;
@@ -83,6 +93,22 @@ function tryAcquire() {
             }
             if (Date.now() - st.mtime.getTime() > STALE_MS) { fs.unlinkSync(LOCK); return tryAcquire(); }
         } catch (e3) {}
+        return false;
+    }
+    try {
+        try {
+            var created = fs.fstatSync(fd);
+            var start = procStartTime(process.pid);
+            var holder = process.pid + (start ? ' ' + start : '') + ' ' + new Date().toISOString() + '\n';
+            if (fs.writeSync(fd, holder) !== holder.length) throw new Error('short lock write');
+        } finally { fs.closeSync(fd); }
+        return true;
+    } catch (e) {
+        /* Another claimant can already have replaced a partial lock. */
+        try {
+            var current = fs.lstatSync(LOCK);
+            if (created && current.dev === created.dev && current.ino === created.ino) fs.unlinkSync(LOCK);
+        } catch (ignore) {}
         return false;
     }
 }
@@ -134,4 +160,4 @@ function holds(link, target) {
     return !(b && a.ino === b.ino && a.dev === b.dev) && inUse(link);
 }
 
-module.exports = { acquire, release, tryAcquire, runs, inUse, holds };
+module.exports = { rootIsReadOnly, acquire, release, tryAcquire, runs, inUse, holds };

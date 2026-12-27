@@ -648,14 +648,7 @@ function foreignIn(t, preUs) {
         if (binOther(bin.cur, orig)) { out.push(null); return; }
         var oc = classify(orig);
         if (oc.bad.length) { out.push(null); return; }
-        var rs = regions(oc.loc).slice().sort(function (a, b) { return a[0] - b[0]; }), pos = 0, diff = false;
-        for (var i = 0; i < rs.length; i++) {
-            var s = Math.min(rs[i][0], orig.length), e = Math.min(rs[i][0] + rs[i][1], orig.length);
-            if (s > pos && !bin.cur.slice(pos, s).equals(orig.slice(pos, s))) { diff = true; break; }
-            if (e > pos) pos = e;
-        }
-        if (!diff && pos < orig.length && !bin.cur.slice(pos).equals(orig.slice(pos))) diff = true;
-        out.push(diff);
+        out.push(!elfReader.onlyRegionsDiffer(bin.cur, orig, regions(oc.loc)));
     })();
     /* aapd.conf: its original, or exactly one of our geometries of it */
     (function () {

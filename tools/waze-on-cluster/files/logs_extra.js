@@ -480,35 +480,41 @@ function snapshotInPlace() {
 
 /* ---- patchd ---------------------------------------------------------------- */
 
-/* patchd's answer to {"cmd":"logs"} on sock within ms, into file:
- * cb(null) once written. */
-function patchdLogs(sock, file, ms, cb) {
+function patchdAnswer(sock, cmd, ms, cb) {
     var buf = '', done = false, c = net.connect(sock);
     function finish(why, obj) {
         if (done) return;
         done = true;
         clearTimeout(timer);
         c.destroy();
-        var text = obj ? JSON.stringify(obj, null, 1) + '\n' : JSON.stringify({ error: why }) + '\n';
-        try { fs.writeFileSync(file, text, { mode: 0o640 }); } catch (e) { return cb(e); }
-        cb(null);
+        cb(why, obj);
     }
     var timer = setTimeout(function () { finish('patchd did not answer in ' + ms + ' ms'); }, ms);
     c.setEncoding('utf8');
-    c.on('connect', function () { c.write(JSON.stringify({ cmd: 'logs' }) + '\n'); });
+    c.on('connect', function () { c.write(JSON.stringify({ cmd: cmd }) + '\n'); });
     c.on('data', function (d) {
         buf += d;
-        if (buf.length > PATCHD_MAX) return finish('answer past ' + PATCHD_MAX + ' bytes');
+        if (buf.length > PATCHD_MAX) return finish((cmd === 'kombi-net' ? "patchd's " : '') + 'answer past ' + PATCHD_MAX + ' bytes');
         var i;
         while ((i = buf.indexOf('\n')) >= 0) {
             var msg = null;
             try { msg = JSON.parse(buf.slice(0, i)); } catch (e) { /* not a message */ }
             buf = buf.slice(i + 1);
-            if (msg && msg.ev === 'logs') return finish(null, msg);
+            if (msg && msg.ev === cmd && (cmd !== 'kombi-net' || typeof msg.text === 'string')) return finish(null, msg);
         }
     });
     c.on('error', function (e) { finish('patchd: ' + (e.code || e.message)); });
     c.on('close', function () { finish('patchd closed without an answer'); });
+}
+
+/* patchd's answer to {"cmd":"logs"} on sock within ms, into file:
+ * cb(null) once written. */
+function patchdLogs(sock, file, ms, cb) {
+    patchdAnswer(sock, 'logs', ms, function (why, obj) {
+        var text = obj ? JSON.stringify(obj, null, 1) + '\n' : JSON.stringify({ error: why }) + '\n';
+        try { fs.writeFileSync(file, text, { mode: 0o640 }); } catch (e) { return cb(e); }
+        cb(null);
+    });
 }
 
 /* kombi-net.txt into dir (kombiNet, above), then cb(): collected here as
@@ -519,30 +525,9 @@ function kombiNetFile(dir, sock, ms, cb) {
         cb();
     }
     if (process.getuid && process.getuid() === 0) return kombiNet(write);
-    var buf = '', done = false, c = net.connect(sock);
-    function finish(text) {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        c.destroy();
-        write(text);
-    }
-    var timer = setTimeout(function () { finish('(patchd did not answer in ' + ms + ' ms)\n'); }, ms);
-    c.setEncoding('utf8');
-    c.on('connect', function () { c.write(JSON.stringify({ cmd: 'kombi-net' }) + '\n'); });
-    c.on('data', function (d) {
-        buf += d;
-        if (buf.length > PATCHD_MAX) return finish('(patchd\'s answer past ' + PATCHD_MAX + ' bytes)\n');
-        var i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-            var msg = null;
-            try { msg = JSON.parse(buf.slice(0, i)); } catch (e) { /* not a message */ }
-            buf = buf.slice(i + 1);
-            if (msg && msg.ev === 'kombi-net' && typeof msg.text === 'string') return finish(msg.text);
-        }
+    patchdAnswer(sock, 'kombi-net', ms, function (why, obj) {
+        write(obj ? obj.text : '(' + why + ')\n');
     });
-    c.on('error', function (e) { finish('(patchd: ' + (e.code || e.message) + ')\n'); });
-    c.on('close', function () { finish('(patchd closed without an answer)\n'); });
 }
 
 /* ---- incidents --------------------------------------------------------------- */
