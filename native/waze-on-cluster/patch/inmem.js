@@ -27,7 +27,8 @@
  *     SHA-256 are. A plan that could not be made: {v, enabled, needsPlan,
  *     args, error, failed (a plan was tried and failed, not only waiting
  *     to be planned), build (the target's GNU build-id then, null without
- *     one)}.
+ *     one), previousPlanSha256 (on a recode, to preserve the failure count
+ *     if the same plan is rebuilt)}.
  *
  * In /run (gone at every head-unit start), written by arm() before the
  * service starts, only while the record is current and enabled:

@@ -105,7 +105,7 @@
  * Node 8.16.2 on the unit, no dependencies.
  *
  *   carplay_patch.js status  [--target <file>] [--kombi <dir>]   (its report: line, patch_report.js)
- *   carplay_patch.js probe   [<file>]
+ *   carplay_patch.js probe   [<file>] [--kombi <dir> | --coding-from <file>]
  *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
  *   carplay_patch.js overlay --plan <file> [--target <file>]
  *   carplay_patch.js revert  [--target <file>] [--yes] [--drop-backup]
@@ -525,7 +525,7 @@ function cmdStatus(target, kombiDir) {
 
 /* Where each edit sits and how it reads, and whether the patcher can patch
  * this build. Read-only. */
-function cmdProbe(target, kombiDir) {
+function cmdProbe(target, kombiDir, codingFrom) {
     var buf = readTarget(target), c = classifyInstalled(buf), loc = c.loc;
     header(target, buf, c);
     if (!c.ok) { line('patchable', 'no — ' + c.reason); return; }
@@ -550,7 +550,9 @@ function cmdProbe(target, kombiDir) {
     if (refusal) bad.unshift(refusal);
     if (loc.alternate) {
         line('alternate', loc.alternate.ok ? 'load ' + hex(loc.alternate.site) : loc.alternate.reason);
-        if (!loc.alternate.ok && alternateDisplay(c, coding.readSettled(kombiDir))) bad.unshift(loc.alternate.reason);
+        var cd = codingFrom ? coding.readStatusFile(codingFrom) : coding.readSettled(kombiDir);
+        if (cd.err) bad.unshift('unreadable iDrive 8 cluster coding');
+        else if (!loc.alternate.ok && alternateDisplay(c, cd)) bad.unshift(loc.alternate.reason);
     }
     line('patchable', bad.length ? 'no — ' + bad.join('; ') : 'yes');
 }
@@ -1100,6 +1102,7 @@ function parseArgs(argv) {
         else if (t === '--unproven') a.unproven = true;
         else if (t === '--target') a.target = argv[++i];
         else if (t === '--kombi') a.kombi = argv[++i];
+        else if (t === '--coding-from') a.codingFrom = argv[++i];
         else if (t === '--coding') i++;
         else if (t === '--panel') a.panel = argv[++i];
         else if (t === '--out') a.out = argv[++i];
@@ -1123,12 +1126,12 @@ function main() {
     var cmd = a._[0];
     var target = a.target || '/usr/bin/carplay';
     if (cmd === 'status') { cmdStatus(target, a.kombi); line('end', 'complete'); }
-    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay', a.kombi);
+    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay', a.kombi, a.codingFrom);
     else if (cmd === 'revert') cmdRevert(target, a.yes, a.force, a.dropBackup);
     else if (cmd === 'verify') cmdVerify(target);
     else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out);
     else if (cmd === 'overlay') { cmdOverlay(target, a.plan); line('end', 'complete'); }
-    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
+    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir> | --coding-from <file>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
 }
 
 /* Whether target holds a change besides our edits, against its original
