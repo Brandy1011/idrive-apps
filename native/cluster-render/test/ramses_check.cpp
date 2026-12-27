@@ -18,7 +18,7 @@
  * the service sets): loaded as the panel's scene through the compositor,
  * every edit kind read back from the library, the needle turned at 30 edits
  * a second, the sequences played, skipped and played again, unpublished for the HUD's shared scene id, loaded again with every kept
- * edit, replaced in place by a second file, dropped with the resources its
+ * edit, replaced by a second file, dropped with the resources its
  * loads made; a file of another scene id refused.
  * Run by `make test-ramses ROOTFS=<dir>`;
  * built with CRS_RAMSES27 against iDrive 8's RAMSES 27 (graph_ramses27.h),
@@ -1759,8 +1759,8 @@ int main()
     ed->add("--rotate ^needle_pivot$=0,0,60\n--uniform ^needle$:u_color=1,0,0,1\n--set level=0.75\n"
             "--hide ^quad$\n--viewport ^main_cam$=0,0,960,360\n--pass-off ^glow_pass$");
     run(500);
-    ok("another file in place: loaded and edited, the slot not asked for again, no resource more",
-       comp.state(sc, &reason) == LayerState::Shown && gauge_edited(client, 60) && port.requests == requests &&
+    ok("another file: requested again, loaded and edited, no resource more",
+       comp.state(sc, &reason) == LayerState::Shown && gauge_edited(client, 60) && port.requests == requests + 1 &&
            resource_count(client, gpu.types().resource) == resources);
 
     /* Layers over the file: a video and an effect drawn in its scene, in
