@@ -1410,6 +1410,28 @@ static void scene_replacement()
         f.run(250);
         ok("replacement gets its own fresh retries", calls_are("release map; request map"));
     }
+
+    Rig d;
+    d.m.want(0, true, false);
+    d.m.tick(d.now);
+    d.m.on_shown(kMapScene, d.now);
+    d.run(3000);
+    d.slot(kMapSlot, 1, 0);
+    d.m.on_lost(kMapScene, "fetch removed", d.now);
+    d.run(2000);
+    joined();
+    d.scenes.replaced = true;
+    d.run(1000);
+    ok("replace while asked for again after a display removal: requested at the minimum gap",
+       calls_are("release map; unpublish map; publish map; request map"));
+    for (int n = 0; n < SlotManager::kFreshRetries; n++) {
+        d.m.on_refused(kMapScene, Refusal::FetchFailed, "fetch failed", d.now);
+        d.run(250);
+    }
+    d.m.on_refused(kMapScene, Refusal::FetchFailed, "fetch failed", d.now);
+    ok("and then the removal's not-ready retries still apply",
+       d.m.status(0).retry_ms == d.now + SlotManager::kNotReadyRetryMs);
+    joined();
 }
 
 static void release_confirmation()

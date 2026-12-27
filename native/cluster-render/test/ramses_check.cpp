@@ -18,7 +18,7 @@
  * the service sets): loaded as the panel's scene through the compositor,
  * every edit kind read back from the library, the needle turned at 30 edits
  * a second, the sequences played, skipped and played again, unpublished for the HUD's shared scene id, loaded again with every kept
- * edit, replaced in place by a second file, dropped with the resources its
+ * edit, replaced by a second file, dropped with the resources its
  * loads made; a file of another scene id refused.
  * Run by `make test-ramses ROOTFS=<dir>`;
  * built with CRS_RAMSES27 against iDrive 8's RAMSES 27 (graph_ramses27.h),

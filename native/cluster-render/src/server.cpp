@@ -1806,7 +1806,7 @@ void Server::op_scene(Client &c, const cr::Json &j, int64_t now_ms)
         return;
     double contend = 0;
     std::string err;
-    /* Sent again with its ref: the file replaced in place, its edits gone. */
+    /* Sent again with its ref: its file replaced, its edits gone. */
     auto it = c.refs.find(ref);
     const uint32_t again = it != c.refs.end() && comp_->edits(c.id, it->second) ? it->second : 0;
     if ((it != c.refs.end() && !again) || c.assets.count(ref)) {

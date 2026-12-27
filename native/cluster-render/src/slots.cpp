@@ -1814,9 +1814,9 @@ void SlotManager::tick(int64_t now_ms)
         if (t.scene && (!t.requested || t.wanted) && scenes_->stale(spec)) {
             if (t.requested || t.kept || t.loaded) {
                 /* The same target still contends for the slot. Keep its
-                 * ladder and take-over spacing across file changes. */
+                 * ladder, take-over spacing and not-ready retries across
+                 * file changes. */
                 take_down(i, now_ms);
-                t.removed_ms = -1;
                 loss_hint_ = "scene file changed";
                 set(i, TargetState::Idle, Holder::None, "", now_ms);
                 loss_hint_.clear();

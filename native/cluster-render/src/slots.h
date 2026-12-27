@@ -38,7 +38,8 @@
  *   (Port::take_over), at most once per kTakeOverMs[] step: 1.5 s apart
  *   four times, then 10 s, then every 30 s, the count starting over once
  *   the target has been shown kTakeOverSettleMs, or when it is released
- *   (a hold's only after kTakeOverSettleMs shown). The KOMBI shows ours
+ *   (a hold's only after kTakeOverSettleMs shown; a release for a scene
+ *   file change keeps it). The KOMBI shows ours
  *   when the HMI's map is not mapped again first, a race lost about 30% of
  *   the time (VERIFIED on the car); the HMI maps its content again, parked
  *   behind ours, so it comes back when ours goes.
@@ -511,8 +512,8 @@ public:
     static const int64_t kVerdictMs = 1000;
     /* Take-overs of the stock HMI's content: the gap after each, the last
      * for every later one. The count starts over once the target has been
-     * shown kTakeOverSettleMs, or when it is released (not a hold); the
-     * first gap is then the least to the next. */
+     * shown kTakeOverSettleMs, or when it is released (not a hold, nor for
+     * a scene file change); the first gap is then the least to the next. */
     static const int64_t kTakeOverMs[6];
     static const int64_t kTakeOverSettleMs = 10000;
     /* A report of a disabled slot holds its targets' requests this long at

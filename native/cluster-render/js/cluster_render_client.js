@@ -801,8 +801,9 @@ class ClusterRender extends EventEmitter {
         return m;
     }
 
-    /* Another file for a scene, in place (opts as scene()'s, the target
-     * kept): its kept edits go. */
+    /* Another file for a scene (opts as scene()'s, on the same target):
+     * its kept edits go, and the target leaves its slot until the
+     * display has the new one. */
     replace(ref, opts) {
         const l = this.layers.get(ref);
         if (!l || l.kind !== 'scene' || !opts.file ||
