@@ -348,8 +348,15 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
     if (want < 0)
         want = 0;
     const int index = (int)session_.areas[(size_t)want].index;
-    if (index == requested_)
+    /* brandy fork: a select written before the phone/preload is ready at
+     * head-unit start is lost and the stream stays at woc/map 1088x480
+     * until the phone reconnects. Re-ask every 2 s until the active area
+     * is the one asked for, so startup races self-heal. */
+    const bool active_is_want = active_ >= 0 && (size_t)active_ < session_.areas.size() &&
+                                (int)session_.areas[(size_t)active_].index == index;
+    if (index == requested_ && (active_is_want || now_ms - last_request_ms_ < 2000))
         return false;
+    last_request_ms_ = now_ms;
     if (index != reasked_)
         reasked_ = -1;   /* another area: asked again after a notice of another, too */
     requested_ = index;

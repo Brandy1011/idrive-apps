@@ -214,6 +214,7 @@ private:
     int requested_ = -1;           /* the index last asked for in this session */
     int reasked_ = -1;             /* the index asked again after a notice of another area, or -1 */
     int64_t request_seq_ = 0;
+    int64_t last_request_ms_ = -1; /* when select was last written (brandy fork: re-ask until active) */
     LayoutServe serve_;
 };
 
