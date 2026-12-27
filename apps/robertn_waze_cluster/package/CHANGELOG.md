@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 8, the cluster map status follows the native CarPlay stream
+even when the display patch is off.
+
 ## 0.11.5
 
 Keep the map destination in sync with quick selections. Refresh driver settings and restart status when you return to the page.

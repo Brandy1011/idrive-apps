@@ -27,7 +27,8 @@
  *     SHA-256 are. A plan that could not be made: {v, enabled, needsPlan,
  *     args, error, failed (a plan was tried and failed, not only waiting
  *     to be planned), build (the target's GNU build-id then, null without
- *     one)}.
+ *     one), previousPlanSha256 (on a recode, to preserve the failure count
+ *     if the same plan is rebuilt)}.
  *
  * In /run (gone at every head-unit start), written by arm() before the
  * service starts, only while the record is current and enabled:
@@ -305,12 +306,13 @@ function adopt(name) {
  * watcher at the next head-unit start, the Patch button) plans it.
  * failed: a plan was tried and failed (why is its error), as opposed to
  * one only waiting to be planned. */
-function planFailed(name, args, why, failed) {
+function planFailed(name, args, why, failed, previousPlanSha256) {
     var t = TARGETS[name], p = paths(name);
     /* A plan left that cannot be removed is never used: the record names no plan. */
     try { fs.unlinkSync(p.plan); } catch (e) {}
     ensureDir(STATE_DIR);
     writeWhole(p.record, JSON.stringify({ v: 1, enabled: true, needsPlan: true, target: t.target, args: args, error: why, failed: failed === true, build: buildOf(t.target),
+        previousPlanSha256: previousPlanSha256,
         at: new Date().toISOString() }) + '\n');
 }
 

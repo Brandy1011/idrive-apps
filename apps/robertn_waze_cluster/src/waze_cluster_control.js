@@ -324,6 +324,11 @@ function headUnitRefused(conflict) {
     return /^not supported on this car \(head unit:/.test(conflict || '');
 }
 
+/* Older tools signal a native map only through the patch conflict. */
+function builtIn(ps) {
+    return !!(ps && (ps.built_in || /^built in on this cluster/.test(ps.conflict || '')));
+}
+
 /* A conflict no Patch can get past: a head unit that refuses our parts or
  * has no Android Auto, a cluster coding the patch is not made for (or one
  * that streams the map itself, built in), a build whose edit sites the
@@ -648,8 +653,8 @@ class WazeClusterControl extends EventEmitter {
     /* A choice goes to the render and is saved by patchd, for the driver
      * profile's settings in effect: both connected, the profile settled. */
     canChooseShownOn() {
-        const conflict = this.patchStatus && this.patchStatus.conflict;
-        if (this.native() && conflict && !/^built in on this cluster/.test(conflict)) return false;
+        const ps = this.patchStatus;
+        if (this.native() && ps && ps.conflict && !builtIn(ps)) return false;
         return this.render.connected() && this.connectedPatch() && this.shownOn() !== null && !!this._writeTarget();
     }
 
@@ -943,9 +948,7 @@ class WazeClusterControl extends EventEmitter {
     }
 
     _mapState() {
-        /* iDrive 8 coded for its IC box (built in): the cluster shows CarPlay's map without a patch */
-        const ps = this.patchStatus, builtIn = !!(ps && /^built in on this cluster/.test(ps.conflict || ''));
-        if ((!(this.native() && builtIn) && !this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
+        if ((!(this.native() && builtIn(this.patchStatus)) && !this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
             return t('Off');
         }
         if (this.render.link !== 'up') {

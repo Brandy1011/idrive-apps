@@ -359,11 +359,14 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
     fs.mkdirSync(ib);
     fs.writeFileSync(path.join(ib, 'id'), '#!/bin/sh\necho 1000\n', { mode: 0o755 });
     fs.mkdirSync(hidden);
-    fs.writeFileSync(path.join(hidden, 'ic_box_high'), '');
+    fs.writeFileSync(path.join(hidden, 'high_4_1'), '');
+    var image = require('./synthetic_carplay_conf.js').build({ alternate: true });
+    image.buf[image.at.builder + 1] ^= 1;
+    mk('usr/bin/carplay', image.buf);
     fs.chmodSync(hidden, 0);
     function archive(snap, focused) {
         var out = fs.mkdtempSync(path.join(dir, 'out-as-user-'));
-        var env = Object.assign({}, XENV, { PATH: ib + ':' + XENV.PATH, WOC_LOGS_SNAPSHOT: snap, WOC_KOMBI: hidden });
+        var env = Object.assign({}, XENV, { PATH: ib + ':' + XENV.PATH, WOC_LOGS_SNAPSHOT: snap, WOC_KOMBI: hidden, WOC_MAINAPP21: U });
         var a = cp.execFileSync('sh', [SCRIPT, '-o', out], { env: focused ? filterEnv(env, 'status') : env, encoding: 'utf8' }).trim();
         cp.execFileSync('tar', ['-xzf', a, '-C', out]);
         var d = path.join(out, path.basename(a).replace(/\.tar\.gz$/, ''));
@@ -377,11 +380,16 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
         fs.writeFileSync(path.join(snap, 'coding.txt'), line + '\n');
         var g = archive(snap, i > 0);
         assert.strictEqual(g('coding.txt'), line + '\n');
+        if (!i) assert(/^patchable: yes$/m.test(g('carplay-probe.txt')), g('carplay-probe.txt'));
         assert.strictEqual(codingLine(g('aapd-status.txt')), line, g('aapd-status.txt'));
     });
+    fs.writeFileSync(path.join(snap, 'coding.txt'), 'kombi ic_box_high\n');
+    var probe = archive(snap)('carplay-probe.txt');
+    assert(/^patchable: no — alternate display: display builder does not branch on the check$/m.test(probe), probe);
     fs.unlinkSync(path.join(snap, 'coding.txt'));
     var g = archive(snap);
     assert.strictEqual(g('coding.txt'), null);
+    assert(/^patchable: no — unreadable iDrive 8 cluster coding$/m.test(g('carplay-probe.txt')), g('carplay-probe.txt'));
     assert.strictEqual(codingLine(g('aapd-status.txt')), 'unreadable (' + path.join(snap, 'coding.txt') + ' unreadable)', g('aapd-status.txt'));
     fs.chmodSync(hidden, 0o755);
     console.log('ok   as the logs service\'s user: the cluster from the root snapshot, the aapd status\'s coding line the same whatever it says; without it, unreadable');

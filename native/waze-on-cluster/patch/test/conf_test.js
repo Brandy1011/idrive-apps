@@ -5,7 +5,7 @@
  * "carplay.conf"), on the synthetic build of synthetic_carplay_conf.js: the
  * locator (the variant, the build's sink and geometry, no self-start, map
  * URL or ShowUI URL site; each mutation refused); carplay_patch.js plan,
- * overlay, status and verify (the variant alone, no redirect, the refusals,
+ * overlay, status and verify (no redirect, the refusals,
  * the geometry CarPlay's Patch button gives it); patchd's reading of those
  * lines; inmem.js's record of the plan; and Android Auto refused on
  * iDrive 8. */
@@ -146,6 +146,66 @@ function finish() {
 var stock = process.env.CARPLAY8_BIN ? fs.readFileSync(process.env.CARPLAY8_BIN) : s.buf;
 fs.writeFileSync(process.env.WOC_CARPLAY, stock);
 loc = L.locate(stock);
+check('coding 9 rejects a changed Wi-Fi check or unrelated predicate and reports the failed check', function () {
+    env.coding(9);
+    var image = S.build({ alternate: true });
+    [[image.at.load + 39, 'unrecognised 5 GHz branch'], [image.at.load + 55, 'unrecognised hardware 2 branch'],
+     [image.at.builder + 1, 'display builder does not branch on the check'],
+     [image.at.builder + 7, 'display builder does not branch on the check'],
+     [image.at.builder + 8, 'display builder does not branch on the check'],
+     [image.at.collect + 1, 'display builder does not branch on the check'],
+     [image.at.handler + 1, 'refusal path does not call the check'],
+     [image.at.load + 3, 'expected one provisioning check, found 0']].forEach(function (t) {
+        var changed = Buffer.from(image.buf);
+        changed[t[0]] ^= 1;
+        fs.writeFileSync(process.env.WOC_CARPLAY, changed);
+        var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
+        var report = require('../patch_report.js').parse(status);
+        assert.strictEqual(report.patchable, false);
+        assert.strictEqual(report.reasons.alternate, 'alternate display: ' + t[1]);
+        assert(!/^alternate:/m.test(status));
+        var probe = patcher(['probe', process.env.WOC_CARPLAY]).out;
+        assert(probe.includes('patchable: no — ' + report.reasons.alternate), probe);
+        var r = plan();
+        assert.strictEqual(r.code, 1);
+        assert(!fs.existsSync(r.plan));
+    });
+    fs.writeFileSync(process.env.WOC_CARPLAY, stock);
+    env.coding(7);
+});
+var sample = S.build({ alternate: true });
+var images = [[sample.buf, sample.at.load]];
+if (loc.buildId === 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5') images.push([stock, 0x3e81bb]);
+check('coding 9 enables the alternate display alone and retains BMW geometry and AVB', function () {
+    env.coding(9);
+    images.forEach(function (image) {
+        var buf = Buffer.from(image[0]);
+        buf[buf.length - 1] ^= 1; // unrelated data does not decide compatibility
+        fs.writeFileSync(process.env.WOC_CARPLAY, buf);
+        var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
+        assert(/^alternate:\s+ORIGINAL$/m.test(status), status);
+        var probe = patcher(['probe', process.env.WOC_CARPLAY]).out;
+        assert(/^alternate:\s+load 0x/m.test(probe) && /^patchable: yes$/m.test(probe), probe);
+        assert.strictEqual(require('../patch_report.js').parse(status).edits.alternate, 'applied');
+        var r = plan();
+        assert.strictEqual(r.code, 0, r.err);
+        assert.strictEqual(JSON.parse(r.out).variant, 9);
+        var text = fs.readFileSync(r.plan, 'utf8');
+        var expected = Buffer.from(buf);
+        expected.write('b8010000009090', image[1], 'hex');
+        assert(cpp.overlay(buf, text).buf.equals(expected));
+        assert(fs.readFileSync(process.env.WOC_CARPLAY).equals(buf));
+        var args = ['overlay', '--target', process.env.WOC_CARPLAY, '--plan', r.plan];
+        var es = patchd.editState(patcher(args).out, true);
+        assert.deepStrictEqual([es.state, es.panel, es.mode, es.res], ['patched', 'high', 'avb', null]);
+        fs.writeFileSync(r.plan, text.replace('b8010000009090', 'b8000000009090'));
+        assert(/NO .*unexpected CarPlay image or edit/.test(patcher(args).out));
+    });
+    env.coding(10);
+    assert(/built in/.test(plan().err));
+    fs.writeFileSync(process.env.WOC_CARPLAY, stock);
+    env.coding(7);
+});
 check('a recognised configuration build needs readable coding and has no self-start', function () {
     assert(loc.ok && loc.config, loc.reason);
     if (loc.buildId === 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5') assert.strictEqual(loc.variant.slot, 0x54a130);

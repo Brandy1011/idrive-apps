@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* carplay_locate.js — finds the seven carplay-patch edit sites (PATCH.md) in a
+/* carplay_locate.js — finds the carplay-patch edit sites (PATCH.md) in a
  * carplay build by code and data structure. Each site has to be found exactly
  * once and pass its semantic checks; otherwise that edit carries ok:false and
  * a short reason naming what was not found. File offsets and virtual
@@ -127,6 +127,8 @@ var NAMES = {
         'resolution: ICSafeAreaProvider'],
     store: ['ICSafeAreaProvider::storeICParameters()', /^void (?:\w+::)*ICSafeAreaProvider::storeICParameters\(\)$/, 'resolution: storeICParameters'],
     confPath: ['/etc/carplay.conf', /^\/etc\/carplay\.conf$/, 'resolution: /etc/carplay.conf'],
+    setup: ['ConfigCollector::setupDisplaysConfiguration(', /^void (?:\w+::)*ConfigCollector::setupDisplaysConfiguration\(/, 'alternate display: setupDisplaysConfiguration'],
+    noAlt: ['Head-Unit does not support Alternate Displays feature.', /^Head-Unit does not support Alternate Displays feature\.$/, 'alternate display: refusal'],
     avbBase: ['avb://media_transport.avb_streaming.15', /^avb:\/\/media_transport\.avb_streaming\.15$/, 'sink: AVB stream 15 base URL'],
 };
 
@@ -344,6 +346,55 @@ var FORMS = [spareForm('current', 'Head-Unit: no AltDisp.', MAP_URL), spareForm(
 /* The alternate-display gate: a small function returning `variant <= 1`
  * (IC_HIGH or IC_MID): cmp esi|edi,1 ; setbe al. */
 var GATE = [[0x83, 0xfe, 0x01, 0x0f, 0x96, 0xc0], [0x83, 0xff, 0x01, 0x0f, 0x96, 0xc0]];
+/* The refusal logger calls the same predicate as the display builder.
+ * Verify both paths after the load: hardware 2 tests the variant alone,
+ * the other path also tests the 5 GHz flag. Both return via the same exit. */
+function locateAlternate(im, str, refs) {
+    function fail(why) { return { ok: false, reason: 'alternate display: ' + why }; }
+    var caller = funcOfString(im, refs, str.noAlt, NAMES.noAlt[2]);
+    if (caller.err) return { ok: false, reason: caller.err };
+    var buf = im.buf, hits = scan(buf, im.exec.off, im.exec.end,
+        [0x83, 0xbf, 0x28, 4, 0, 0, 2, 0x0f, 0xb6, 0x87, 0x10, 1, 0, 0, 0x74, 0x2c, 0x84, 0xc0, 0x75, 0x18]);
+    if (hits.length !== 1) return fail('expected one provisioning check, found ' + hits.length);
+    var at = hits[0], site = at + 7, fn = im.func(at);
+    if (!fn) return fail('provisioning check outside the function table');
+    if (at + 70 > fn.end) return fail('provisioning check crosses the function boundary');
+    if (at - fn.off > 0x40) return fail('provisioning check too far from the function entry');
+    if (!scan(buf, at + 44, at + 58, GATE[0].concat([0x22, 0x87, 0x1e, 4, 0, 0, 0xeb, 0xda])).length)
+        return fail('unrecognised 5 GHz branch');
+    if (!scan(buf, at + 60, at + 70, [0x83, 0xfe, 1, 0x0f, 0x96, 0xc2, 0x21, 0xd0, 0xeb, 0xce]).length)
+        return fail('unrecognised hardware 2 branch');
+    var ins = linear(buf, fn.off, fn.end);
+    if (!ins) return fail('provisioning function not decoded');
+    if (!ins.some(function (x) { return x.at === at; })) return fail('hardware comparison not at an instruction');
+    if (im.branchesInto(site, site + 6, true).length) return fail('branch into the provisioning load');
+    var calls = linear(buf, caller.off, caller.end);
+    if (!calls) return fail('refusal function not decoded');
+    if (!calls.some(function (x) { return x.i.kind === 'call' && x.i.to === fn.off; }))
+        return fail('refusal path does not call the check');
+    /* ConfigCollector calls the builder just before its display setup,
+     * with two other configuration calls in between on 23.12.3. */
+    var setup = funcOfString(im, refs, str.setup, NAMES.setup[2]);
+    if (setup.err) return { ok: false, reason: setup.err };
+    var users = im.callers(setup.off);
+    if (users.length !== 1) return fail('expected one display setup call, found ' + users.length);
+    var parent = im.func(users[0]), before = parent && linear(buf, parent.off, users[0]);
+    if (!before) return fail('display setup caller not decoded');
+    var builders = before.filter(function (x) { return x.i.kind === 'call'; }).slice(-3).filter(function (x) {
+        var f = im.func(x.i.to);
+        if (!f || f.off !== x.i.to || f.off === caller.off) return false;
+        var body = linear(buf, f.off, f.end);
+        return body && body.some(function (y, k) {
+            if (y.i.kind !== 'call' || y.i.to !== fn.off) return false;
+            var p = y.at + y.i.len, jne = body[k + 2];
+            return jne && buf[p] === 0x84 && buf[p + 1] === 0xc0 && buf[jne.at] === 0x75 &&
+                jne.i.to > jne.at + jne.i.len && body.some(function (z) { return z.at === jne.i.to; });
+        });
+    });
+    if (builders.length !== 1) return fail(builders.length ? 'ambiguous display builder' : 'display builder does not branch on the check');
+    return { ok: true, site: site, len: 7 };
+}
+
 /* A global std::string built in a static initializer: lea rsi,[rip+S] ;
  * lea rdi,[rip+G] ; call. */
 var STRING_INIT = [0x48, 0x8d, 0x35].concat(any(4)).concat([0x48, 0x8d, 0x3d]).concat(any(4)).concat([0xe8]);
@@ -1005,7 +1056,7 @@ function locate(buf) {
     if (out.sink.ok && out.sink.len) regions.push(['sink', out.sink.offset, out.sink.len]);
     if (out.selfstart.ok) out.selfstart.sites.forEach(function (s) { regions.push(['selfstart', s[1], s[2].length / 2]); });
     if (out.res.ok && !out.res.config) [out.res.mm, out.res.px, out.res.safe1, out.res.safe2].forEach(function (o) { regions.push(['res', o, 8]); });
-    var label = { variant: 'variant', sink: 'sink', selfstart: 'self-start', res: 'resolution', mapurl: 'map URL', showui: 'ShowUI URL', fps: 'max FPS' };
+    var label = { alternate: 'alternate display', variant: 'variant', sink: 'sink', selfstart: 'self-start', res: 'resolution', mapurl: 'map URL', showui: 'ShowUI URL', fps: 'max FPS' };
     function refuse(hit) {
         Object.keys(label).forEach(function (e) {
             if (out[e] && out[e].ok && (hit.all || hit.edits.indexOf(e) >= 0))
@@ -1017,6 +1068,10 @@ function locate(buf) {
     function optional(e, f) {
         if (config) return { ok: false, na: true, reason: label[e] + ': managed by the cluster' };
         try { return f(); } catch (err) { return { ok: false, reason: label[e] + ': not located (' + (err && err.message) + ')' }; }
+    }
+    if (config) {
+        out.alternate = locateAlternate(im, str, refs);
+        if (out.alternate.ok) regions.push(['alternate', out.alternate.site, out.alternate.len]);
     }
     var hit = relocated(im, regions);
     refuse(hit);
