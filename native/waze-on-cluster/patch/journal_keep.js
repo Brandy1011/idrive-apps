@@ -93,6 +93,7 @@ var JOURNALCTL = process.env.WOC_JOURNALCTL || 'journalctl';
 var FILE = 'journal.log';
 var FILES = 10;
 var FILE_MAX = 384 * 1024;
+var INPUT_MAX = 64 * 1024;
 var LINE_MAX = 1024;
 var RATE = 256 * 1024;
 var FLUSH_MS = Number(process.env.WOC_JOURNAL_FLUSH_MS) || 1000;
@@ -661,21 +662,22 @@ function main() {
     }
     /* journalctl with journalArgs(follow), each entry to onEntry; ended(ok) */
     function run(follow, onEntry, ended) {
-        var buf = '';
+        var buf = Buffer.alloc(0), dropping = false;
         child = cp.spawn(JOURNALCTL, journalArgs(follow), { stdio: ['ignore', 'pipe', 'pipe'] });
-        child.stdout.setEncoding('utf8');
         child.stdout.on('data', function (d) {
-            buf += d;
+            buf = buf.length ? Buffer.concat([buf, d]) : d;
             var start = 0, i;
-            while ((i = buf.indexOf('\n', start)) >= 0) {
-                var line = buf.slice(start, i);
+            while ((i = buf.indexOf(10, start)) >= 0) {
+                if (!dropping && i - start <= INPUT_MAX) {
+                    var entry = null;
+                    try { entry = JSON.parse(buf.toString('utf8', start, i)); } catch (e) { /* not an entry */ }
+                    if (entry) onEntry(entry);
+                }
+                dropping = false;
                 start = i + 1;
-                var entry = null;
-                try { entry = JSON.parse(line); } catch (e) { /* not an entry */ }
-                if (entry) onEntry(entry);
             }
-            if (start > 0) buf = start < buf.length ? buf.slice(start) : '';
-            if (buf.length > 64 * LINE_MAX) buf = '';
+            dropping = dropping || buf.length - start > INPUT_MAX;
+            buf = dropping ? Buffer.alloc(0) : buf.slice(start);
         });
         child.stderr.setEncoding('utf8');
         child.stderr.on('data', function (d) { warn('journalctl: ' + d.trim().slice(0, 200)); });

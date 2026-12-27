@@ -50,7 +50,9 @@
  * list the hook is written for (EVENTS), loaded by one function only.
  *
  * Each check has a name (CHECKS); lib(buf, { off }) and aapd(buf, { off })
- * skip those, for the mutation test.
+ * skip those, for the mutation test. The exported callbacks-slot option
+ * has no effect because SetCallbacks uses every logging hit. Only
+ * callbacks-forward controls whether the forwarding slot must be unique.
  *
  * Node 8 on the unit, no dependencies. */
 'use strict';

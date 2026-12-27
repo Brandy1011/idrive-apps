@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep a single set of gauges when the example reconnects during startup.
+
 ## 0.11.4
 
 Replacing a scene on iDrive 7 avoids an extra two-second pause on the cluster.

@@ -135,16 +135,29 @@ function inject(t, file) {
         else t.env.NODE_OPTIONS = saved;
     };
 }
-/* aapd_patch.js status held from its start until the test lets it go: a
- * connect-time read still running when a command arrives. started() once
- * one is held; release() lets it, and every later one, run. */
-function slowStatus(u) {
+/* Only a status process that entered the hold before the command can
+ * acknowledge its release. A timeout must not turn into an ordinary read. */
+async function duringStatus(u, command) {
     var js = path.join(u.d, 'slow-status.js'), started = path.join(u.d, 'status-started'), go = path.join(u.d, 'status-go');
-    fs.writeFileSync(js, 'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "status") { var fs = require("fs"); ' +
-        'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; var wait = new Int32Array(new SharedArrayBuffer(4)); ' +
-        'while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t) Atomics.wait(wait, 0, 0, 10); }\n');
+    fs.writeFileSync(js, [
+        'var fs = require("fs"), go = ' + JSON.stringify(go) + ';',
+        'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "status" && !fs.existsSync(go)) {',
+        '    var t = Date.now() + ' + HANG_MS + ', wait = new Int32Array(new SharedArrayBuffer(4));',
+        '    fs.writeFileSync(' + JSON.stringify(started) + ', "");',
+        '    while (!fs.existsSync(go)) {',
+        '        if (Date.now() >= t) throw Error("status hold timed out");',
+        '        Atomics.wait(wait, 0, 0, 10);',
+        '    }',
+        '    fs.writeFileSync(go, "released");',
+        '}',
+    ].join('\n'));
     inject(u, js);
-    return { started: function () { return fs.existsSync(started); }, release: function () { fs.writeFileSync(go, ''); } };
+    var p = await daemon(u);
+    if (!await until(function () { return fs.existsSync(started); })) throw Error('status never held for ' + command.cmd);
+    p.send(command);
+    fs.writeFileSync(go, '');
+    p.released = function () { return fs.readFileSync(go, 'utf8') === 'released'; };
+    return p;
 }
 function onlyEdits(a, b) {
     for (var i = 0; i < a.length; i++) {
@@ -693,18 +706,9 @@ function patchdUnit(opts) {
     t.run = path.join(d, 'run');
     t.runConf = path.join(d, 'run-aapd.conf');
     var mount = path.join(d, 'bin', 'mount');
-    /* remount,ro fails while a process runs a file no name links any more,
-     * as the kernel refuses it. */
-    fs.writeFileSync(mount, [
-        '#!/bin/sh',
-        'case "$*" in',
-        '*rw*) echo "/dev/root / ext4 rw 0 0" > "' + t.mounts + '";;',
-        '*)',
-        '  if [ -n "$(find "' + t.proc + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
-        '  echo "/dev/root / ext4 ro 0 0" > "' + t.mounts + '";;',
-        'esac',
-    ].join('\n') + '\n');
-    fs.chmodSync(mount, 0o755);
+    t.mountCalls = path.join(d, 'mount.calls');
+    fs.writeFileSync(t.mountCalls, '');
+    require('./fake_mount.js')(mount, t.mounts, t.mountCalls, t.proc);
     /* systemctl: show answers from aapd.pid (waze-on-cluster.service's
      * main PID from render.pid, 0 without one), start starts aapd in the
      * fake /proc, every call recorded. */
@@ -770,6 +774,7 @@ function hook(t, which) {
 }
 function calls(t) { return fs.readFileSync(t.calls, 'utf8').split('\n').filter(Boolean); }
 function marker(t, n) { try { return JSON.parse(fs.readFileSync(path.join(t.shm, n), 'utf8')); } catch (e) { return null; } }
+function mountCalls(t) { return fs.readFileSync(t.mountCalls, 'utf8'); }
 function ro(t) { return /\bro\b/.test(fs.readFileSync(t.mounts, 'utf8')); }
 function aaRecord(t) { try { return JSON.parse(fs.readFileSync(path.join(t.d, 'var', 'inmem-aapd.json'), 'utf8')); } catch (e) { return null; } }
 function armedAa(t) { return fs.existsSync(path.join(t.run, 'aapd.env')); }
@@ -811,7 +816,7 @@ if (selected('hooks')) (function hooks() {
     var rec = aaRecord(t);
     ok('activate: Android Auto armed in memory, pending its own marker, aapd and aapd.conf as they ship, / never remounted', r.code === 0 &&
         /Android Auto patch armed in memory/.test(r.result.aa && r.result.aa.status) && marker(t, 'aa-pending').action === 'apply' &&
-        /next head-unit start/.test(r.result.reboot || '') && untouched(t) && ro(t) && !fs.readFileSync(t.mounts, 'utf8').match(/rw/), r.out);
+        /next head-unit start/.test(r.result.reboot || '') && untouched(t) && ro(t) && mountCalls(t) === '', r.out);
     ok('activate: the record enabled, on trial, at 180 dpi with the card shown; the env, the plan and the copy in /run', !!rec && rec.enabled === true && rec.trial === true &&
         rec.writes.dpi === 180 && rec.writes.card === 'shown' && armedAa(t) && fs.existsSync(path.join(t.run, 'aapd.plan')) &&
         sha(t.runConf) === rec.copies.conf && density(fs.readFileSync(t.runConf, 'utf8')) === 180, JSON.stringify(rec));
@@ -1140,7 +1145,8 @@ async function socketTests() {
     var t = patchdUnit({ recmgr: ['carplay'] });
     var p = await daemon(t);
     var st = await p.next(function (m) { return m.ev === 'status'; });
-    ok('status: Android Auto original, its density and range', st.aa.state === 'original' && st.aa.density === 180, JSON.stringify(st.aa));
+    ok('status: Android Auto original, its density and range', st.aa.state === 'original' && st.aa.density === 180 &&
+        JSON.stringify(st.aa.densities) === '[150,400,10]', JSON.stringify(st.aa));
     p.send({ cmd: 'aa-apply' });
     st = await p.next(function (m) { return aaDone(m) && m.aa.aapd; });
     ok('aa-apply without recmgr\'s aapd entry: armed in memory, deferred, pending marker, no systemctl but reads, the files as they ship', st.aa.aapd === 'deferred' &&
@@ -1195,19 +1201,34 @@ async function socketTests() {
 
     /* A reboot that fails takes out only its own record. */
     var f = patchdUnit({ rebootFails: true });
-    var older = Date.now() - 11 * 60 * 1000;
-    fs.writeFileSync(path.join(f.d, 'var', 'reboots.json'), JSON.stringify({ at: [older] }));
+    var reboots = path.join(f.d, 'var', 'reboots.json');
+    fs.writeFileSync(reboots, JSON.stringify({ at: [Date.now() - 11 * 60 * 1000] }));
     fs.writeFileSync(path.join(f.shm, 'aa-pending'), JSON.stringify({ action: 'apply' }));
     var pf = await daemon(f);
     pf.send({ cmd: 'reboot' });
     rb = await pf.next(function (m) { return m.ev === 'reboot-reply' && m.ok === false; });
-    var rec = JSON.parse(fs.readFileSync(path.join(f.d, 'var', 'reboots.json'), 'utf8')).at;
-    ok('reboot: a failed reboot takes out its own record only, and can be asked again', rec.length === 0 || (rec.length === 1 && rec[0] === older), JSON.stringify(rec));
+    var rec = JSON.parse(fs.readFileSync(reboots, 'utf8')).at;
+    ok('reboot: neither the expired request nor the failed one remains', rec.length === 0 && calls(f).indexOf('reboot') >= 0, JSON.stringify(rec));
     ok('reboot: a failed reboot leaves no restart for boot recovery', !fs.existsSync(path.join(f.d, 'var', 'restart-requested')));
+    /* A second recent record would block the retry if present before
+     * the command starts. Add it inside the failing command. */
+    var other = Date.now() - 60000;
+    fs.writeFileSync(f.reboot, [
+        '#!' + process.execPath,
+        'var fs = require("fs"), file = ' + JSON.stringify(reboots) + ';',
+        'var r = JSON.parse(fs.readFileSync(file, "utf8"));',
+        'if (r.at.length !== 1) throw Error("expected one recorded restart request");',
+        'r.at.push(' + other + ');',
+        'fs.writeFileSync(file, JSON.stringify(r));',
+        'process.exit(1);',
+    ].join('\n'));
+    var retryFailed = pf.next(function (m) { return m.ev === 'reboot-reply' && m.ok === false; });
     pf.send({ cmd: 'reboot' });
     rb = await pf.next(function (m) { return m.ev === 'reboot-reply'; });
     ok('reboot: after a failed reboot a new request is accepted', rb.ok === true, JSON.stringify(rb));
-    await pf.next(function (m) { return m.ev === 'reboot-reply' && m.ok === false; });
+    await retryFailed;
+    rec = JSON.parse(fs.readFileSync(reboots, 'utf8')).at;
+    ok('reboot: a failed retry removes only its own record', rec.length === 1 && rec[0] === other, JSON.stringify(rec));
     pf.proc.kill('SIGKILL');
 
     /* With recmgr's aapd entry loaded, aapd is still never restarted on its
@@ -1378,13 +1399,9 @@ async function socketTests() {
      * arrived, not the daemon's placeholder state. */
     var slow = patchdUnit();
     foreignAapd(slow);
-    var held = slowStatus(slow);
-    var ps = await daemon(slow);
-    await until(held.started);
-    ps.send({ cmd: 'aa-apply' });
-    held.release();
+    var ps = await duringStatus(slow, { cmd: 'aa-apply' });
     st = await ps.next(function (m) { return m.ev === 'status' && m.aa && m.aa.state === 'error'; });
-    ok('Patch during the connect-time read: refused with the foreign start, nothing written', /aapd\.service starts \/opt\/other\/aapd/.test(st.aa.reason) &&
+    ok('Patch during the connect-time read: refused with the foreign start, nothing written', ps.released() && /aapd\.service starts \/opt\/other\/aapd/.test(st.aa.reason) &&
         fs.readFileSync(slow.bin).equals(UNPROVEN) && sha(slow.conf) === sha(SRCCONF) && noAaInmem(slow), JSON.stringify(st.aa));
     ps.proc.kill('SIGKILL');
 
@@ -1392,13 +1409,9 @@ async function socketTests() {
      * applies it, whatever the daemon's placeholder state says. */
     var sd = patchdUnit();
     hook(sd, 'activate');
-    var heldD = slowStatus(sd);
-    var psd = await daemon(sd);
-    await until(heldD.started);
-    psd.send({ cmd: 'aa-density', value: 200 });
-    heldD.release();
+    var psd = await duringStatus(sd, { cmd: 'aa-density', value: 200 });
     st = await psd.next(function (m) { return aaDone(m) && m.aa.dpi === 200; });
-    ok('a density change during the connect-time read: planned at 200 dpi', aaRecord(sd).writes.dpi === 200 && density(fs.readFileSync(sd.runConf, 'utf8')) === 200, JSON.stringify(st.aa));
+    ok('a density change during the connect-time read: planned at 200 dpi', psd.released() && aaRecord(sd).writes.dpi === 200 && density(fs.readFileSync(sd.runConf, 'utf8')) === 200, JSON.stringify(st.aa));
     psd.proc.kill('SIGKILL');
 
     /* Zoom and the turn card under a conflict (aapd.service starting
@@ -1500,7 +1513,7 @@ async function socketTests() {
     pl.send({ cmd: 'aa-apply' });
     st = await pl.next(function (m) { return m.ev === 'status' && m.aa && m.aa.state === 'error'; });
     ok('lock held elsewhere: Android Auto\'s Patch button gives up, nothing written or armed, / never remounted', /another change to \/ is running/.test(st.aa.reason) &&
-        untouched(l) && noAaInmem(l) && ro(l), JSON.stringify(st.aa));
+        untouched(l) && noAaInmem(l) && ro(l) && mountCalls(l) === '', JSON.stringify(st.aa));
     fs.unlinkSync(l.env.WOC_REMOUNT_LOCK);
 
     /* A deferred change whose pending marker cannot be written: patchd
@@ -1707,18 +1720,18 @@ async function recoveryTests() {
     fs.writeFileSync(path.join(t.d, 'bootid'), 'new\n');
     var env = Object.assign({}, t.env, { WOC_BOOT_ID: path.join(t.d, 'bootid') });
     var res = cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: env, encoding: 'utf8', timeout: HANG_MS });
+    var mountsBefore = mountCalls(t);
     ok('real boot step over an earlier release\'s patch: put back byte-exact, no backup left, / read-only, then armed in memory, exit 0', res.status === 0 && untouched(t) && ro(t) &&
-        /restored the original aapd in/.test(res.stdout) && /aapd boot check: armed/.test(res.stdout) && armedAa(t) && aaRecord(t).enabled === true, res.stdout + res.stderr);
+        mountsBefore === '-o remount,rw /\n-o remount,ro /\n' && /restored the original aapd in/.test(res.stdout) && /aapd boot check: armed/.test(res.stdout) && armedAa(t) && aaRecord(t).enabled === true, res.stdout + res.stderr);
     ok('real boot step: carplay\'s counter untouched', !fs.existsSync(path.join(t.d, 'var', 'boot-recovery.json')));
     /* At the threshold the plan's start is left stock: turned off, nothing
      * remounted. */
     fs.writeFileSync(path.join(t.d, 'var', 'aa-boot-recovery.json'), JSON.stringify({ fails: 1, unknown: 0, arm: { boot: 'new', crashes: 0, at: 0 } }));
     fs.writeFileSync(path.join(t.d, 'var', 'shutdown-aapd'), 'new failed crash\n');
     fs.writeFileSync(path.join(t.d, 'bootid'), 'newer\n');
-    var mountsBefore = fs.readFileSync(t.mounts, 'utf8');
     res = cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: env, encoding: 'utf8', timeout: HANG_MS });
     ok('real boot step at the threshold of a patch in memory: turned off, the start stock, / not remounted', res.status === 0 && aaRecord(t).enabled === false &&
-        aaRecord(t).by === 'recovery' && !armedAa(t) && untouched(t) && fs.readFileSync(t.mounts, 'utf8') === mountsBefore && /aapd boot check: restored/.test(res.stdout),
+        aaRecord(t).by === 'recovery' && !armedAa(t) && untouched(t) && ro(t) && mountCalls(t) === mountsBefore && /aapd boot check: restored/.test(res.stdout),
         res.stdout + res.stderr);
 
     /* A restore cut short after aapd (aapd.conf still patched): patchd
@@ -1791,17 +1804,29 @@ async function recoveryTests() {
         var both = patchdUnit();
         patcher(both, ['apply', '--yes']);
         var cpr = cp.spawnSync(process.execPath, [earlier.script(), 'apply', '--panel', 'high', '--target', both.carplay, '--yes'], { encoding: 'utf8' });
-        fs.writeFileSync(both.env.WOC_MOUNT, '#!/bin/sh\nsleep 1\ncase "$*" in *rw*) echo "/dev/root / ext4 rw 0 0" > "' + both.mounts + '";; *) echo "/dev/root / ext4 ro 0 0" > "' + both.mounts + '";; esac\n');
+        fs.writeFileSync(both.env.WOC_MOUNT, [
+            '#!/bin/sh',
+            'case "$*" in *remount,rw*) echo "$WOC_TEST_TARGET start" >> "' + both.mountCalls + '";; esac',
+            'sleep 1',
+            'case "$*" in',
+            '*remount,rw*) echo "/dev/root / ext4 rw 0 0" > "' + both.mounts + '";;',
+            '*remount,ro*) echo "/dev/root / ext4 ro 0 0" > "' + both.mounts + '"',
+            '              echo "$WOC_TEST_TARGET end" >> "' + both.mountCalls + '";;',
+            'esac',
+        ].join('\n') + '\n');
         fs.writeFileSync(path.join(both.d, 'bootid'), 'b\n');
         var be = Object.assign({}, both.env, { WOC_BOOT_ID: path.join(both.d, 'bootid') });
         var ends = await Promise.all(['carplay', 'aapd'].map(function (nm) {
             return new Promise(function (res3) {
-                var c = cp.spawn(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', nm], { env: be });
+                var c = cp.spawn(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', nm], { env: Object.assign({}, be, { WOC_TEST_TARGET: nm }) });
                 var o = '';
                 c.stdout.on('data', function (dd) { o += dd; });
                 c.on('exit', function () { res3(o); });
             });
         }));
+        var intervals = mountCalls(both);
+        ok('both boot steps: disjoint write intervals', intervals === 'carplay start\ncarplay end\naapd start\naapd end\n' ||
+            intervals === 'aapd start\naapd end\ncarplay start\ncarplay end\n', intervals);
         ok('both boot steps over earlier patches at once: each puts back, one after the other', cpr.status === 0 && /restored the original carplay in/.test(ends[0]) &&
             /restored the original aapd in/.test(ends[1]) && fs.readFileSync(both.carplay).equals(cpStock) && untouched(both) && ro(both), ends.join(' | '));
     }
@@ -1914,20 +1939,17 @@ function headUnitTests() {
     fs.appendFileSync(c.conf, '# another tool\n');
     var conf2 = sha(c.conf);
     headUnit.set(headUnit.NONE);
-    var mcalls = path.join(c.d, 'mount.calls');
-    fs.writeFileSync(c.env.WOC_MOUNT, '#!/bin/sh\necho "$*" >> "' + mcalls + '"\n' +
-        'case "$*" in *rw*) echo "/dev/root / ext4 rw 0 0" > "' + c.mounts + '";; *) echo "/dev/root / ext4 ro 0 0" > "' + c.mounts + '";; esac\n');
     var bootEnv = Object.assign({}, c.env, { WOC_BOOT_ID: path.join(c.d, 'bootid') });
     function boot(id) {
         fs.writeFileSync(path.join(c.d, 'bootid'), id + '\n');
-        try { fs.unlinkSync(mcalls); } catch (e) {}
         return cp.spawnSync(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: bootEnv, encoding: 'utf8', timeout: HANG_MS });
     }
     r = boot('b1');
     ok('no hwvariant=, aapd.conf changed by another tool: aapd restored, the conf left', r.status === 0 && fs.readFileSync(c.bin).equals(SRC) && sha(c.conf) === conf2 &&
-        fs.existsSync(mcalls) && ro(c), r.stdout + r.stderr);
+        mountCalls(c) !== '' && ro(c), r.stdout + r.stderr);
+    var firstMounts = mountCalls(c);
     r = boot('b2');
-    ok('no hwvariant=, aapd.conf changed by another tool: the next boot leaves / alone', r.status === 0 && !fs.existsSync(mcalls) && /aapd boot check: idle/.test(r.stdout), r.stdout + r.stderr);
+    ok('no hwvariant=, aapd.conf changed by another tool: the next boot leaves / alone', r.status === 0 && mountCalls(c) === firstMounts && /aapd boot check: idle/.test(r.stdout), r.stdout + r.stderr);
 
     /* A car 0.8.2's boot recovery restored on HIGH F (the files at their
      * originals, our backups beside them): the first install there applies

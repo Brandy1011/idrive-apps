@@ -292,14 +292,20 @@ function get(url, opts) {
     assert(ran >= 1500 && ran < 4000, 'stopped ' + ran + ' ms after the save');
     console.log('ok   after a save the page stays for the window, then the service exits (' + ran + ' ms)');
 
-    /* a start with a fresh archive and no app (the deploy tool's restart) */
-    var r2 = start('window');
-    await delay(500);
-    assert.strictEqual(r2.exited, null, 'a fresh archive keeps the window');
-    await until('restart stopped', function () { return r2.exited; });
-    var cold = start('window');
-    await until('no window', function () { return cold.exited; });
-    assert.strictEqual(cold.exited.code, 0);
+    /* The deploy tool restarts the service without the app. A cold start
+     * needs two idle ticks before it can exit. */
+    var archive = path.join(w.dir, wa.state.saved);
+    async function restart(age) {
+        var stamp = new Date(Date.now() - age);
+        fs.utimesSync(archive, stamp, stamp);
+        var started = Date.now(), service = start('window');
+        await until('restart stopped', function () { return service.exited; });
+        assert.strictEqual(service.exited.code, 0);
+        return service.exited.at - started;
+    }
+    var fresh = await restart(0), expired = await restart(60000);
+    assert(fresh >= 1500, 'fresh archive kept the page for only ' + fresh + ' ms');
+    assert(expired < 1500, 'expired archive kept the page for ' + expired + ' ms');
     console.log('ok   a start with no app: on for what is left of the last save\'s window, else it exits');
 
     cp.execFileSync('rm', ['-rf', tmp]);

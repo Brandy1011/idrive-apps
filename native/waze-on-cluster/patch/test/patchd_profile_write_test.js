@@ -190,7 +190,10 @@ function threeSets(active) {
         files() === before);
     r = await ask({ cmd: 'profile', id: A });
     ok('then another driver: that driver\'s stored settings in effect, every set kept', r.ok && r.own && same(r.settings, OWN_A) &&
-        await when(function () { pf = profiles(); return same(pf.own[A], OWN_A) && same(pf.own[B], OWN_B) && same(pf.shared, SHARED); }));
+        await when(function () {
+            pf = profiles();
+            return pf.active === A && sameKeys(state(), OWN_A) && same(pf.own[A], OWN_A) && same(pf.own[B], OWN_B) && same(pf.shared, SHARED);
+        }));
     await stop();
 })().catch(function (e) {
     ok('no error: ' + e.message, false);

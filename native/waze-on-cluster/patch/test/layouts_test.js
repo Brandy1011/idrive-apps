@@ -122,7 +122,8 @@ var r2 = L.compile({ a: { declared: [WIDE], runtime: [WIDE] } });
 ok('compile: a runtime layout of a declared name refused', r2.ids.length === 1 && r2.refusals[0].id === 'a/wide');
 function many(prefix, n) {
     var out = [];
-    for (var i = 0; i < n; i++) out.push({ name: prefix + i, w: 64 + 2 * (i % 929), h: 32 + 2 * Math.floor(i / 929), safe: { w: 8, h: 16, x: 0, y: 0 } });
+    for (var i = 0; i < n; i++) out.push({ name: prefix + i, w: 64 + 4 * (i % 465), h: 32 + 2 * Math.floor(i / 465), safe: { w: 8, h: 16, x: 0, y: 0 } });
+    ok('compile: all ' + n + ' input layouts are valid', out.every(function (l) { return L.validate('b', l) === null; }));
     return out;
 }
 var full = L.compile({ b: { declared: many('l', 5), runtime: [] } }, 3);

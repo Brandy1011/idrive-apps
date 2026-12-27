@@ -646,10 +646,13 @@ impl Sampler {
     /// the open file it is read from (one write gives both); None when it
     /// cannot be read (said once) or did not change.
     fn changed(&mut self, source: &str, p: &str, which: fn(&mut Sampler) -> &mut Option<Stamp>) -> Option<String> {
-        let opened = fs::File::open(p).map_err(|e| sys_err(&e, "open", p, None).message);
-        let f = self.check(source, opened)?;
+        let f = match fs::File::open(p) {
+            Ok(f) => f,
+            Err(e) => return self.check(source, Err(sys_err(&e, "open", p, None).message)),
+        };
         let st = f.metadata().ok().map(|m| Stamp(m.ino(), m.size(), m.mtime(), m.mtime_nsec()));
         if st.is_some() && st == *which(self) {
+            self.check(source, Ok(()));
             return None;
         }
         let mut b = Vec::new();
@@ -887,12 +890,12 @@ mod tests {
 
     #[test]
     fn kv() {
-        let t = "rtp: packets=10 nals=5 aus=3 lost=1 bad=0\nqueue: 0 dropped\ncounters: bytes=1400 largest_frame=900 wait_ms=2\npictures: cluster=7 hud=0\n";
+        let t = "rtp: packets=10 nals=5 aus=3 lost=1 bad=0\nqueue: dropped=1\ncounters: bytes=1400 largest_frame=900 wait_ms=2\npictures: cluster=7 hud=0\n";
         let m = parse_kv(t, &["rtp", "counters", "pictures"]);
         assert_eq!(m["rtp.packets"], 10);
         assert_eq!(m["counters.largest_frame"], 900);
         assert_eq!(m["pictures.cluster"], 7);
-        assert!(!m.contains_key("queue.0"));
+        assert!(!m.contains_key("queue.dropped"));
     }
 
     #[test]
@@ -955,6 +958,32 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn file_recovery() {
+        let t = Tree::new("recovery");
+        let mut s = Sampler::new(t.roots());
+        let counters = join(&t.0, "cr/counters.txt");
+        fs::create_dir_all(&counters).unwrap();
+        let mut events = |ms| {
+            s.tick(ms, ms).iter().filter_map(|line| {
+                let (_, event) = line.split_once("# cluster-render counters.txt: ")?;
+                Some(event.split(':').next()?.to_string())
+            }).collect::<Vec<_>>()
+        };
+        assert_eq!(events(0.0), ["EISDIR"]);
+        assert!(events(1000.0).is_empty());
+        fs::remove_dir(&counters).unwrap();
+        t.put("cr/counters.txt", "upload: bytes=5 frames=1 holds=0\n");
+        assert_eq!(events(2000.0), ["readable again"]);
+        assert!(events(3000.0).is_empty());
+
+        let saved = join(&t.0, "saved");
+        fs::rename(&counters, &saved).unwrap();
+        assert_eq!(events(4000.0), ["ENOENT"]);
+        fs::rename(&saved, &counters).unwrap();
+        assert_eq!(events(5000.0), ["readable again"]);
     }
 
     #[test]

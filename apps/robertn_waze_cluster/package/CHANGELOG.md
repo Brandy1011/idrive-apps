@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the turn box, head-up display settings and log capture controls in sync across reconnections and driver changes.
+
 ## 0.11.6
 
 On iDrive 8, the cluster map status follows the native CarPlay stream

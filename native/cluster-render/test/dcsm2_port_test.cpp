@@ -485,8 +485,12 @@ static void confirmation()
     r.map_asked(false);
     r.port.on_map_status(kMap, 0, dcsm::E_MAP_STATUS_MAPPED_FOREGROUND, r.now);
     r.m.want(0, false, false);
-    while (r.m.status(0).state != TargetState::Idle)
+    for (int i = 0; i < 300 && r.m.status(0).state != TargetState::Idle; i++)
         r.tick();
+    if (r.m.status(0).state != TargetState::Idle) {
+        ok("release reached idle within 3 s", false);
+        return;
+    }
     ok("released: unmapped and unfetched, not confirmed yet",
        calls_are("unmap 0x10004f0; unfetch 0x10004f0") && !r.port.confirmed(map));
     r.reply(dcsm::kReqUnmapContent, true, dcsm::E_DCSM_OK, "E_DCSM_OK");

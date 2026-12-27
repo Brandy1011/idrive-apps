@@ -58,9 +58,9 @@ void warn_file_fail(const std::string &path, const char *what, int err)
 }
 
 /* Writes lines to path, rotating to path.1 before any line that would pass
- * max_bytes. Opens and closes the file per flush batch so no descriptor stays
- * open across shutdown read-only remounts. Sets *disable on non-droppable
- * errors; returns whether at least the last line was written. */
+ * max_bytes. Close after each group so an idle writer holds no descriptor
+ * across a read-only remount at shutdown. Returns true if any group was
+ * written and no error disabled logging. */
 bool write_batch(const std::string &path, size_t max_bytes, const std::vector<std::string> &batch, bool *disable)
 {
     *disable = false;

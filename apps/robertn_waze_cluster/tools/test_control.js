@@ -66,6 +66,26 @@ test('explicit capture and early stop follow capture status without applying a p
     c.close();
 });
 
+test('a patch reconnect forgets an open or stopping capture until the next report', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedPatch());
+    for (const state of ['open', 'closing']) {
+        patch._broadcast({ ev: 'capture', capture: { state } });
+        await until(state, () => c.captureState.state === state);
+        patch.dropClients();
+        await until('disconnected', () => !c.connectedPatch());
+        assert.deepStrictEqual([c.captureText(), c.canCapture()], ['Capture: Unavailable', false]);
+        await until('reconnected', () => c.connectedPatch());
+        assert.deepStrictEqual([c.captureButtonText(), c.canCapture()], ['Start capture', true]);
+        c.capture();
+        await until('start sent', () => patch.count('capture-start') === 1);
+        assert.strictEqual(patch.count('capture-stop'), 0);
+        patch.received.length = 0;
+    }
+    c.close();
+});
+
 test('turn card size: range, immediate choice, phone mode and older tools', async (render) => {
     const c = control();
     c.open();
@@ -101,7 +121,8 @@ test('the turn card\'s line: what to set in the car while the render names a clu
         for (const cause of ['off', 'assisted_driving_view']) {
             render.turnCardBlocked = cause;
             render.announce(render.state, render.reason);
-            await until(cause, () => c.turnCardHint() === 'Instrument cluster \u203a Central display area: Map view or Route preview');
+            await until(cause, () => c.renderStatus.turn_card_blocked === cause);
+            assert.strictEqual(c.turnCardHint(), 'Instrument cluster \u203a Central display area: Map view or Route preview');
         }
         render.turnCardBlocked = 'something_newer';
         render.announce(render.state, render.reason);
@@ -457,10 +478,11 @@ test('the HUD map size as a slider: 5 % steps from 30 to 85 %, Standard at the s
     await until('85 %', () => c.renderStatus.hud_width_pct === 85 && c.hudSizeStep() === HUD_SIZE_STEPS);
     c.setHudSizeStep(0);
     await until('30 %', () => c.renderStatus.hud_width_pct === 30 && c.hudSizeText() === 'Size: 30 %');
-    const sent = render.received.length;
     [-1, HUD_SIZE_STEPS + 1, 2.5, '3', 0].forEach((step) => c.setHudSizeStep(step));
-    assert.strictEqual(render.received.length, sent, 'nothing sent past either end, between steps or for the same step');
-    await until('each one saved', () => patch.received.filter((m) => m.cmd === 'hud-size').map((m) => m.hud_width_pct).join() === '60,85,30');
+    c.setHudSizeStep(1);
+    await until('next step received on both sockets', () => render.hudWidth === 35 && patch.map.hud_width_pct === 35);
+    assert.deepStrictEqual(render.received.map((m) => m.hud_width_pct), ['60', '85', '30', '35']);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'hud-size').map((m) => m.hud_width_pct), [60, 85, 30, 35]);
     c.close();
     assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: —', null], 'nothing known while closed');
 });
@@ -517,6 +539,23 @@ test('an asked HUD size the render does not show: the render\'s own after a mome
     await until('taken again after the reconnect', () => asked() === 3);
     c.close();
     assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: —', null], 'nothing asked kept while closed');
+});
+
+test('disconnect clears an unconfirmed HUD move and close clears an unconfirmed Show on choice', async (render, patch) => {
+    render.hud = patch.map.hud = 1;
+    const c = control();
+    c.open();
+    await until('HUD ready', () => c.canMoveHud('right'));
+    render.once('command', () => render.dropClients());
+    c.moveHud('right');
+    assert.strictEqual(c.hudPositionText(), 'Position: 10 px right');
+    await until('disconnected', () => !c.connectedRender());
+    assert.strictEqual(c.hudPositionText(), 'Position: —');
+    await until('render position restored', () => c.canChooseShownOn() && c.hudPositionText() === 'Position: 10 px right');
+    c.showOn('cluster');
+    assert.strictEqual(c.shownOn(), 'cluster');
+    c.close();
+    assert.strictEqual(c.shownOn(), null);
 });
 
 test('the HUD map position: 10 px a press each way, Centre back; the render moves it and patchd saves it', async (render, patch) => {
@@ -631,7 +670,8 @@ test('extra status fields are ignored; an unrecognised state is not shown as pat
     patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'udp' });
     await until('update capture', () => c.statusText() === 'Status: Update needed');
     patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '720x320' });
-    await until('update resolution', () => c.statusText() === 'Status: Update needed');
+    await until('update resolution', () => c.patchStatus.mode === 'avb' && c.patchStatus.res === '720x320');
+    assert.strictEqual(c.statusText(), 'Status: Update needed');
     patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1088x480' });
     await until('patched avb', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone');
     c.close();
@@ -710,9 +750,7 @@ test('iDrive 8: the HUD map chosen beside the cluster\'s own map, sized from 45 
     render.hudRoom = [0, 1];
     render.announce('native', 'Shown by the cluster');
     await until('no room to move at 100 %', () => ['left', 'right', 'up', 'down'].every((d) => !c.canMoveHud(d)));
-    const sent = render.received.length;
     c.moveHud('left');
-    assert.strictEqual(render.received.length, sent, 'nothing sent');
     render.hudRoom = [47, 0];
     render.announce('native', 'Shown by the cluster');
     await until('room at the sides only', () => c.canMoveHud('left') && c.canMoveHud('right') && !c.canMoveHud('up') && !c.canMoveHud('down'));
@@ -726,7 +764,9 @@ test('iDrive 8: the HUD map chosen beside the cluster\'s own map, sized from 45 
     c.setHudSizeStep(HUD_SIZE_STEPS);
     await until('85 % there', () => render.hudWidth === 85 && c.hudSizeStep() === HUD_SIZE_STEPS);
     c.moveHud('right');
-    await until('moved', () => render.hudX === 10 && c.hudPositionText() === 'Position: 10 px right');
+    await until('moved', () => render.hudX === 10 && patch.map.hud_offset_x === 10 && c.hudPositionText() === 'Position: 10 px right');
+    assert.deepStrictEqual(render.received.filter((m) => 'hud_x' in m), [{ cmd: 'hud', hud_x: '10', hud_y: '0' }]);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'hud-pos'), [{ cmd: 'hud-pos', hud_x: 10, hud_y: 0 }]);
     assert.strictEqual(c.canKeepHud(), false, 'Keep HUD map over BMW\'s pop-ups unavailable');
     assert.strictEqual(c.guidanceUnavailable(), true, 'Hide BMW\'s turn box unavailable');
     c.showOn('cluster');
@@ -870,7 +910,8 @@ test('a conflict the install left alone is shown; CarPlay\'s Patch button stays 
         for (const state of ['unknown', 'original', 'patched']) {
             patch.conflict = conflict;
             patch.announce(state, state === 'patched' ? 'high' : null, null);
-            await until(text + ' ' + state, () => c.statusText() === text && !c.canEnable());
+            await until(conflict + ' ' + state, () => c.patchStatus.conflict === conflict && c.patchStatus.state === state);
+            assert.deepStrictEqual([c.statusText(), c.canEnable()], [text, false]);
         }
     }
     patch.conflict = null;
@@ -1347,6 +1388,7 @@ test('while any operation runs, every operation is greyed in both sections and n
     for (const busy of ['carplay', 'aa', 'restart']) {
         patch._broadcast(Object.assign(patch._status(), { busy }));
         await until(busy, () => c.patchStatus.busy === busy);
+        if (busy === 'aa' || busy === 'restart') assert.strictEqual(c.statusText(), 'Status: Not patched', busy);
         assert.deepStrictEqual(all(), [false, false, false, false, false, false], busy);
         c.enableMap();
         c.disableMap();
@@ -1358,7 +1400,6 @@ test('while any operation runs, every operation is greyed in both sections and n
     }
     await sleep(80);
     assert.deepStrictEqual(patch.received.filter((m) => m.cmd !== 'status'), [], 'nothing sent');
-    assert.strictEqual(c.statusText(), 'Status: Not patched', 'CarPlay\'s line is its own while Android Auto runs');
     patch._broadcast(patch._status());
     await until('idle again', () => c.canEnable() && c.canDisableAa());
     c.close();
@@ -1520,7 +1561,7 @@ test('CarPlay Wi-Fi: the band patchd knows, the line to turn the iPhone\'s Wi-Fi
     patch.setWifi({ band: '6', iface: 'p2p-wlan0-0', freq: 5955 });
     await until('a band the app does not know', () => c.wifiText() === '' && c.wifiHint() === '');
     patch.setWifi(null);
-    await until('unknown', () => c.wifiBand() === null);
+    await until('unknown', () => c.patchStatus.wifi === null && c.wifiBand() === null);
     patch.setWifi({ band: '2.4', iface: 'p2p-wlan0-1', freq: 2462 });
     await until('2.4 GHz again', () => c.wifiBand() === '2.4');
     patch.announce('patched', 'high', null);
@@ -1629,7 +1670,7 @@ test('Cluster map colours: none from a patchd without them and while the hooks a
             [{ cmd: 'carplay-view', colours: 'day' }, { cmd: 'carplay-view', colours: 'night' }]);
         patch.viewMute = false;
         patch._carplayView({ colours: 'day' }, [...patch._clients][0]);
-        await sleep(30);
+        await until('day from patchd', () => c.carplayView().colours === 'day');
         assert.strictEqual(c.mapColours(), 'night', 'the asked colours kept while another change is unanswered');
         patch._carplayView({ colours: 'night' }, [...patch._clients][0]);
         await until('night from patchd', () => c.carplayView().colours === 'night' && c.mapColours() === 'night');
@@ -1647,6 +1688,7 @@ test('Cluster map colours: a change patchd refuses shows patchd\'s colours again
     patch.viewMute = true;
     c.setMapColours('night');
     assert.strictEqual(c.mapColours(), 'night');
+    await until('night sent', () => patch.received.some((m) => m.cmd === 'carplay-view' && m.colours === 'night'));
     [...patch._clients][0].write(JSON.stringify({ ev: 'carplay-view-reply', ok: false, reason: 'saving failed: EROFS' }) + '\n');
     await until('patchd\'s again', () => c.mapColours() === 'day');
     c.close();

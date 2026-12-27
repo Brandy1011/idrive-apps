@@ -72,6 +72,7 @@ function open(on, opts) {
             for (const line of lines) {
                 let ev;
                 try { ev = JSON.parse(line); } catch (e) { continue; }
+                if (ev === null || typeof ev !== 'object') continue;
                 if (ev.ev === 'hello') {
                     if (ev.version !== 1) return s.destroy();
                     try { file = fs.openSync(ev.path, 'r'); } catch (e) { return s.destroy(); }

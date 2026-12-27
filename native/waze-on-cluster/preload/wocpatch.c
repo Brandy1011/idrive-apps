@@ -1999,7 +1999,7 @@ static int lay_ev[2] = { -1, -1 };        /* the callbacks' events, to the main 
 static int lay_view_fd = -1;
 static struct sockaddr_un lay_view_addr;
 static socklen_t lay_view_len;
-static int said_lay_off;
+static int said_lay_off, said_lay_write;
 /* carplay's callbacks (atomic), and the copy Cinemo gets */
 static lay_fn6 lay_o_init, lay_o_final, lay_o_started, lay_o_view;
 static unsigned char lay_cbs[LAY_CB_MAX] __attribute__((aligned(16)));
@@ -2025,7 +2025,7 @@ static int lay_pending;
 static unsigned long lay_pend_seq;
 static unsigned lay_pend_index;
 static unsigned lay_calls;
-static int lay_last_r, said_lay_write;
+static int lay_last_r;
 /* the last select UpdateViewArea took in the table declared, replayed at
  * the next session's start (-1: none) */
 static long lay_took_index = -1;
@@ -2104,8 +2104,8 @@ static void lay_write(const char *name, const char *text, size_t len) {
     snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
     int saved = errno;
     int ok = write_layout_file(path, tmp, text, len);
-    if (!ok && !said_lay_write) { said_lay_write = 1; lay_say("%s cannot be written (%s)", path, strerror(errno)); }
-    if (ok) said_lay_write = 0;
+    if (!ok && !__atomic_exchange_n(&said_lay_write, 1, __ATOMIC_ACQ_REL)) lay_say("%s cannot be written (%s)", path, strerror(errno));
+    if (ok) __atomic_store_n(&said_lay_write, 0, __ATOMIC_RELEASE);
     errno = saved;
 }
 
@@ -2713,17 +2713,15 @@ static void lay_select(unsigned long seq, unsigned index) {
     }
     /* every other index: [0..n-1, 0..n-1] from index + 1, n - 1 of them; the
      * list is never freed (Cinemo may keep it; one per table size) */
-    static uint32_t *adj;
-    static int adj_n;
-    if (adj_n != lay_n) {
+    static uint32_t *adj[LAY_MAX + 1];
+    if (!adj[lay_n]) {
         uint32_t *a = malloc(2 * (size_t)lay_n * sizeof *a);
         if (!a) { lay_active(seq, index, -1); return; }
         for (int i = 0; i < 2 * lay_n; i++) a[i] = (uint32_t)(i % lay_n);
-        adj = a;
-        adj_n = lay_n;
+        adj[lay_n] = a;
     }
     unsigned k = (unsigned)lay_n - 1;
-    int r = ((lay_uva_fn)orig[lay_slot_uva])(obj, uuid, 0, index, adj + index + 1, k);
+    int r = ((lay_uva_fn)orig[lay_slot_uva])(obj, uuid, 0, index, adj[lay_n] + index + 1, k);
     lay_calls++;
     lay_active(seq, index, r);
     if (lay_calls <= 3 || r != lay_last_r || lay_calls % 20 == 0)
@@ -3670,7 +3668,8 @@ static const char *aal_class(void **vt) {
     const void *h[2];
     const char *w[2];
     char n[128] = "?";
-    if (vt_head(vt, h) == 0 && h[1] && !((uintptr_t)h[1] & 7) && safe_copy(w, h[1], sizeof w) == 0 && w[1]) {
+    if (vt_head(vt, h) != 0) return "its class is ? at offset ?";
+    if (h[1] && !((uintptr_t)h[1] & 7) && safe_copy(w, h[1], sizeof w) == 0 && w[1]) {
         long len = safe_cstr(n, w[1], sizeof n - 1);
         n[len > 0 && len < (long)sizeof n ? len : 0] = 0;
     }
@@ -4430,7 +4429,13 @@ static void view_take(void *obj) {
         pthread_attr_destroy(&at);
     }
     pthread_sigmask(SIG_SETMASK, &old, NULL);
-    if (r != 0) view_say("no thread (%s): the colours apply at the next connection only", strerror(r));
+    if (r != 0) {
+        close(pf[0]);
+        close(pf[1]);
+        snprintf(why, sizeof why, "cannot start the settings thread (%s)", strerror(r));
+        view_off(why);
+        return;
+    }
     view_say("on: SetNightMode slot %d, /info at %p", slot, (void *)site);
     view_state(0);
 }

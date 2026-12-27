@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <cerrno>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -56,6 +57,45 @@ static std::string hear(int fd)
     for (ssize_t n; (n = read(fd, buf, sizeof buf)) > 0;)
         in.append(buf, (size_t)n);
     return in;
+}
+
+static void control_lines()
+{
+    struct Owner : Control::Handler {
+        int commands = 0;
+        void on_command(const std::map<std::string, std::string> &) override { commands++; }
+        void on_owner_connected() override {}
+    };
+    const std::string cmd = R"({"cmd":"hud","hud_width_pct":"50"})";
+    std::string limit = cmd;
+    limit.resize(4096, ' ');
+    for (bool newline : {true, false}) {
+        std::string err;
+        Owner owner;
+        Control control(&owner);
+        if (!control.listen(sock, 0600, "", &err)) {
+            ok("control listens", false, err);
+            return;
+        }
+        const int fd = connect_to();
+        pollfd listener{control.listen_fd(), POLLIN, 0};
+        if (poll(&listener, 1, 1000) > 0)
+            control.on_listen_readable();
+        const auto send_lines = [&](const std::string &bytes) {
+            if (send(fd, bytes.data(), bytes.size(), MSG_NOSIGNAL) != (ssize_t)bytes.size())
+                return false;
+            pollfd p{control.owner_fd(), POLLIN, 0};
+            while (control.owner_fd() >= 0 && poll(&p, 1, 0) > 0)
+                control.on_owner_readable();
+            return true;
+        };
+        ok("a 4096-byte command and its neighbour both run",
+           send_lines(limit + "\n" + cmd + "\n") && owner.commands == 2 && control.owner_fd() >= 0);
+        ok("a partial command at the limit waits", send_lines(limit) && owner.commands == 2 && control.owner_fd() >= 0);
+        ok(newline ? "4097 bytes with newline: dropped before dispatch" : "4097 bytes without newline: dropped",
+           send_lines(newline ? " \n" : " ") && owner.commands == 2 && control.owner_fd() < 0);
+        close(fd);
+    }
 }
 
 int main()
@@ -141,6 +181,16 @@ int main()
 
     ok("the generation: 8 with MainApp-21's folder, 7 without it or with a file there",
        head_unit_generation(dir) == 8 && head_unit_generation(dir + "/none") == 7 && head_unit_generation(dir + "/status.json") == 7);
+    control_lines();
+    long v = 0;
+    ok("HUD numbers include zero, sizes and signed offsets",
+       parse_flat_json("{\"cmd\":\"hud\",\"hud_width_pct\":50\t,\"hud_x\":\"-800\",\"hud_y\":0\r}", &st) &&
+           parse_control_integer(st["hud_y"], &v) && v == 0 && parse_control_integer(st["hud_x"], &v) && v == -800 &&
+           parse_control_integer(st["hud_width_pct"], &v) && v == 50);
+    ok("bad HUD numbers leave the setting alone",
+       !parse_control_integer("", &v) && !parse_control_integer("oops", &v) && !parse_control_integer("50oops", &v) &&
+           !parse_control_integer("1.5", &v) && !parse_control_integer(" 4", &v) &&
+           !parse_control_integer(std::string("20\0x", 4), &v) && !parse_control_integer(std::string(80, '9'), &v) && v == 50);
     unlink(render.c_str());
     unlink(sock.c_str());
     unlink((dir + "/status.json").c_str());

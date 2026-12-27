@@ -122,15 +122,15 @@ function world(impl) {
     w.history = (name) => {
         if (impl.name !== 'js' || !process.env.WOC_SCANS || require('./fast_cli.js').first('boot', name)) return w.run(name);
         const r = require('./hook_worker.js')({ boot: name }, w.env, 90000);
-        w.status = r.status;
         w.out = r.stdout + r.stderr;
+        assert.strictEqual(r.status, 0, r.error || name + ' boot failed');
     };
-    w.run = (name) => new Promise((resolve) => {
+    w.run = (name) => new Promise((resolve, reject) => {
         const c = impl.boot(w.env, name);
         cp.execFile(c.file, c.args, { env: c.env, encoding: 'utf8', timeout: 90000, maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
             w.out = (stdout || '') + (stderr || '');
-            w.status = !e ? 0 : typeof e.code === 'number' ? e.code : null;
-            resolve();
+            if (e) reject(e);
+            else resolve();
         });
     });
     return w;
@@ -158,7 +158,7 @@ function outcome(w) {
     try { mounts = fs.readFileSync(w.p('mount.log'), 'utf8'); } catch (e) {}
     const log = w.out.split('\n').filter(Boolean).map((l) => norm(l.replace(/^\[[^\]]*\] /, '')).replace(/ in \d+ ms(, \d+ ms since node started)?$/, ' in <n> ms')
         .replace(/ after \d+ ms/g, ' after <n> ms'));
-    return { status: w.status, files, mounts, log };
+    return { files, mounts, log };
 }
 
 const cases = [];
@@ -543,7 +543,6 @@ nativeTest('unknown arguments: refused, nothing run', async (w) => {
 
 async function main() {
     const impls = watcher.implementations();
-    if (impls.length < 2) console.log('note: WOC_WATCHER unset: recovery.js\'s step only');
     const only = process.env.TEST_ONLY;
     let failed = 0, ran = 0;
     /* A case on each step, the outcomes compared: null, or why it failed. */
@@ -570,9 +569,14 @@ async function main() {
         const w = world(native);
         try { await c.fn(w); return null; } catch (e) { return (e && e.stack) + '\n--- its log:\n' + w.out; }
     }
-    const all = cases.map((c) => ({ c, name: c.name, run: both }))
-        .concat(native ? nativeCases.map((c) => ({ c, name: 'native: ' + c.name, run: alone })) : [])
-        .filter((x) => !only || x.c.name.indexOf(only) >= 0);
+    const selected = (c) => !only || c.name.includes(only);
+    const all = cases.filter(selected).map((c) => ({ c, name: native ? c.name : 'JS only: ' + c.name, run: both }));
+    const extra = nativeCases.filter(selected);
+    if (native) {
+        for (const c of extra) all.push({ c, name: 'native: ' + c.name, run: alone });
+    } else {
+        console.log(`SKIP ${all.length} parity comparisons and ${extra.length} native cases (WOC_WATCHER unset)`);
+    }
     for await (const [x, error] of inTurn(all, (x) => x.run(x.c))) {
         ran++;
         if (error) failed++;

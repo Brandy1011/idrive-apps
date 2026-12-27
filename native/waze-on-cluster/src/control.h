@@ -34,6 +34,7 @@ namespace woc {
 
 /* A flat JSON object of string and number values, as the protocol uses. */
 bool parse_flat_json(const std::string &line, std::map<std::string, std::string> *out);
+bool parse_control_integer(const std::string &s, long *out);
 std::string json_escape(const std::string &s);
 
 /* content and a newline in the file name beside fifo_path, in the render's

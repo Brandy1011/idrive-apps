@@ -29,16 +29,16 @@ void log(char level, const char *fmt, ...) __attribute__((format(printf, 2, 3)))
  * *seq; a *seq of 0 gets the whole backlog. */
 void log_lines_since(uint64_t *seq, std::vector<std::string> *out);
 
-/* From now on every line is also appended to path as
- * "YYYY-MM-DD HH:MM:SS.mmm L text" (UTC wall clock, L the level letter),
- * the file opened for each line and closed again. A line that would take
+/* Append lines to path as "YYYY-MM-DD HH:MM:SS.mmm L text" (UTC wall
+ * clock, L the level letter). The writer groups queued lines that fit
+ * before rotation into one open, write and close. A line that would take
  * the file past max_bytes first renames it to path.1, replacing that, and
- * starts a new one: at most about twice max_bytes on disk. The first line
- * has name, version (when not empty) and the pid; returns whether it was
- * written. A line the file system refuses because it is read-only or full
- * is dropped without a word, and the next line tries again. Any other
- * failure is one warning to stderr and file logging stops; nothing else
- * changes. An empty path, or a second call, ends the previous file.
+ * starts a new one, for about twice max_bytes at most on disk. Returns
+ * whether the first line with name, optional version and pid was written.
+ * On a read-only or full file system or an exceeded quota, skip the
+ * failed group (one line for a failed rotation) and keep logging. Other
+ * failures stop file logging with one warning to stderr. An empty path
+ * or a second call ends the previous file.
  *
  * The file is on flash on the unit: it takes at most kLogFileBytesPerS
  * bytes a second, with kLogFileBurst bytes in reserve. Lines past that go
@@ -49,7 +49,7 @@ static const size_t kLogFileBurst = 64 * 1024;
 static const size_t kLogFileResume = 4 * 1024;
 bool log_to_file(const std::string &path, size_t max_bytes, const char *name, const char *version);
 
-/* Waits until every line queued for the log file has been written. */
+/* Waits until the writer has drained the queue. */
 void log_flush_file();
 
 /* The calls the log file goes through; host tests swap them to fail as a

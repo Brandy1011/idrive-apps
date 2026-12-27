@@ -107,7 +107,7 @@ function ok(name, cond) {
         file.band === '2.4' && file.iface === 'p2p-wlan0-1' && file.freq === 2462 && file.carplay === true &&
         file.rates['p2p-wlan0-1'].rx > 0 && 'p2p-wlan0-0' in file.rates);
     ok('busctl run without starting wpa_supplicant', /^--system --auto-start=no --timeout=2 get-property fi\.w1\.wpa_supplicant1 /.test(fs.readFileSync(CALLS, 'utf8')));
-    var c2 = request.client(SOCK, { interval: 50, latest: true });
+    var c2 = request.client(SOCK, { interval: 50 });
     st = await c2.wait('status', function (m) { return m.ev === 'status'; });
     ok('a client connecting later gets the band in its first status', st.wifi && st.wifi.band === '2.4');
     c2.s.end();
@@ -115,8 +115,9 @@ function ok(name, cond) {
     put(TCP6, TCP6_HDR);
     clearInterval(timer);
     var n = c.msgs.length;
-    st = await c.wait('a status without the band', function (m) { return c.msgs.indexOf(m) >= n && m.ev === 'status' && m.wifi === null; });
-    ok('CarPlay ended: wifi null again in a new status', st.wifi === null);
+    await c.wait('a status without the band', function (m) { return m.ev === 'status' && m.wifi === null; }, n);
+    file = JSON.parse(fs.readFileSync(path.join(dir, 'sock', 'wifi-band.json'), 'utf8'));
+    ok('CarPlay ended: wifi-band.json reports no session', file.carplay === false && file.band === null && file.reason === 'no CarPlay session');
     ok('logged: unknown', out.indexOf('CarPlay Wi-Fi: unknown (no CarPlay session)') >= 0);
     c.s.end();
 })().catch(function (e) {

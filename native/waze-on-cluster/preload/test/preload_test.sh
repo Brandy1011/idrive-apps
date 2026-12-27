@@ -115,8 +115,13 @@ write itself" ] && grep -q '"applied":false' "$W/result" && ok "redirect: nothin
 plan "$W/p10" 0000000000000000000000000000000000000000 "$astock" "redirect $W/from $W/to"
 out=$(run "$W/p10" read "$W/from")
 [ "$(echo "$out" | sed -n 2p)" = "fopen the original" ] && ok "redirect: another program's plan redirects nothing" || bad "redirect, other build: '$out'"
-out=$(run "$W/p8" read "$W/to")
-[ "$(echo "$out" | sed -n 2p)" = "fopen the copy" ] && ok "redirect: other paths open as they are" || bad "redirect, other path: '$out'"
+echo "unrelated" > "$W/other"
+out=$(run "$W/p8" read "$W/other")
+[ "$out" = "patched message 2a
+fopen unrelated
+open unrelated
+openat unrelated
+write itself" ] && ok "redirect: other paths open as they are" || bad "redirect, other path: '$out'"
 plan "$W/p13" "$id" "$astock" "redirect $W/from $W/missing"
 out=$(run "$W/p13" read "$W/from")
 [ "$out" = "patched message 2a
@@ -155,13 +160,18 @@ grun() {   # grun <plan> <hook> <program> [args]
 out=$(grun "$W/pg" cinemo "$GUIDE")
 [ "$(echo "$out" | sed -n 1,2p)" = "open 59 update 1 maneuver 6 lane 1
 session hooked guidance hooked" ] && ok "CarPlay: Open and every callback still run, their results passed back" || bad "carplay hook: '$out' $(cat "$W/err")"
-[ "$(echo "$out" | grep -c '^maneuver ')" -eq 6 ] && echo "$out" | grep -q '^maneuver 7 type 30 road Rotunda dist 800 exit 90$' \
-    && echo "$out" | grep -q '^maneuver 8 type 12 road  dist 50 exit -$' && ok "CarPlay: six manoeuvres sent, each as the SDK passed it" || bad "manoeuvres: '$out'"
+[ "$(echo "$out" | grep '^maneuver ')" = "maneuver 3 type 2 road Rua Um dist 120 exit -
+maneuver 4 type 1 road Rua Dois dist 450 exit -
+maneuver 5 type 49 road Avenida Tres dist 1.2 exit -
+maneuver 6 type 13 road A1 dist 3 exit -
+maneuver 7 type 30 road Rotunda dist 800 exit 90
+maneuver 8 type 12 road  dist 50 exit -" ] && ok "CarPlay: six manoeuvres sent, each as the SDK passed it" || bad "manoeuvres: '$out'"
 echo "$out" | grep -q '^update state 1 dist 300 units 2 road Rua Atual list 3,4,5,6,7,8$' && ok "CarPlay: the update with the current list" || bad "update: '$out'"
 grep -q 'guidance hook cinemo to' "$W/err" && ok "CarPlay: stderr names the hook" || bad "stderr: $(cat "$W/err")"
 ! grep -q 'keyframe' "$W/err" && ok "keyframe: silent in a program without CinemoCreateCarPlay" || bad "keyframe in guide: $(cat "$W/err")"
 out=$(grun "$W/pg" cinemo "$GUIDE" twice)
 [ "$(echo "$out" | grep '^open' | sed -n 2p)" = "open 59 update 2 maneuver 12 lane 2" ] && [ "$(echo "$out" | grep -c '^update ')" -eq 2 ] \
+    && [ "$(echo "$out" | grep -cx 'session hooked guidance hooked')" -eq 2 ] && echo "$out" | grep -qx 'reused session 1 guidance 1' \
     && ok "CarPlay: a second session hooked as well, the vtable copies reused" || bad "second session: '$out'"
 export WOC_TEST_SESSION=other
 out=$(grun "$W/pg" cinemo "$GUIDE")
@@ -184,6 +194,10 @@ update state 1 dist 300 units 2 road Rua Atual list 3,9
 update state 1 dist 300 units 2 road Rua Atual list 3,4,5,6,7,8" ] \
     && ok "CarPlay: unreadable structs, strings and lists, values out of range and strings not UTF-8 sent nothing; carplay's callbacks still ran; the good ones went out, lists cut to their caps, any type and index as sent" \
     || bad "bad structs: '$out' $(cat "$W/err")"
+for count in 0 -1 bad 2x "" " 1" 9223372036854775808; do
+    timeout 5 "$GUIDE" bench "$count" > /dev/null 2> "$W/err" && rc=0 || rc=$?
+    [ "$rc" = 2 ] && grep -q 'positive decimal count' "$W/err" && ok "guide bench: rejected '$count'" || bad "guide bench '$count': rc $rc"
+done
 with=$(grun "$W/pg" cinemo "$GUIDE" bench 2000 | grep '^bench')
 without=$(WOC_GUIDANCE_SOCKET=$SOCK "$GUIDE" bench 2000 | grep '^bench')
 echo "info: CarPlay callback, hooked: $with; stock: $without (ns)"
@@ -200,8 +214,8 @@ out=$(WOC_PATCH_PLAN=$W/pg WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$GUIDE" 2
 session stock guidance stock" ] && ok "CarPlay: the plan applied but no hook named, nothing hooked" || bad "no hook named: '$out'"
 out=$(grun "$W/pg" someip "$GUIDE")
 [ "$(echo "$out" | sed -n 2p)" = "session stock guidance stock" ] && ok "CarPlay: aapd's hook named, carplay's not taken" || bad "other hook: '$out'"
-out=$(: > "$W/result"; WOC_PATCH_PLAN=$W/pg WOC_PATCH_RESULT=$W/result WOC_GUIDANCE_SOCKET=$W/nobody.sock WOC_GUIDANCE_HOOK=cinemo LD_PRELOAD=$LIB "$GUIDE" 2>/dev/null)
-[ "$(echo "$out" | sed -n 1,2p)" = "open 59 update 1 maneuver 6 lane 1
+out=$(SOCK=$W/nobody.sock grun "$W/pg" cinemo "$GUIDE" unbound)
+[ "$out" = "open 59 update 1 maneuver 6 lane 1
 session hooked guidance hooked" ] && ok "CarPlay: nobody listening, carplay runs on" || bad "no listener: '$out'"
 out=$(grun "$W/ps" someip "$SOMEIP")
 [ "$out" = "sent fb35 13 300
@@ -401,9 +415,16 @@ out=$(WOC_PATCH_PLAN=$W/pvk WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_P
 [ "$(echo "$out" | sed -n 1p)" = "slots 7 ours 9 ours 11 ours" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" \
     && ! grep -q 'keyframe.*off\|cluster view: off' "$W/err" \
     && ok "view and keyframe: both hooks on one object, ForceKeyframe, SetNightMode and ShowUI ours, the colours sent" || bad "view+keyframe: '$out' $(cat "$W/err")"
-out=$(vrun "$W/pg" hooked info)
+out=$(LIB="$LIB $D/libthreadfail.so" vrun "$W/pv" day+panels info night0 state2 commands info)
+[ "$out" = "info cluster nightMode 1 keys 1
+night 0 -> 0
+info cluster nightMode 1 keys 1" ] && grep -q '^hooks off cannot start the settings thread' "$W/view.state" \
+    && grep -q 'cluster view: off: cannot start the settings thread' "$W/err" && ! grep -q 'cluster view: on:' "$W/err" \
+    && ok "view: no settings thread: stock colours and panels, reported off" || bad "view no thread: '$out' $(cat "$W/err" "$W/view.state")"
+gplan "$W/pv-header" "$VIEW"
+out=$(vrun "$W/pv-header" hooked info)
 [ "$out" = "night stock
-info cluster nightMode 1 keys 1" ] && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
+info cluster nightMode 1 keys 1" ] && grep -q '"applied":true' "$W/result" && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
 # CarPlay's cluster map layouts: the plan's cp-layouts line against the
 # Cinemo stand-in (lay_cinemo.c, carplay 22.28.3's structs), the glib
 # stand-in's main loop (kf_loop.c) and layouts.c playing carplay and the
@@ -421,6 +442,7 @@ lrun() {    # lrun <plan> <layouts.c's args after its folder>
     p=$1; shift
     rm -rf "$LW"; mkdir -p "$LW/cat" "$W/kf"; [ -n "${LNORUN:-}" ] || mkdir "$LW/run"
     : > "$W/result"
+    [ -z "${LNOACTIVE:-}" ] || mkdir "$LW/run/carplay.active"
     keydir=$W/kf; [ -z "${LNOKEY:-}" ] || keydir=disabled
     WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$keydir LD_PRELOAD=$LIB "$LAY" "$LW" "$@" 2> "$W/err"
 }
@@ -515,6 +537,14 @@ case "$out" in *"uva 2 index 1 others 2"*"active 9 1 0") grep -q 'select 9: Upda
 out=$(lrun "$W/pl" 800 "100:req=select 9 1" "200:cat=$CAT" "400:ev=i" "500:ev=s"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"sir 2 areas 5"*"uva 1 index 1"*"active 9 1 13") ok "layouts: a select of the table before (0xd) not tried again once the catalogue's areas are declared";;
     *) bad "layouts pending across tables: '$out' $(cat "$W/err")";; esac
+out=$(export WOC_TEST_LAY=adj; LNOACTIVE=1 lrun "$W/pl" 700 "0:req=select 1 1" "100:req=select 2 1" "200:cat=$CAT" "300:req=select 3 1" "400:cat=-" "500:req=select 4 1")
+[ "$(grep '^adj ' "$W/err")" = "adj 1 2 first
+adj 1 2 first
+adj 1 4 other
+adj 1 2 first" ] \
+    && ok "layouts: selecting after a catalogue round trip reuses the same adjacency list" || bad "layouts adjacency: '$out' $(cat "$W/err")"
+[ "$(grep -c 'carplay.active cannot be written' "$W/err")" = 3 ] \
+    && ok "layouts: one warning per run of write failures, reset by each successful session write" || bad "layouts write warnings: $(cat "$W/err")"
 out=$(lrun "$W/pl" 700 "0:cat=$CAT" "100:ev=i" "150:ev=s" "200:req=select 7 2" "300:ev=f" "400:ev=i" "450:ev=s"; echo; cat "$LW/run/carplay.active")
 case "$out" in *"uva 2 index 2 others 4"*"active 7 2 0") ok "layouts: the next session of the same table: the area last taken asked again at its start";;
     *) bad "layouts replay: '$out' $(cat "$W/err")";; esac
@@ -818,6 +848,12 @@ inside 0
 releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan names" "$W/err" \
     && grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" \
     && ok "aa layouts: listeners that are not the plan's: off, the session file says so, aapd's own still called" || bad "aa layouts listeners: '$out' $(cat "$W/err" "$AW/run/aa.session")"
+areset
+out=$(export WOC_TEST_AAL=nohead; arun "$W/pa" 100 "0:ready")
+[ "$out" = "listener end 0 ready 1 config 1 ui 0
+inside 0
+releases 0" ] && grep -Fxq 'off its class is ? at offset ?' "$AW/run/aa.session" \
+    && ok "aa layouts: an unreadable vtable header leaves the listeners intact and the class and offset unknown" || bad "aa layouts vtable header: '$out' $(cat "$W/err")"
 areset
 aplan "$W/pal" "" 0000000000000000000000000000000000000000
 out=$(arun "$W/pal" 600 "100:ready" "300:req=select 2 1")

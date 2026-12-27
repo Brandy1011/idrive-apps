@@ -62,7 +62,7 @@ serve().then(function (s) {
     return until(1);
 }).then(function (g) {
     assert.deepStrictEqual(g, ['connected'], 'the service came after the client');
-    client.write(hello() + line({ ev: 'something new' }) + line({ ev: 'map', shown: 1 }) + put(1, 11) + put(2, 22));
+    client.write(hello() + line({ ev: 'something new' }) + line(null) + line(42) + line({ ev: 'map', shown: 1 }) + put(1, 11) + put(2, 22));
     return until(2);
 }).then(function (g) {
     assert.deepStrictEqual(g, [true, [2, 22, W, H, W, 5]], 'the newest of those waiting');

@@ -248,13 +248,11 @@ static void scripts_test()
     {
         int cut = 0;
         const std::vector<CardRun> r = card_line(road, u8"شارع الملك فهد بن عبد العزيز", 60, &cut);
-        /* cut after بن's ب or earlier: the last letter kept is joined as a last one */
-        bool last_free = !r.empty() && r.front().g->cp == 0x2026 && cut <= 60;
-        for (size_t i = 1; i < r.size() && i < 2; i++) {
-            const uint32_t cp = r[i].g->cp;
-            last_free = last_free && cp != 0xFE91 && cp != 0xFE92 && cp != 0xFEDF && cp != 0xFEE0 && cp != 0xFED3;
-        }
-        ok("text: an Arabic line cut at its end, the letter before the ellipsis joined as a last one", last_free);
+        ok("text: cut after الملك's alef, isolated next to the ellipsis",
+           cut <= 60 && r.size() >= 2 && r[0].g->cp == 0x2026 && r[1].g->cp == 0xFE8D);
+        const std::vector<CardRun> joined = card_line(road, u8"شارع الملك فهد بن عبد العزيز", 75, &cut);
+        ok("text: cut after الملك's meem, joined in its final form next to the ellipsis",
+           cut <= 75 && joined.size() >= 2 && joined[0].g->cp == 0x2026 && joined[1].g->cp == 0xFEE2);
     }
 
     /* Thai: marks over their letter, a tone mark over a vowel raised */

@@ -751,20 +751,16 @@ test('with no shutdown mark, a restart record written after this boot started, o
     for (const where of ['this boot', 'future']) {
         const w = makeWorld();
         w.install('carplay', 'unproven');
-        const info = path.join(w.dir, 'sin', 'recmgr', 'restartInfo.xml'), stat = path.join(w.dir, 'stat');
+        const info = path.join(w.dir, 'sin', 'recmgr', 'restartInfo.xml');
         await bootUp(w, 'A');
         END.powerCut(w);
+        w.now.advance(10000);
+        w.bootAt = where === 'future' ? null : w.now.wall() - 5000;
+        const t = (w.now.wall() + (where === 'future' ? 600000 : -2000)) / 1000;
         fs.writeFileSync(info, '<x/>');
-        const now = Date.now() / 1000;
-        const t = now + (where === 'future' ? 600 : 0.5);
         fs.utimesSync(info, t, t);
-        fs.writeFileSync(stat, 'btime ' + Math.floor(now - (where === 'future' ? 31 : 2)) + '\n');
-        const was = process.env.WOC_PROC_STAT;
-        process.env.WOC_PROC_STAT = stat;
-        try {
-            const { step } = await bootUp(w, 'B');
-            assert.deepStrictEqual([step.action, w.state('carplay').unknown], ['armed', 1], where);
-        } finally { process.env.WOC_PROC_STAT = was; }
+        const { step } = await bootUp(w, 'B');
+        assert.deepStrictEqual([step.action, w.state('carplay').unknown], ['armed', 1], where);
     }
 });
 
@@ -1283,7 +1279,7 @@ test('recmgr\'s crash table read at the count only for a healthy start that ende
 
 test('recmgrCrashKey reads recmgr\'s newest crash key with sqlite3, read-only; a missing or unreadable table is null', () => {
     const has = cp.spawnSync('sqlite3', ['-version'], { stdio: 'ignore' });
-    if (has.error || has.status !== 0) { process.stdout.write('     (skipped: no sqlite3)\n'); return; }
+    if (has.error || has.status !== 0) return { skip: 'no sqlite3' };
     const d = fs.mkdtempSync(path.join(ROOT, 'db-')), db = path.join(d, 'recmgr_stats.db');
     cp.execFileSync('sqlite3', [db, 'CREATE TABLE Crash(CrashKey INTEGER PRIMARY KEY AUTOINCREMENT, Timestamp DATETIME, AppID INTEGER, UserID VARCHAR (7), CrashID VARCHAR (256), LC INTEGER);']);
     assert.strictEqual(recovery.recmgrCrashKey(db), 0, 'an empty table');
@@ -1340,7 +1336,7 @@ test('the state keeps a log of how each start was counted and of the restore, th
 
 test('the newest release reads and writes a state this version left, log and all, and counts its starts', async () => {
     const tags = require('./release_tags.js');
-    if (tags.list() === null) { process.stdout.write('     (skipped: not in a git checkout)\n'); return; }
+    if (tags.list() === null) return { skip: 'not in a git checkout' };
     if (!process.env.WOC_HISTORY) tags.fetch('waze-on-cluster@*');
     const list = tags.list();
     /* the newest release that keeps no log */
@@ -1372,7 +1368,7 @@ test('the newest release reads and writes a state this version left, log and all
 });
 
 test('a plan still to make is made again only for the build it was for: after a car software update the service runs as it ships', async () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     makeWorld();
     const bin = fs.readFileSync(CARPLAY_BIN);
     fs.writeFileSync(CARPLAY, bin, { mode: 0o755 });
@@ -1396,7 +1392,7 @@ test('a plan still to make is made again only for the build it was for: after a 
 });
 
 test('a plan still to make waits for a readable coding at the boot step, and the watcher plans it whatever the coding reads', async () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     makeWorld();
     fs.writeFileSync(CARPLAY, fs.readFileSync(CARPLAY_BIN), { mode: 0o755 });
     const args = ['--panel', 'high'];
@@ -1423,7 +1419,7 @@ test('a plan still to make waits for a readable coding at the boot step, and the
 const moved = (name) => new Promise((resolve) => recovery.codingMoved(name, resolve));
 
 test('the boot step waits for a coding published late, and a passing rewrite of the folder turns nothing off: a plan made for high_4_1 is planned again once the folder names another cluster', async () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     makeWorld();
     fs.writeFileSync(CARPLAY, fs.readFileSync(CARPLAY_BIN), { mode: 0o755 });
     try {
@@ -1461,7 +1457,7 @@ test('the boot step waits for a coding published late, and a passing rewrite of 
 });
 
 test('a plan records the coding it was made for; one made for another coding than the car reads is planned again for it, which refuses a coding the patch is not made for', async () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     makeWorld();
     fs.writeFileSync(CARPLAY, fs.readFileSync(CARPLAY_BIN), { mode: 0o755 });
     const args = ['--panel', 'high'];
@@ -2347,7 +2343,7 @@ test('systemctl is asked every 60 s while the service\'s main PID is in /proc, e
     assert.strictEqual(probes, 1, 'a new run found within 5 s');
 });
 
-test('the state is read for a run\'s healthy minute until it is settled, then not again in that run', async () => {
+test('a failed confirmation is retried and a saved one avoids state reads for the next 30 seconds', async () => {
     const w = makeWorld();
     w.runs = true;
     w.install('carplay', 'proven');
@@ -2369,7 +2365,7 @@ test('the state is read for a run\'s healthy minute until it is settled, then no
     assert.strictEqual(w.state('carplay').arm.confirmed, true);
     loads = 0;
     for (let i = 0; i < 30; i++) { w.now.advance(1000); await tick(watcher); }
-    assert.strictEqual(loads, 0, 'saved: no more reads this run');
+    assert.strictEqual(loads, 0, 'saved: no reads for 30 seconds');
     w.svc.carplay.crashes();
     await tick(watcher);
     w.svc.carplay.starts();
@@ -2765,7 +2761,7 @@ test('a backup without its record: restored when it is the proven build\'s shipp
 });
 
 test('a carplay backup whose record names another build-id is refused (the patcher\'s own check)', () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     const w = makeWorld(), tgt = w.T.carplay.target;
     fs.copyFileSync(CARPLAY_BIN, tgt);
     preparePatch([earlier.script(), 'apply', '--panel', 'high', '--yes', '--target', tgt]);
@@ -2810,7 +2806,7 @@ function unprovenCarplay(buf) {
 }
 
 test('an earlier release\'s patch of carplay (its record on trial) is put back at the boot step at once, never proven; this version\'s revert records a healthy run, and the record goes with the backup', async () => {
-    if (!fs.existsSync(CARPLAY_BIN)) { console.log('     (skipped: CARPLAY_BIN not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN)) return { skip: 'CARPLAY_BIN not set' };
     const w = makeWorld();
     const tgt = w.T.carplay.target, patcher = (args) => preparePatch([earlier.scriptFor(args, CARPLAY_PATCH)].concat(args, ['--target', tgt]));
     fs.copyFileSync(CARPLAY_BIN, tgt);
@@ -2850,7 +2846,7 @@ function aapdPatcher(w) {
 }
 
 test('an earlier release\'s aapd patch is recorded (its proven build), and this version\'s revert records the put-back', () => {
-    if (!fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) { console.log('     (skipped: AAPD_BIN, AAPD_CONF not set)'); return; }
+    if (!fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) return { skip: 'AAPD_BIN, AAPD_CONF not set' };
     const w = makeWorld();
     const patcher = aapdPatcher(w);
     patcher(['apply', '--yes']);
@@ -2860,7 +2856,7 @@ test('an earlier release\'s aapd patch is recorded (its proven build), and this 
 });
 
 test('the real boot step puts back an earlier release\'s patch of a carplay copy and of an aapd copy at once, in about a second, byte for byte, no backup left, / read-only', () => {
-    if (!fs.existsSync(CARPLAY_BIN) || !fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) { console.log('     (skipped: CARPLAY_BIN, AAPD_BIN, AAPD_CONF not set)'); return; }
+    if (!fs.existsSync(CARPLAY_BIN) || !fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) return { skip: 'CARPLAY_BIN, AAPD_BIN, AAPD_CONF not set' };
     const w = makeWorld();
     const cpt = w.T.carplay.target;
     fs.writeFileSync(cpt, unprovenCarplay(fs.readFileSync(CARPLAY_BIN)));
@@ -2891,7 +2887,7 @@ test('the real boot step puts back an earlier release\'s patch of a carplay copy
 
 for (const confLeft of [true, false]) test('the boot step over patchd\'s put-back of an earlier aapd patch cut short (aapd as it ships, ' +
     (confLeft ? 'aapd.conf still patched' : 'aapd.conf as it ships too') + ', our backups beside them, a record still to plan): put back, no backup left, the patch kept on', () => {
-    if (!fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) { console.log('     (skipped: AAPD_BIN, AAPD_CONF not set)'); return; }
+    if (!fs.existsSync(AAPD_BIN) || !fs.existsSync(AAPD_CONF)) return { skip: 'AAPD_BIN, AAPD_CONF not set' };
     const w = makeWorld();
     aapdPatcher(w)(['apply', '--dpi', '170', '--yes']);
     const target = w.T.aapd.target, conf = w.T.aapd.files[1];
@@ -2917,7 +2913,7 @@ for (const confLeft of [true, false]) test('the boot step over patchd\'s put-bac
 
 test('the boot step restores what an older release patched where the locator now refuses a site', () => {
     if (!fs.existsSync(CARPLAY_BIN) || sha(fs.readFileSync(CARPLAY_BIN)) !== 'ddb33e33161387c6479c391684b3d019b0de54ecfcee8d6877eca94aa62f3e50') {
-        console.log('     (skipped: carplay 22.28.3 not found)'); return;
+        return { skip: 'carplay 22.28.3 not found' };
     }
     require('./carplay_mutations.js')(fs.readFileSync(CARPLAY_BIN)).oldRelease().forEach((f) => {
         const w = makeWorld();
@@ -3207,14 +3203,22 @@ async function parts() {
 
 async function main() {
     if (part === null && !process.env.TEST_ONLY) return parts();
-    let failed = 0;
+    let failed = 0, skipped = 0;
     try {
         for (const t of run) {
-            try { await t.fn(); console.log(`ok   ${t.name}`); }
-            catch (err) { failed++; console.log(`FAIL ${t.name}\n     ${err && err.stack}`); }
+            try {
+                const result = await t.fn();
+                if (result && result.skip) {
+                    skipped++;
+                    console.log(`SKIP ${t.name} (${result.skip})`);
+                } else {
+                    console.log(`ok   ${t.name}`);
+                }
+            } catch (err) { failed++; console.log(`FAIL ${t.name}\n     ${err && err.stack}`); }
         }
     } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
-    console.log(`${run.length - failed}/${run.length} passed`);
+    const ran = run.length - skipped;
+    console.log(`${ran - failed}/${ran} passed, ${skipped} skipped`);
     process.exit(failed ? 1 : 0);
 }
 

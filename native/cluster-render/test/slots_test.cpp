@@ -1506,7 +1506,7 @@ static void fresh_fetch_failed()
     r.m.tick(r.now);
     joined();
     bool quick = true;
-    for (int k = 0; k < SlotManager::kFreshRetries; k++) {
+    for (int k = 0; k < 3; k++) {
         r.run(10);
         r.m.on_refused(kMapScene, Refusal::FetchFailed, "E_FETCH_STATUS_FAILED", r.now);
         quick = quick && calls_are("release map");
@@ -1555,7 +1555,7 @@ static void removal_retry()
     r.run(10);
     ok("then asked for", calls_are("request map"));
     bool quick = true;
-    for (int k = 0; k < SlotManager::kNotReadyRetries; k++) {
+    for (int k = 0; k < 4; k++) {
         r.run(130);
         r.m.on_refused(kMapScene, Refusal::FetchFailed, "E_FETCH_STATUS_FAILED", r.now);
         quick = quick && calls_are("release map") && r.m.status(0).reason == "refused: E_FETCH_STATUS_FAILED";
@@ -1968,25 +1968,33 @@ static void map_gives_way_to_assisted_driving_view()
     ok("adv: the map shown again, and the hold asked for again",
        r.state(0) == TargetState::Shown && joined().find("request guide") != std::string::npos);
 
-    /* The view on and off five times in a minute: the hold follows each time and is never given up. */
+    bool follows = true;
     for (int k = 0; k < 5; k++) {
         r.hold();
+        follows &= r.state(GuideRig::kGuide) == TargetState::Shown;
         r.rows(kMapSlot, 2, {{kMapScene, 1}, {kHmiMap, 0}});
         r.rows(kAdvSlot, 2, {{kAdvScene, 1}});
         r.pass(3000);
+        const std::string released = joined();
+        follows &= released.find("release map") != std::string::npos &&
+                   released.find("release guide") != std::string::npos &&
+                   r.state(0) == TargetState::Waiting && r.state(GuideRig::kGuide) == TargetState::Idle;
         r.rows(kAdvSlot, 1, {{kAdvScene, 0}});
         r.rows(kMapSlot, 2, {{kHmiMap, 1}});
         r.pass(1600);
+        follows &= joined().find("request map") != std::string::npos && r.state(0) == TargetState::Acquiring;
         r.rows(kMapSlot, 2, {{kHmiMap, 1}, {kMapScene, 3}});
         r.m.on_parked(kMapScene, r.now);
         r.pass(20);
+        follows &= r.state(0) == TargetState::Parked;
         r.rows(kMapSlot, 2, {{kMapScene, 1}, {kHmiMap, 3}});
         r.m.on_shown(kMapScene, r.now);
         r.pass(20);
+        follows &= joined().find("request guide") != std::string::npos && r.state(0) == TargetState::Shown &&
+                   r.state(GuideRig::kGuide) == TargetState::Acquiring;
     }
     ok("adv: on and off five times in a minute: the map back each time, the hold asked for again, never given up",
-       r.state(0) == TargetState::Shown && r.state(GuideRig::kGuide) == TargetState::Acquiring &&
-           logged().find("hold given up") == std::string::npos);
+       follows && logged().find("hold given up") == std::string::npos);
 
     /* map_yield_slots empty: the map stays shown under the view. */
     GuideRig k;
@@ -3718,8 +3726,12 @@ static void keep_falls_back()
     n.run(2990);
     const bool waits = !has(joined(), "release");
     n.run(10);
-    ok("fallback: a re-map accepted and not mapped for 3 s: released and asked for again",
-       waits && has(joined(), "release map"));
+    ok("fallback: a re-map accepted and not mapped for 3 s: released",
+       waits && has(joined(), "release map") && n.state(0) == TargetState::Waiting);
+    n.run(1990);
+    ok("fallback: the full request waits for the retry", calls_are(""));
+    n.run(10);
+    ok("fallback: 2 s later a full request", calls_are("request map") && n.state(0) == TargetState::Acquiring);
 }
 
 /* A lock longer than kKeepMs, the heartbeat replies stopping, the display
@@ -3792,7 +3804,7 @@ static void keep_flapping()
     r.show_map();
     r.run(30000);
     joined();
-    bool locked = false, mapped_while_locked = false;
+    bool locked = false, mapped_while_locked = false, released = false;
     std::vector<int64_t> remaps;
     int unlocks = 0;
     for (int k = 0; k < 40; k++) {
@@ -3808,6 +3820,7 @@ static void keep_flapping()
         }
         locked = !locked;
         const std::string c = joined();
+        released |= has(c, "release map");
         if (has(c, "remap map")) {
             remaps.push_back(r.now);
             if (locked)
@@ -3817,6 +3830,7 @@ static void keep_flapping()
         for (int t = 0; t < 15; t++) {
             r.run(10);
             const std::string d = joined();
+            released |= has(d, "release map");
             mapped_while_locked = mapped_while_locked || (locked && (has(d, "remap") || has(d, "request")));
             if (has(d, "remap map")) {
                 remaps.push_back(r.now);
@@ -3829,7 +3843,7 @@ static void keep_flapping()
         spaced = spaced && remaps[k] - remaps[k - 1] >= SlotManager::kMinRequestGapMs;
     ok("flapping: 150 ms locks: never mapped while locked, re-maps at least 1 s apart, at most one per unlock",
        !mapped_while_locked && spaced && !remaps.empty() && (int)remaps.size() <= unlocks);
-    ok("flapping: never released", r.m.kept(0) || r.m.requested(0));
+    ok("flapping: never released", !released && (r.m.kept(0) || r.m.requested(0)));
 }
 
 /* The panel and the HUD (one scene id, each in its own group). */
@@ -4842,6 +4856,15 @@ static void preload_unmap_table()
                                                                        u.state(1) == TargetState::Loaded);
 }
 
+static int stall_count(const std::string &log, const std::string &target)
+{
+    const std::string match = "INCIDENT target " + target + " stalled:";
+    int count = 0;
+    for (size_t at = log.find(match); at != std::string::npos; at = log.find(match, at + match.size()))
+        count++;
+    return count;
+}
+
 /* Stalled loads nothing wants never reconnect the framework; a wanted
  * target's stalls count from its own. */
 static void preload_stalls_no_reconnect()
@@ -4854,16 +4877,18 @@ static void preload_stalls_no_reconnect()
     incidents();
     r.run(120000);
     const std::string inc = incidents();
-    size_t stalls = 0;
-    for (size_t at = inc.find("stalled"); at != std::string::npos; at = inc.find("stalled", at + 1))
-        stalls++;
     ok("preload stalls: six loads stalled, the scene republished, no reconnect",
-       stalls >= 6 && reconnects == 0 && !has(inc, "reconnecting") && has(joined(), "unpublish panel"));
+       stall_count(inc, "panel") >= 6 && reconnects == 0 && !has(inc, "reconnecting") && has(joined(), "unpublish panel"));
     r.panel(true, true);
     int wanted_stalls = 0;
     for (int k = 0; k < 3; k++) {
-        for (int n = 0; n < 12000 && !has(incidents(), "stalled"); n++)
+        int observed = 0;
+        for (int n = 0; n < 12000 && !observed; n++) {
             r.run(10);
+            observed = stall_count(incidents(), "panel");
+        }
+        if (observed != 1)
+            break;
         wanted_stalls++;
         if (k < 2)
             ok("preload stalls: wanted, its first stalls reconnect nothing", reconnects == 0);
@@ -5065,17 +5090,19 @@ static void hud_auto()
         AutoRig r(true);
         r.port.fetching["hud"] = true;   /* every fetch accepted and never completed */
         r.m.want(0, true, false);
-        r.run(12100);                    /* two stalls in 0x323 before any table: 5 s, the ladder's 2 s, 5 s */
-        ok("stalls in 0x323 before the move: two, no reconnect", has(joined(), "request hud") && r.reconnects == 0);
+        incidents();
+        r.run(13100);   /* 1 s to settle, two 5 s timeouts and the ladder's 2 s */
+        ok("stalls in 0x323 before the move: two, no reconnect",
+           has(joined(), "request hud") && stall_count(incidents(), "hud") == 2 && r.reconnects == 0);
         r.table(f40);
         r.run(9900);
         ok("stalls: not asked for in 0x323 once it is reported disabled", !has(joined(), "request hud"));
         r.run(300);
-        ok("stalls: moved to 0x373", r.hud().slot == 0x373 && r.moves == 1);
+        ok("stalls: moved to 0x373", r.hud().slot == 0x373 && r.moves == 1 && stall_count(incidents(), "hud") == 0);
         r.m.want(0, true, false);        /* the next pass's wants */
         r.run(6000);                     /* asked for in 0x373 and stalled there once */
         ok("stalls: counted from 0 in 0x373: no reconnect at its first stall",
-           has(joined(), "request hud") && r.reconnects == 0);
+           has(joined(), "request hud") && stall_count(incidents(), "hud") == 1 && r.reconnects == 0);
     }
     {
         AutoRig r(false);

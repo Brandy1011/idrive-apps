@@ -55,10 +55,12 @@ function builders(value, opts) {
             b.unsubscribed = [];
             b.send = (v) => [...b.listeners.values()].forEach((cb) => cb(v));
             proxy.currentUserOnChange = {
-                subscribe: (cb) => {
+                subscribe: async (cb) => {
                     b.subscribes++;
+                    if (o.registration) await o.registration;
                     b.listeners.set(b.subscribes, cb);
-                    return b.subscribes <= (o.subscribeFails || 0) ? Promise.reject(new Error('not offered yet')) : Promise.resolve(b.subscribes);
+                    if (b.subscribes <= (o.subscribeFails || 0)) throw new Error('not offered yet');
+                    return b.subscribes;
                 },
                 unsubscribe: (sid) => { b.unsubscribed.push(sid); b.listeners.delete(sid); return Promise.resolve(); }
             };
@@ -616,10 +618,11 @@ async function main() {
         patch.statusDelayMs = 1000;
         await sync5.setOwn(true);
         assert.strictEqual(sync5.own, true, 'ticked');
+        assert.strictEqual(page.patchStatus.own_settings, false, 'the status still says shared only');
         assert.strictEqual(page.ownSettings, true, 'own settings known from the reply');
         assert.deepStrictEqual(sync5.writeTarget(), { profile: 'driverG', own: 1 }, 'a write names G\'s own settings');
         patch.statusDelayMs = 0;
-        await sleep(1100);
+        await until('first personal set announced', () => page.patchStatus.own_settings === true);
     });
     await check('patchd drops a page load\'s ask (restarting), then is back: the page usable within a round trip, no backoff', async () => {
         await setUp();
@@ -789,12 +792,40 @@ async function main() {
     });
 
     await patch.listen();
+    await check('a driver switch before event registration is read once after subscribing', async () => {
+        let register, driver = 'driverA';
+        const registration = new Promise((resolve) => { register = resolve; });
+        const b = builders(() => driver, { event: true, registration });
+        const sync = new ProfileSync({ readProfile: sessionReader(b, quiet()), patchPath: PSOCK, renderPath: RSOCK, pollMs: 600000 });
+        sync.start();
+        await until('first driver applied', () => sync.settled() && sync.profile === 'driverA' && b.subscribes === 1);
+        driver = 'driverB';
+        b.send(driver);
+        register();
+        await until('second driver applied without a replay', () => sync.settled() && patch.current === 'driverB');
+        assert.strictEqual(b.reads, 2);
+        sync.stop();
+    });
+    await check('a driver event wins over the read after subscribing', async () => {
+        let finish;
+        const b = builders(() => b.reads === 1 ? 'driverA' : new Promise((resolve) => { finish = resolve; }), { event: true });
+        const sync = new ProfileSync({ readProfile: sessionReader(b, quiet()), patchPath: PSOCK, renderPath: RSOCK, pollMs: 600000 });
+        sync.start();
+        await until('reading after registration', () => finish);
+        b.send('driverC');
+        finish('driverB');
+        await until('event applied', () => !sync._polling && sync.settled() && sync.profile === 'driverC');
+        assert.strictEqual(patch.current, 'driverC');
+        assert.strictEqual(b.reads, 2);
+        sync.stop();
+    });
+
     await check('once currentUserOnChange subscribes, polling stops while events still switch profiles; fallback polls until subscribed', async () => {
         const b = builders(() => 'driverSubA', { event: true, subscribeFails: 1 });
         const reader = sessionReader(b, quiet(), { retryMs: 50, retryMaxMs: 200 });
         const subSync = new ProfileSync({ readProfile: reader, patchPath: PSOCK, renderPath: RSOCK, pollMs: POLL, log: quiet() });
         subSync.start();
-        await until('subscribed after fallback poll', () => reader.subscribed() && subSync.profile === 'driverSubA', 1500);
+        await until('subscribed after fallback poll', () => reader.subscribed() && !subSync._polling && subSync.profile === 'driverSubA', 1500);
         assert(b.reads >= 2, `fallback polled while subscription failed (${b.reads} reads)`);
         const readsAfterSub = b.reads;
         await sleep(POLL * 6);

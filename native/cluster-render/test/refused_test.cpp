@@ -163,7 +163,15 @@ int main(int argc, char **argv)
         if (!script || chmod(fake.c_str(), 0700) != 0)
             return 1;
     }
-    const bool proc = access("/proc/self/exe", F_OK) == 0;
+    char self;
+    const bool proc = readlink("/proc/self/exe", &self, sizeof self) > 0;
+    const auto started = [proc](int code, const char *generation) {
+        if (access(status_file.c_str(), F_OK) == 0)
+            return false;
+        if (!proc)
+            return code == 1 && access(marker.c_str(), F_OK) != 0;
+        return code == 0 && slurp(marker) == generation;
+    };
 
     pid_t pid = run("console=ttyS0 quiet\n");
     const std::string st = ask("{\"op\":\"status\"}");
@@ -199,14 +207,14 @@ int main(int argc, char **argv)
        slurp(status_file) == no3 + "\n" && access(marker.c_str(), F_OK) != 0, "exit " + std::to_string(code8));
     pid = run("console=ttyS0 hwtype=MGU hwgen=21 hwvariant=HIGH quiet\n", true, "generation=8");
     const int with8 = finish(pid);
-    ok("iDrive 8 with libvsomeip3: goes on to start the generation's service", with8 >= 0 &&
-       access(status_file.c_str(), F_OK) != 0 && (!proc || (with8 == 0 && slurp(marker) == "8\n")), "exit " + std::to_string(with8));
+    ok(proc ? "iDrive 8 with libvsomeip3: starts the iDrive 8 service" : "iDrive 8: exits before exec without proc",
+       started(with8, "8\n"), "exit " + std::to_string(with8));
 
     for (const char *unit : {"HIGH", "HIGHF"}) {
         pid = run(("console=ttyS0 hwvariant=" + std::string(unit) + " quiet\n").c_str());
         const int code = finish(pid);
-        ok((std::string(unit) + ": goes on to start the generation's service").c_str(), code >= 0 &&
-           access(status_file.c_str(), F_OK) != 0 && (!proc || (code == 0 && slurp(marker) == "7\n")), "exit " + std::to_string(code));
+        ok((std::string(unit) + (proc ? ": starts the iDrive 7 service" : ": exits before exec without proc")).c_str(),
+           started(code, "7\n"), "exit " + std::to_string(code));
     }
 
     const std::string unit = slurp("systemd/cluster-render.service");

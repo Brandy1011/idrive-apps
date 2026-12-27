@@ -175,8 +175,8 @@ public:
                     log_warn("hud: on must be 0 or 1, not %s", on->second.c_str());
             }
             if (pct != msg.end()) {
-                const long v = std::strtol(pct->second.c_str(), nullptr, 10);
-                if (v == 0 || (v >= 20 && v <= 100)) {
+                long v;
+                if (parse_control_integer(pct->second, &v) && (v == 0 || (v >= 20 && v <= 100))) {
                     log_info("hud: map %ld%% wide", v);
                     feeds_->set_hud_width((unsigned)v);
                 } else {
@@ -185,13 +185,14 @@ public:
             }
             /* and where it is: moved from the centre, in HUD pixels (-800..800 each; held inside the HUD) */
             if (hx != msg.end() || hy != msg.end()) {
-                const long x = hx != msg.end() ? std::strtol(hx->second.c_str(), nullptr, 10) : feeds_->hud_offset_x();
-                const long y = hy != msg.end() ? std::strtol(hy->second.c_str(), nullptr, 10) : feeds_->hud_offset_y();
-                if (x >= -800 && x <= 800 && y >= -800 && y <= 800) {
+                long x = feeds_->hud_offset_x(), y = feeds_->hud_offset_y();
+                if ((hx == msg.end() || parse_control_integer(hx->second, &x)) &&
+                    (hy == msg.end() || parse_control_integer(hy->second, &y)) &&
+                    x >= -800 && x <= 800 && y >= -800 && y <= 800) {
                     log_info("hud: map moved %+ld,%+ld from the centre", x, y);
                     feeds_->set_hud_offset((int)x, (int)y);
                 } else {
-                    log_warn("hud: offset %ld,%ld out of range (-800..800)", x, y);
+                    log_warn("hud: offsets must be integers from -800 to 800");
                 }
             }
             /* and whether it stays shown over BMW's pop-ups */
