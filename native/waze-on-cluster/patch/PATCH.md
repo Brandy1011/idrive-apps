@@ -4,7 +4,7 @@ Seven edits to carplay let waze-on-cluster receive the CarPlay
 instrument-cluster map, at the size it displays and from the phone's
 connection, on a head unit coded `KI_KOMBI_VARIANT` 7. On iDrive 8's
 carplay, which reads its cluster display from carplay.conf, coding 7 uses
-Edit 1 and coding 9 on one build uses the alternate-display check
+Edit 1 and coding 9 uses the alternate-display check
 ("carplay.conf" below). This tool applies them in
 carplay's memory at each start it arms, and `/usr/bin/carplay` stays
 as it ships ("In memory"). `carplay_patch.js` locates and checks them and
@@ -159,13 +159,12 @@ car is recoded, so any reading but `high_4_1` is read again a second later,
 until two reads in a row agree (three tries), before a plan is refused or
 turned off; a folder that keeps changing reads as unreadable. A folder
 holding anything but one name of letters, digits and underscores reads as
-`kombi unexpected`, another cluster. `patchd`
-reports the same conflict for both patches, an install and the Patch
-buttons plan nothing, an install puts an earlier patch of ours back as
-it ships (on 9 and 10 the cluster's own map then takes over), and the app
-shows `Status: Built in`, `Status: Not supported — no cluster display` or
-`Status: Not supported — this cluster` with no Patch button. A coding
-that cannot be read is planned as 7, on trial ("Boot recovery").
+`kombi unexpected`, another cluster. For a refused coding, `patchd`
+reports the conflict for that target, plans nothing and restores any
+earlier file patch on install.
+The app shows `Status: Built in`, `Status: Not supported — no cluster display` or
+`Status: Not supported — this cluster` with no Patch button. Only iDrive 7 assumes
+7 on trial for unreadable coding ("Boot recovery").
 `--unproven`, which earlier releases' records pass, is accepted and
 changes nothing.
 
@@ -857,9 +856,11 @@ When it is false even a 5 GHz session gets only the main display.
 The replacement load preserves the hardware comparison's flags, the
 IC_HIGH/IC_MID test and the MGU21 check for a 5G Wi-Fi channel. It
 leaves the stored settings, variant table and AVB destination alone.
-The offset applies only to SHA-256
-`1df38d199a6521aa5bfd0fef313ea4cbfb78caa6b753a5cad8a8df0bf04bde5a`.
-The plan records coding 9 so recovery can detect a recode.
+The locator requires a unique provisioning check, verifies both branches
+and checks that the function logging the alternate-display refusal calls
+this predicate. The plan records coding 9 so recovery can detect a recode.
+The daemon reports `built_in` separately from patch availability so the
+map row can follow the native stream even after removal.
 
 **The cluster draws the map.** On iDrive 8 the cluster map is BMW's own
 chain. The coding check found in the head unit is in carplay's converter.
@@ -2086,8 +2087,7 @@ provider's name instead. A coding that cannot be read is planned as 7, on
 trial. `patchd` reports `ic_box_high` and `ic_box_mid` as `built in on this
 cluster (…)`, `nicht_aktiv` as `not supported on this car (kombi
 nicht_aktiv: no cluster display is coded)` and any other as `not supported
-on this cluster (kombi <name>; the map is made for high_4_1)`, as CarPlay's
-("The cluster coding").
+on this cluster (kombi <name>; the map is made for high_4_1)`, on iDrive 7.
 
 ### The edits
 
@@ -2248,8 +2248,7 @@ and the crop were measured on a `KI_KOMBI_VARIANT` 7 (`high_4_1`) cluster
 only. Raw 9 and 10 (`ic_box_high`, `ic_box_mid`) are other cluster
 hardware, which takes aapd's and carplay's own cluster stream at its own
 geometry (carplay: IC_HIGH 1920x900, IC_MID 1920x720), and nothing places
-this tool's map slot there: aapd and carplay show the map on those
-clusters as they ship. The other values name other clusters again. So the
+this tool's map slot there: the coding 9 CarPlay edit leaves this geometry alone. The other values name other clusters again. So the
 plan refuses every raw value but 7, on every build: 9 and 10 as built in,
 0 as no cluster display, the rest as not supported on this cluster; a
 coding that cannot be read is planned as 7.

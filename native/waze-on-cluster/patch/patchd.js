@@ -1059,7 +1059,8 @@ function readState(cb, fresh, low) {
         var restorable = /^restorable:\s+yes$/m.test(text);
         var backup = /^backup:\s+(\S+)/m.exec(text);
         var coding = codingOf((/^coding:\s+(.*)$/m.exec(text) || [])[1]);
-        var cc = /^alternate:\s+ORIGINAL$/m.test(text) ? null : codingConflict(coding);
+        var builtIn = /^alternate:\s+ORIGINAL$/m.test(text);
+        var cc = builtIn ? null : codingConflict(coding);
         var foreign = /^foreign:\s+yes$/m.test(text);
         var hasBackup = !!backup && backup[1] !== 'none';
         /* Our backup beside another build: one by its build-id is a car
@@ -1100,7 +1101,7 @@ function readState(cb, fresh, low) {
         if (pending) { state = 'unknown'; mode = null; reason = pending.reason; carplay = 'deferred'; }
         var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, safeDefault: es.safeDefault, mapurl: mapurl, reason: reason, carplay: carplay,
                         pending: pending ? pending.action || 'apply' : null, pendingBy: pending ? pending.by : null,
-                        conflict: conflict, codingConflict: cc, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
+                        conflict: conflict, codingConflict: cc, builtIn: builtIn, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
                         otherBuild: !!other, replaced: replaced,
                         ours: es.ours, foreign: foreign, unreadable: !!(err && !text),
                         complete: !err && /^end:\s+complete$/m.test(text), _pid: 0 };
@@ -1409,6 +1410,7 @@ function status(extra, aaExtra, opts) {
         /* safe: null for the default (the protocol, above) */
         var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safeDefault ? null : st.safe, mapurl: st.mapurl,
                     removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
+        if (st.builtIn) msg.built_in = true;
         if (!cpBusy && st.reason) msg.reason = st.reason;
         if (!cpBusy && st.carplay) msg.carplay = st.carplay;
         if (!cpBusy && st.pending) msg.pending = st.pending;

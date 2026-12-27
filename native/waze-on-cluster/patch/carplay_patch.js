@@ -92,7 +92,7 @@
  *
  * The sites are found in each build by carplay_locate.js; a build where one
  * of the first four is not found, or reads as neither stock nor this patch,
- * is refused. The alternate-display check is specific to one verified image.
+ * is refused.
  * The edits are applied in carplay's memory (PATCH.md "In memory"): `plan`
  * reads the stock file, runs every check (the head unit, the coding, the
  * locator) and writes the plan libwocpatch.so applies;
@@ -210,24 +210,15 @@ function hex(n) { return '0x' + n.toString(16); }
  * or {err}), and why the patch cannot work with it (null when it can). */
 var coding = require('./coding.js');
 
-/* On this iDrive 8 build an IC_HIGH car can advertise just the main
- * display. ConfigCollector tests alternateDisplays even though the cluster
- * is already supported. MOV preserves the hardware comparison's flags and
- * leaves the variant and Wi-Fi checks intact (PATCH.md, "carplay.conf").
- * The fixed offset is valid only for this exact image. */
-var HIGH_IMAGE = '1df38d199a6521aa5bfd0fef313ea4cbfb78caa6b753a5cad8a8df0bf04bde5a';
-var ALTERNATE = 0x3e81bb, ENABLE = Buffer.from('b8010000009090', 'hex');
-
-function alternateDisplay(buf, cd) {
+function alternateDisplay(c, cd) {
     if (cd.kombi !== 'ic_box_high' || headUnit.generation() !== 8) return null;
-    var hash = sha256(buf);
-    return hash === HIGH_IMAGE ? { ok: true }
-        : { ok: false, reason: 'alternate display: unrecognised CarPlay image (sha256 ' + hash + ')' };
+    return c.loc.alternate || { ok: false, reason: c.reason || displayRefusal(c) };
 }
 
-function alternateImage(buf) {
+/* MOV EAX,1 and two NOPs preserve the hardware comparison's flags. */
+function alternateImage(buf, display) {
     var out = Buffer.from(buf);
-    ENABLE.copy(out, ALTERNATE);
+    out.write('b8010000009090', display.site, 'hex');
     return out;
 }
 
@@ -499,7 +490,7 @@ function displayRefusal(c) {
 function cmdStatus(target, kombiDir) {
     var buf = readTarget(target), c = classifyInstalled(buf), cd = coding.readSettled(kombiDir);
     header(target, buf, c);
-    var alternate = alternateDisplay(buf, cd);
+    var alternate = alternateDisplay(c, cd);
     line('report', JSON.stringify(reportOf(buf, c, alternate)));
     if (alternate && alternate.ok) line('alternate', 'ORIGINAL');
     line('coding', coding.statusText(cd));
@@ -984,10 +975,11 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     if (!outFile) die('plan needs --out <file>');
     if (panel !== 'high' && panel !== 'mid') die('--panel must be high or mid');
     var cd = coding.readSettled(kombiDir), buf = readTarget(target);
-    var display = alternateDisplay(buf, cd), alternate = display && display.ok;
+    var c = classifyInstalled(buf), display = alternateDisplay(c, cd);
+    var alternate = display && display.ok;
     var codingBad = !alternate && coding.codingRefusal(cd);
     if (codingBad) die('refusing: ' + codingBad);
-    var c = classifyInstalled(buf), bad = unrecognised(c), config = c.ok && c.loc.config;
+    var bad = unrecognised(c), config = c.ok && c.loc.config;
     var refusal = displayRefusal(c);
     if (refusal) die('refusing: ' + refusal);
     if (config && cd.err) die('refusing: unreadable iDrive 8 cluster coding');
@@ -1001,7 +993,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     if (why) die('in memory needs the pristine build on disk: ' + why);
     /* the default safe area for what the plan asks the phone for */
     var wantRes = config ? null : resFor(panel, res, safe, c.showui.state !== 'absent');
-    var e = alternate ? { out: alternateImage(buf), regions: [[ALTERNATE, ENABLE.length]], names: ['alternate'],
+    var e = alternate ? { out: alternateImage(buf, display), regions: [[display.site, display.len]], names: ['alternate'],
                           writes: { mapurl: false, showui: false, fps: false } }
         : edited(buf, c, buf, panel, sinkUrl, wantRes);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
@@ -1070,11 +1062,13 @@ function cmdOverlay(target, planFile) {
     try { text = fs.readFileSync(planFile, 'utf8'); } catch (e) { line('overlay', 'NO — ' + e.message); return; }
     var o = overlay(buf, text);
     if (o.err) { line('overlay', 'NO — ' + o.err); return; }
-    var c = classify(o.buf);
+    var alternate = o.edits.indexOf('alternate') >= 0;
+    var c = classify(alternate ? buf : o.buf);
     if (!c.ok) { line('overlay', 'NO — ' + c.reason); return; }
     EDITS.concat(OPTIONAL).forEach(function (e) { line(e, describe(e, c[e])); });
-    if (o.edits.indexOf('alternate') >= 0) {
-        if (sha256(buf) !== HIGH_IMAGE || !o.buf.equals(alternateImage(buf))) {
+    if (alternate) {
+        var display = c.loc.alternate;
+        if (!display || !display.ok || !o.buf.equals(alternateImage(buf, display))) {
             line('overlay', 'NO — alternate display: unexpected CarPlay image or edit');
             return;
         }

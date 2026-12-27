@@ -17,8 +17,8 @@ iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
 
-On iDrive 8 (MGU21) **BMW controls the cluster**. On the verified
-CarPlay 23.12.3 build with coding 9 (IC high), the tool enables the
+On iDrive 8 (MGU21) **BMW controls the cluster**. With coding 9 (IC high)
+and a compatible CarPlay build, the tool enables the
 alternate display in memory so the phone can see it on 5 GHz even if
 the head unit advertises only the main screen. Other coding 9 builds and
 coding 10 (IC mid) keep the built-in display. For coding 7, the tool checks
@@ -78,11 +78,12 @@ it can plan: an earlier release's patch of `/usr/bin/aapd` and `/etc/aapd.conf`
 goes back as they ship, and the patch is armed in aapd's memory. Where the
 sites are not found or not recognised, or another tool's change is found
 beside our own edits, it leaves everything as it is, and the app's Status
-says why; bytes away from the sites do not count. On a car coded
-otherwise it plans nothing, drops a patch planned for another coding and
-puts an earlier release's patch back as it ships. On a cluster coded 9 or
-10 CarPlay and Android Auto show the map themselves, and the app says
-`Built in`; on 0 (no cluster display) or any other coding the map's
+says why. On compatible iDrive 8 builds with coding 9, CarPlay's
+alternate-display check is the only edit, on the same trial and restart
+terms. Outside these cases the tool plans nothing, drops a patch planned
+for another coding and puts an earlier release's patch back as it ships.
+On other coding 9 builds and on coding 10 the cluster handles the map
+itself and the app says `Built in`; on 0 (no cluster display) or any other coding the map's
 geometry is not known to fit, and it says `Not supported — no cluster
 display` or `Not supported — this cluster`. A car software update that
 replaces CarPlay or aapd leaves them running as they ship until the next
