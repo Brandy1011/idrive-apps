@@ -763,10 +763,11 @@ is published again with them at once. A scene coming to a target, or going
 from one the layers want, takes the target out of its slot and asks for it
 again with its new scene.
 
-`scene` sent again with the scene's ref (its target unchanged) loads the
-new file in place: the scene is unpublished and published again with the
-same id while the target keeps its slot, and its kept edits (and hosts) go. A `layer`
-event follows even when the state is the same.
+Sending `scene` again with the same ref and target replaces the file and
+clears its kept edits and hosts. The target releases its slot and requests
+the new scene with the same id once the release settles. A `layer` event
+follows even when the state is the same. The client gets `shown` again
+when the new file is shown.
 
 ### Scene edits
 

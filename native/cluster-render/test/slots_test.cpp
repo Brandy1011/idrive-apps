@@ -80,9 +80,12 @@ struct FakePort : Port {
 };
 
 struct FakeScenes : Scenes {
+    bool replaced = false;
+    bool stale(const TargetSpec &) const override { return replaced; }
     bool fail = false;
     bool publish(const TargetSpec &t, std::string *err) override
     {
+        replaced = false;
         calls.push_back("publish " + t.name);
         if (fail) *err = "refused";
         return !fail;
@@ -1341,6 +1344,72 @@ static void fresh_retry_cleared()
     ok("wanted again: no request within 1 s of the last", calls_are(""));
     r.run(10);
     ok("then requested", calls_are("request map") && r.now - asked == 1000);
+}
+
+static void scene_replacement()
+{
+    Rig r;
+    std::vector<Evidence> evidence;
+    r.m.on_evidence = [&](Evidence e, const std::string &, int64_t) { evidence.push_back(e); };
+    r.m.want(1, true, false);
+    r.m.tick(r.now);
+    r.m.on_shown(kPanelScene, r.now);
+    r.m.on_subscription(kPanelScene, true, false, kRenderer, r.now);
+    r.run(1500);
+    joined();
+    r.port.confirm = false;
+    r.scenes.replaced = true;
+    r.m.tick(r.now);
+    r.run(50);
+    ok("replace: release before unpublishing", calls_are("release panel"));
+    r.port.confirm = true;
+    r.m.on_lost(kPanelScene, "fetch removed", r.now);
+    r.run(100);
+    ok("replace: await the renderer too", calls_are(""));
+    r.m.on_subscription(kPanelScene, false, false, kRenderer, r.now);
+    r.m.tick(r.now);
+    ok("replace: requested as soon as settled, no evidence",
+       calls_are("unpublish panel; publish panel; request panel") && evidence.empty());
+
+    r.m.on_subscription(kPanelScene, true, false, kRenderer, r.now);
+    r.m.on_shown(kPanelScene, r.now);
+    r.run(3000);
+    r.slot(kPanelSlot, 1, 0);
+    joined();
+    r.m.on_lost(kPanelScene, "fetch removed", r.now);
+    r.m.on_subscription(kPanelScene, false, false, kRenderer, r.now);
+    r.run(1990);
+    ok("display removal: evidence and a full wait",
+       calls_are("release panel") && evidence == std::vector<Evidence>{Evidence::Removal});
+    r.run(10);
+    ok("display removal: requested after 2 s", calls_are("request panel"));
+
+    r.m.on_parked(kPanelScene, r.now);
+    joined();
+    r.scenes.replaced = true;
+    r.run(1000);
+    ok("replace while parked: a full request at the minimum gap",
+       calls_are("release panel; unpublish panel; publish panel; request panel"));
+    r.m.on_shown(kPanelScene, r.now);
+    r.m.on_lost(kPanelScene, "fetch removed", r.now);
+    ok("the next display removal keeps its ladder step", r.m.status(1).retry_ms == r.now + 5000);
+    joined();
+
+    Rig f;
+    f.m.want(0, true, false);
+    f.m.tick(f.now);
+    f.m.on_refused(kMapScene, Refusal::FetchFailed, "fetch failed", f.now);
+    joined();
+    f.scenes.replaced = true;
+    f.run(990);
+    ok("replace during a fresh retry: the full request gap applies", calls_are("unpublish map"));
+    f.run(10);
+    ok("replacement requested at 1 s", calls_are("publish map; request map"));
+    for (int n = 0; n < SlotManager::kFreshRetries; n++) {
+        f.m.on_refused(kMapScene, Refusal::FetchFailed, "fetch failed", f.now);
+        f.run(250);
+        ok("replacement gets its own fresh retries", calls_are("release map; request map"));
+    }
 }
 
 static void release_confirmation()
@@ -4293,6 +4362,43 @@ struct PreloadRig : Rig {
     }
 };
 
+static void replacement_while_inactive()
+{
+    Rig r;
+    r.m.want(0, true, false);
+    r.m.tick(r.now);
+    r.m.on_shown(kMapScene, r.now);
+    r.m.want(0, false, false);
+    r.m.tick(r.now);
+    joined();
+    r.scenes.replaced = true;
+    r.run(1500);
+    ok("replace during linger: the old scene stays until release", calls_are("") && r.m.published(0));
+    r.m.want(0, true, false);
+    r.m.tick(r.now);
+    ok("wanted again: the replacement is requested",
+       calls_are("release map; unpublish map; publish map; request map"));
+
+    PreloadRig p;
+    p.loaded();
+    p.scenes.replaced = true;
+    p.run(1000);
+    ok("replace a preload: the new scene is fetched without mapping",
+       calls_are("release panel; unpublish panel; publish panel; load panel"));
+
+    KeepRig k;
+    k.show_map();
+    k.lock_map();
+    joined();
+    k.scenes.replaced = true;
+    k.run(1000);
+    ok("replace while locked: release the kept fetch", !k.m.kept(0) && !k.m.published(0));
+    joined();
+    k.unlock_map();
+    k.m.tick(k.now);
+    ok("unlock: request the replacement in full", calls_are("publish map; request map"));
+}
+
 static void preload_load_and_map()
 {
     PreloadRig r;
@@ -4994,6 +5100,7 @@ int main()
     warm_scenes();
     shared_scene_in_use();
     fresh_retry_cleared();
+    scene_replacement();
     release_confirmation();
     fresh_fetch_failed();
     removal_retry();
@@ -5034,6 +5141,7 @@ int main()
     stalled_fetches();
     failed_fetches();
     boot_hold();
+    replacement_while_inactive();
     preload_load_and_map();
     preload_untouched();
     preload_dropped();

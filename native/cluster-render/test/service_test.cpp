@@ -2227,20 +2227,22 @@ static void scene_files()
            has(ea.errors, "edit: '--hide ^nothing$' changed nothing: no node matches") && ea.layer[sc2] == "shown" &&
            r.gpu.file("panel") && r.gpu.file("panel")->shown.pose.at("needle_pivot r")[2] == 10);
 
-    /* Another file for the scene, in place. */
+    /* Two replacements within the same release. */
     const std::string gauge2 = written(root + "/gauge2.scene", std::string(kGaugeScene) + "node extra -\n");
     cr::SceneOptions so2 = so;
     so2.file = gauge2;
     so2.sha256 = {sha256_file(gauge2), rsha};
     const int requests = r.port.requests, releases = r.port.releases, loads = r.gpu.loads;
+    a.scene(sc2, so);
+    a.edit(sc2, "--hide ^needle_pivot$");
+    r.pump(20);
     ea.layer[sc2] = "";
     a.scene(sc2, so2);
     a.edit(sc2, "--rotate ^needle_pivot$=0,0,5");
     r.pump(200);
     const FakeFileScene *f2 = r.gpu.file("panel");
-    ok("a file replaced in place: loaded, the slot neither released nor asked for again, the old edits gone, "
-       "shown told again",
-       r.port.requests == requests && r.port.releases == releases && r.gpu.loads == loads + 1 && f2 &&
+    ok("two replacements: one release and request, only the last file and edits, shown told again",
+       r.port.requests == requests + 1 && r.port.releases == releases + 1 && r.gpu.loads == loads + 1 && f2 &&
            f2->names[FileScene::Node].size() == 7 && f2->shown.pose.at("needle_pivot r")[2] == 5 &&
            ea.layer[sc2] == "shown" && has(r.svc->server().status_text(r.now), "gauge2.scene and 1 resource files") &&
            has(r.svc->server().status_text(r.now), "1 edit lines kept"));

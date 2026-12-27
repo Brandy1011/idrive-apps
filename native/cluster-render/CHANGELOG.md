@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Replacing a scene on iDrive 7 avoids an extra two-second pause on the cluster.
+
 ## 0.11.3
 
 Recover from a failed overlay and keep other layers visible when an app sends an invalid frame or display setting.
