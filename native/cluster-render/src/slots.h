@@ -780,8 +780,9 @@ private:
         uint64_t verdict_seq = 0;
         int64_t lost_ms = 0;
         /* The display last removed the shown scene then (-1: not since it
-         * was last shown or released), and fetch failures since, asked
-         * again after kNotReadyRetryMs. */
+         * was last shown or released, a release for a scene file change
+         * aside), and fetch failures since, asked again after
+         * kNotReadyRetryMs. */
         int64_t removed_ms = -1;
         int not_ready = 0;
         /* Waiting on the ladder: the table has since reported the slot
