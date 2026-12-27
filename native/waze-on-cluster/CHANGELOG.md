@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-Maintenance update. Nothing changes in how the map works.
+On iDrive 8 with CarPlay 23.12.3 and the high instrument cluster, Maps
+on cluster can offer the map display over 5 GHz even when only the main
+screen appears.
 
 ## 0.21.3
 

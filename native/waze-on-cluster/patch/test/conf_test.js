@@ -5,7 +5,7 @@
  * "carplay.conf"), on the synthetic build of synthetic_carplay_conf.js: the
  * locator (the variant, the build's sink and geometry, no self-start, map
  * URL or ShowUI URL site; each mutation refused); carplay_patch.js plan,
- * overlay, status and verify (the variant alone, no redirect, the refusals,
+ * overlay, status and verify (no redirect, the refusals,
  * the geometry CarPlay's Patch button gives it); patchd's reading of those
  * lines; inmem.js's record of the plan; and Android Auto refused on
  * iDrive 8. */
@@ -146,6 +146,48 @@ function finish() {
 var stock = process.env.CARPLAY8_BIN ? fs.readFileSync(process.env.CARPLAY8_BIN) : s.buf;
 fs.writeFileSync(process.env.WOC_CARPLAY, stock);
 loc = L.locate(stock);
+check('coding 9 leaves other images stock and reports the exact image that failed the check', function () {
+    env.coding(9);
+    var changed = Buffer.from(stock);
+    changed[changed.length - 1] ^= 1;
+    fs.writeFileSync(process.env.WOC_CARPLAY, changed);
+    var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
+    var report = require('../patch_report.js').parse(status);
+    assert.strictEqual(report.patchable, false);
+    assert.strictEqual(report.reasons.alternate, 'alternate display: unrecognised CarPlay image (sha256 ' +
+        require('crypto').createHash('sha256').update(changed).digest('hex') + ')');
+    assert(!/^alternate:/m.test(status));
+    var r = plan();
+    assert.strictEqual(r.code, 1);
+    assert(!fs.existsSync(r.plan));
+    fs.writeFileSync(process.env.WOC_CARPLAY, stock);
+    env.coding(7);
+});
+if (loc.buildId === 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5') {
+    check('coding 9 enables the alternate display alone and retains BMW geometry and AVB', function () {
+        env.coding(9);
+        var status = patcher(['status', '--target', process.env.WOC_CARPLAY]).out;
+        assert(/^alternate:\s+ORIGINAL$/m.test(status), status);
+        assert.strictEqual(require('../patch_report.js').parse(status).edits.alternate, 'applied');
+        var r = plan();
+        assert.strictEqual(r.code, 0, r.err);
+        assert.strictEqual(JSON.parse(r.out).variant, 9);
+        var text = fs.readFileSync(r.plan, 'utf8');
+        var expected = Buffer.from(stock);
+        // MOV EAX,1 and two NOPs preserve the flags used by the hardware branch.
+        expected.write('b8010000009090', 0x3e81bb, 'hex');
+        assert(cpp.overlay(stock, text).buf.equals(expected));
+        assert(fs.readFileSync(process.env.WOC_CARPLAY).equals(stock));
+        var args = ['overlay', '--target', process.env.WOC_CARPLAY, '--plan', r.plan];
+        var es = patchd.editState(patcher(args).out, true);
+        assert.deepStrictEqual([es.state, es.panel, es.mode, es.res], ['patched', 'high', 'avb', null]);
+        fs.writeFileSync(r.plan, text.replace('b8010000009090', 'b8000000009090'));
+        assert(/NO .*unexpected CarPlay image or edit/.test(patcher(args).out));
+        env.coding(10);
+        assert(/built in/.test(plan().err));
+        env.coding(7);
+    });
+}
 check('a recognised configuration build needs readable coding and has no self-start', function () {
     assert(loc.ok && loc.config, loc.reason);
     if (loc.buildId === 'b5e23a5ae24bc38ff295a5c7c56b20bf932c13d5') assert.strictEqual(loc.variant.slot, 0x54a130);

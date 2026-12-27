@@ -709,6 +709,7 @@ var CARPLAY_MARKERS = [
     'Not all required properties present',                         /* ConfigCollector waiting */
     'configInitialized',                                            /* start() about to run */
     'setupDisplaysConfiguration',                                  /* the /info advert builder */
+    'ConfigCollector::setProvisioning', 'Wifi channel changed to:',
     'Kombi variant is =',                                           /* Edit 1 took effect */
     'Head-Unit does not support Alternate Displays feature.',       /* patch not active */
     'Adding display:',                                              /* 2 = alt display advertised */
@@ -842,7 +843,7 @@ function writePending(t, action, run, extra) {
 /* The CarPlay state the edit lines of a patcher status say (status or
  * overlay): {state, mode, reason, res, safe, mapurl, panel, ours}. */
 function editState(text, known) {
-    var variant = /^variant:\s+PATCHED -> IC_(HIGH|MID)/m.exec(text);
+    var variant = /^(?:variant|alternate):\s+PATCHED -> IC_(HIGH|MID)/m.exec(text);
     var redirect = /^sink:\s+REDIRECTED -> (\S+)/m.exec(text);
     var sinkRedirected = !!redirect;
     var sinkOriginal = /^sink:\s+ORIGINAL/m.test(text);
@@ -1058,6 +1059,7 @@ function readState(cb, fresh, low) {
         var restorable = /^restorable:\s+yes$/m.test(text);
         var backup = /^backup:\s+(\S+)/m.exec(text);
         var coding = codingOf((/^coding:\s+(.*)$/m.exec(text) || [])[1]);
+        var cc = /^alternate:\s+ORIGINAL$/m.test(text) ? null : codingConflict(coding);
         var foreign = /^foreign:\s+yes$/m.test(text);
         var hasBackup = !!backup && backup[1] !== 'none';
         /* Our backup beside another build: one by its build-id is a car
@@ -1086,7 +1088,7 @@ function readState(cb, fresh, low) {
         var hu = headUnit.refused();
         var conflict = hu ? notSupported(hu)
             : err && !text ? 'carplay status unreadable: ' + err.message
-            : codingConflict(coding) || (
+            : cc || (
                   other && !replaced ? 'carplay is another build than our backup'
                 : !known ? 'not patchable' + (unknownWhy ? ': ' + unknownWhy[1] : '')
                 : !hasBackup && !pristine ? 'carplay was modified by something else'
@@ -1098,7 +1100,7 @@ function readState(cb, fresh, low) {
         if (pending) { state = 'unknown'; mode = null; reason = pending.reason; carplay = 'deferred'; }
         var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, safeDefault: es.safeDefault, mapurl: mapurl, reason: reason, carplay: carplay,
                         pending: pending ? pending.action || 'apply' : null, pendingBy: pending ? pending.by : null,
-                        conflict: conflict, coding: coding, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
+                        conflict: conflict, codingConflict: cc, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
                         otherBuild: !!other, replaced: replaced,
                         ours: es.ours, foreign: foreign, unreadable: !!(err && !text),
                         complete: !err && /^end:\s+complete$/m.test(text), _pid: 0 };
@@ -1170,7 +1172,7 @@ function inmemOverlay(t, st, low, cb) {
             var es = t.overlayState(text);
             Object.keys(es.show).forEach(function (k) { st[k] = es.show[k]; });
             st.removable = true;
-            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : codingConflict(st.coding, t) || foreignStart(t);
+            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : st.codingConflict || foreignStart(t);
             var res = inmem.result(t.name);
             var running = runsPatch(t, pid, mem);
             if (!running && !inmem.armed(t.name)) {
@@ -1304,7 +1306,7 @@ function readAaState(cb, fresh, low) {
         var backup = get('backup') !== 'none', known = !/^NO/.test(get('known')), pristine = /^yes, pristine/.test(get('known'));
         var unknownWhy = /^NO — (.*)$/.exec(get('known')), confWhy = /^UNKNOWN \((.*)\)$/.exec(geom);
         st.foreign = get('foreign') === 'yes';
-        st.coding = coding;
+        st.codingConflict = codingConflict(coding, AA);
         st.dpi = dpi ? Number(dpi[1]) : null;
         st.diskCard = dpi ? dpi[2] : null;
         st.known = known;
@@ -1319,7 +1321,7 @@ function readAaState(cb, fresh, low) {
         else if (known) st.reason = 'partly patched; Android Auto\'s Patch button applies the rest';
         st.binary = st.state;
         var hu = headUnit.refused();
-        st.conflict = hu ? notSupported(hu) : codingConflict(coding, AA) || (
+        st.conflict = hu ? notSupported(hu) : st.codingConflict || (
               st.otherBuild && !st.replaced ? 'aapd is another build than our backup'
             : !known && !backup ? 'not patchable' + (unknownWhy ? ': ' + unknownWhy[1] : '')
             : !backup && !pristine ? AA.modified
@@ -2406,7 +2408,7 @@ function inmemHook(which, cb) {
          * as carplay keep the install from planning; an earlier patch of
          * ours still goes back to stock (Remove patch semantics: nothing
          * else is written), and a plan made for another coding goes. */
-        var cc = codingConflict(st.coding), conflict = cc || foreignStart(CP);
+        var cc = st.codingConflict, conflict = cc || foreignStart(CP);
         if (cc) dropPlan(CP, cc);
         if (conflict) {
             if (!ours || st.foreign || !st.restorable) { out(0, 'carplay left as it is: ' + conflict, conflict); return; }
@@ -2506,8 +2508,7 @@ function aaHook(which, cb) {
          * still goes back to stock. Any other build is planned, on trial
          * until it ran healthy on this car. */
         var conflict = st.conflict && !aaRetryable(st.conflict) ? st.conflict : null;
-        var acc = codingConflict(st.coding, AA);
-        if (acc) dropPlan(AA, acc);
+        if (st.codingConflict) dropPlan(AA, st.codingConflict);
         if (conflict) {
             if (!ours || st.foreign || !st.restorable) { out(0, 'aapd left as it is: ' + conflict, conflict); return; }
             revertFile(AA, true, true, function (rErr) {

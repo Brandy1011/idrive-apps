@@ -17,8 +17,11 @@ iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
 
-On iDrive 8 (MGU21) **BMW controls the cluster**. Coding 9 (IC high)
-and 10 (IC mid) keep the built-in display. For coding 7, the tool checks
+On iDrive 8 (MGU21) **BMW controls the cluster**. On the verified
+CarPlay 23.12.3 build with coding 9 (IC high), the tool enables the
+alternate display in memory so the phone can see it on 5 GHz even if
+the head unit advertises only the main screen. Other coding 9 builds and
+coding 10 (IC mid) keep the built-in display. For coding 7, the tool checks
 the installed CarPlay build for BMW's configuration reader, AVB stream 15
 and a matching variant table. If those checks pass, the experimental
 in-memory change lets CarPlay offer the high display. It cannot provide
