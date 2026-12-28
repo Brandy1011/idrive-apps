@@ -877,6 +877,13 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
             if (!p_.map_updates || now_ms < refine_due_ms_)
                 return Stage::Idle;
             fresh = false;
+        } else if (map_banks() && !pacer_.share() && now_ms < refine_due_ms_) {
+            /* Budget refills can pay for isolated exact frames that make
+             * even stationary RGB565 colours flicker. Let the pan settle
+             * when changed tiles since the displayed frame would fit in
+             * just the indices of a full packed map. */
+            staged_.small_motion = m.bytes <= MapUpload::kIndices;
+            return stage_blocks(now_ms, true);
         }
     }
     if (fresh)
@@ -1117,7 +1124,8 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
         else
             block_src_.assign(front_.begin(), front_.end());
         motion_.reset();   /* the packed frame is front_: nothing of it is left quiet */
-        refine_due_ms_ = now_ms + kRefineMs;
+        if (!s.small_motion)
+            refine_due_ms_ = now_ms + kRefineMs;
         packed_writes_++;
         front_pending_ = false;   /* buffer_stale_ stays: the atlas still needs a whole write */
         return;

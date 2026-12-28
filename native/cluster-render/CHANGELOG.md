@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 7, road and background colours stay steady as the cluster map
+moves. Fine detail returns when the map settles.
+
 ## 0.11.5
 
 - Keep a single set of gauges when the example reconnects during startup.
