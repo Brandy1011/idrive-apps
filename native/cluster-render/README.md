@@ -284,8 +284,10 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   boundaries when the savings cover the extra writes. A direct 1088×480
   map compares each packed update with its destination buffer. When cheaper
   it sends a table of distinct 4×4 blocks and their indices in that same
-  buffer. This preserves the packed colours and detail. A refused map shader
-  falls back to direct blocks. A whole exact refresh can span several
+  buffer. A refused map shader falls back to direct blocks. To keep colours
+  steady during a pan, the cluster map stays packed until 250 ms have
+  passed without a large change. Small updates such as a moving marker
+  let the exact picture return. A whole exact refresh can span several
   flushes while the packed picture stays visible. At 30 fps the map leaves
   at least 16 ms between ordinary writes even when a deadline was missed.
 - **Always packed.** A video layer sent with `always_packed` 1 (optional,

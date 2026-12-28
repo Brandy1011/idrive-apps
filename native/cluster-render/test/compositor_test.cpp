@@ -518,6 +518,47 @@ static void map_stream()
     }
 }
 
+/* The moving part costs more than a frame's allowance as an atlas and
+ * much less with a dictionary. Switching between them changes the colour
+ * of the stationary strip too, since the blocks use RGB565. */
+static void map_pan()
+{
+    Rig r(5500 * 1024);
+    VideoParams vp;
+    vp.map_updates = true;
+    std::string err;
+    auto id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    auto *v = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    std::vector<uint8_t> a(W * AH, 128);
+    auto show = [&] {
+        v->offer(a.data(), r.now);
+        r.step(34);
+        auto *g = r.g("map");
+        const VideoView view = video_view(g);
+        return view.block_quad && g->shown.quads.at(view.block_quad).visible;
+    };
+    bool packed = false, stable = true;
+    for (int i = 0; i < 36; ++i) {
+        if (i % 7 == 6)
+            a[0] ^= 64;   /* a marker alone for one frame during the pan */
+        else
+            std::fill(a.begin() + W * 96, a.begin() + W * H, 40 + 16 * (i % 12));
+        const bool blocks = show();
+        if (packed && !blocks)
+            stable = false;
+        packed = blocks;
+    }
+    ok("a moving map stays packed through budget refills and keeps updating",
+       packed && stable && v->write_stats().frames == 36);
+    for (int i = 0; i < 10; ++i) {
+        a[0] ^= 64;
+        packed = show();
+    }
+    const VideoView view = video_view(r.g("map"));
+    ok("a small animation lets the latest exact map return after a pan",
+       !packed && view.atlas && view.atlas->px == a);
+}
+
 static void packed_motion()
 {
     Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
@@ -4116,6 +4157,7 @@ int main()
     packed_motion();
     map_uploads();
     map_stream();
+    map_pan();
     always_packed();
     always_packed_again();
     always_packed_scattered();
