@@ -518,9 +518,10 @@ static void map_stream()
     }
 }
 
-/* The moving part costs more than a frame's allowance as an atlas and
- * much less with a dictionary. Switching between them changes the colour
- * of the stationary strip too, since the blocks use RGB565. */
+/* A pan passes a stretch with fewer streets. A smaller area keeps moving
+ * for longer than the refinement delay, then the whole street grid moves
+ * again. The blocks use RGB565, so switching formats during the pan
+ * changes even the colour of the stationary strip. */
 static void map_pan()
 {
     Rig r(5500 * 1024);
@@ -539,10 +540,11 @@ static void map_pan()
     };
     bool packed = false, stable = true;
     for (int i = 0; i < 36; ++i) {
+        const uint32_t first_row = i >= 12 && i < 24 ? 320 : 96;
         if (i % 7 == 6)
             a[0] ^= 64;   /* a marker alone for one frame during the pan */
         else
-            std::fill(a.begin() + W * 96, a.begin() + W * H, 40 + 16 * (i % 12));
+            std::fill(a.begin() + W * first_row, a.begin() + W * H, 40 + 16 * (i % 12));
         const bool blocks = show();
         if (packed && !blocks)
             stable = false;

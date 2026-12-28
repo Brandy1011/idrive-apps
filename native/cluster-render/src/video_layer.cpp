@@ -878,11 +878,11 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
                 return Stage::Idle;
             fresh = false;
         } else if (map_banks() && !pacer_.share() && now_ms < refine_due_ms_) {
-            /* Cheap packed deltas can refill the budget every few frames.
-             * Switching to the atlas each time flashes even stationary
-             * colours. Judge motion against the displayed frame, not the
-             * old atlas, so small updates let the pan end. */
-            staged_.small_motion = m.bytes <= blk_bytes;
+            /* Budget refills can pay for isolated exact frames that make
+             * even stationary RGB565 colours flicker. Let the pan settle
+             * when changed tiles since the displayed frame would fit in
+             * just the indices of a full packed map. */
+            staged_.small_motion = m.bytes <= MapUpload::kIndices;
             return stage_blocks(now_ms, true);
         }
     }

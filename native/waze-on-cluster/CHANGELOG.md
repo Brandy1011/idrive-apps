@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Update Cluster renderer to keep map colours steady while driving on iDrive 7.
+For steadier map colours on iDrive 7, install the Cluster renderer update too.
 
 ## 0.21.5
 
