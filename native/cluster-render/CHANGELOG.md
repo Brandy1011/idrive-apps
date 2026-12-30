@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+With Hide BMW's turn box on, the box stays hidden when the renderer has to show
+the map again after the cluster hid it.
+
 ## 0.11.6
 
 On iDrive 7, road and background colours stay steady as the cluster map

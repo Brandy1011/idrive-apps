@@ -353,7 +353,8 @@ map is off on the cluster and the HUD, so they show BMW's map and route,
 and it comes back where **Show on** puts it once the route ends. The tool
 reads that from the navigation's Guidance service (0xFB1A): guidanceState
 active (2) with no phone named in guidingProvider (`src/guided_card.h`,
-`GuidedCard::bmw_route`). A CarPlay or Android Auto route the navigation
+`GuidedCard::bmw_route`). A stop added to the route keeps the map away while
+BMW recalculates. A CarPlay or Android Auto route the navigation
 shows never sets guidanceState: the navigation keeps a state of its own
 for a phone's guidance and names the phone in guidingProvider, so a
 phone's route never takes the map away. The app shows **Hidden while BMW
