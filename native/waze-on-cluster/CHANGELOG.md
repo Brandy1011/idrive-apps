@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.7
+
 Adding a stop to a route in BMW's navigation keeps BMW's map on the cluster and
 the HUD while the route is recalculated.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.7
+
 With Hide BMW's turn box on, the box stays hidden when the renderer has to show
 the map again after the cluster hid it.
 
