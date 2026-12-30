@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Adding a stop to a route in BMW's navigation keeps BMW's map on the cluster and
+the HUD while the route is recalculated.
+
 ## 0.21.6
 
 For steadier map colours on iDrive 7, install the Cluster renderer update too.
