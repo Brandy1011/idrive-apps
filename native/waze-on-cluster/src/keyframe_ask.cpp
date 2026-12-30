@@ -25,7 +25,7 @@ KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool damaged, bo
     line->clear();
     if ((!lost && !damaged) || !carplay) {
         if (episode_) {
-            const bool back = last_frame_ms >= episode_ms_;
+            const bool back = carplay && last_frame_ms >= episode_ms_;
             if (asks_ && !resumed_) {
                 char l[160];
                 std::snprintf(l, sizeof l, "waze: %s %lld s after the first of %u keyframe requests",
@@ -33,7 +33,7 @@ KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool damaged, bo
                               (long long)((now_ms - start_ms_) / 1000), asks_);
                 *line = l;
             }
-            back_ms_ = back && carplay ? now_ms : -1;
+            back_ms_ = back ? now_ms : -1;
         }
         episode_ = false;
         return None;

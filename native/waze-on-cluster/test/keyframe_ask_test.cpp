@@ -131,6 +131,10 @@ int main()
         ok("a keyframe ends it, said",
            k.sample(60000, false, false, true, 59990, &line) == KeyframeAsk::None && k.asks() == 0 &&
                line == "waze: the picture is back 60 s after the first of 7 keyframe requests");
+        k.sample(130000, false, true, true, 130000, &line);
+        ok("the stream ending while the picture is damaged is not the picture back",
+           k.sample(133000, false, true, false, 132990, &line) == KeyframeAsk::None &&
+               line == "waze: CarPlay's cluster stream ended 3 s after the first of 1 keyframe requests");
         ok("damaged, not CarPlay's stream: nothing", run(&k, 200000, 260000, false, false, true).empty());
     }
     {
