@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 8, the map returns to the HUD, or to the middle of the cluster,
+after a list or another display from the steering wheel buttons closes.
+
 ## 0.11.7
 
 With Hide BMW's turn box on, the box stays hidden when the renderer has to show

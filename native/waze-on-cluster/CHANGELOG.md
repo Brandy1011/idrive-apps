@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 8, install the Cluster renderer update too: the map returns to the
+HUD after a list or another display from the steering wheel buttons closes.
+
 ## 0.21.7
 
 Adding a stop to a route in BMW's navigation keeps BMW's map on the cluster and
