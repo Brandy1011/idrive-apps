@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.8
+
 On iDrive 8, the map returns to the HUD, or to the middle of the cluster,
 after a list or another display from the steering wheel buttons closes.
 
