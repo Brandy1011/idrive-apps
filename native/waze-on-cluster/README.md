@@ -152,7 +152,9 @@ asks the phone for a keyframe through carplay, at once and then less and
 less often while the picture stays lost, and the map returns at the next
 keyframe, usually within seconds, with no reconnect (PATCH.md "Keyframe
 cadence"). With Android Auto, or without the patch in memory, the map
-returns when the phone reconnects. While cluster-render reports the map's target
+returns when the phone reconnects. With CarPlay and the patch, it asks the
+same way after lost packets, whose damage stays in the picture until a
+keyframe. While cluster-render reports the map's target
 parked, waiting or unavailable (the cluster shows other content in the slot,
 the slot is locked, the HUD gives way to BMW's lists and pop-ups), or its host hides it,
 one picture a second is made and none is sent; the newest goes the moment
