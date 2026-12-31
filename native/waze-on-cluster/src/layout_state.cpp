@@ -479,7 +479,8 @@ void LayoutState::update(int64_t notice_ms)
             s.crop.out_h = s.crop.crop.h;
             s.crop.hud = hud_part(a.w, a.h, a.safe, map_w_, map_h_);
         } else if (((want && want->w == 1632 && want->h == 656) ||
-                    desired_ == "meridian_tc/wide") &&
+                    desired_ == "meridian_tc/wide" ||
+                    desired_ == "meridian_tc/wide_eta") &&
                    (s.id == kMapLayout || s.id == kPhoneLayout)) {
             /* brandy fork: the host wants its 1632x656 wide layout
              * (meridian_tc/wide, in the catalogue) but the phone is
