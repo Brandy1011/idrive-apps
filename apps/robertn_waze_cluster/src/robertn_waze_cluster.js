@@ -215,7 +215,7 @@ class WazeClusterApp extends OnlineApp {
             /* the HMI ticks or unticks the box itself; the render's answer
              * decides what it shows */
             delete this._written[`cell:${GUIDE_NAME}:0:eParam_RowSelected`];
-            this._control.toggleGuidance();
+            if (!this._control.toggleGuidance()) this._render();
         });
         this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
         this._bind(HUD_KEEP_NAME, () => {
@@ -638,8 +638,6 @@ class WazeClusterApp extends OnlineApp {
         const layoutsPending = this._id8() ? '' : c.layoutsPendingText();
         this._write(LAYOUTS_PENDING_NAME, layoutsPending);
         this._setVisibleComp(LAYOUTS_PENDING_NAME, layoutsPending !== '');
-        const hide = c.hideGuidance();
-        const unavailable = c.guidanceUnavailable();
         this._writeValueList(SHOW_ON_NAME, t('Show on'));
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         const profiles = this._profiles;
@@ -650,9 +648,9 @@ class WazeClusterApp extends OnlineApp {
         this._write(PROFILE_STATUS_NAME, unreadable ? t("Driver profile can't be read") : '');
         this._setVisibleComp(PROFILE_STATUS_NAME, unreadable);
         /* the turn box's hold follows the map on the cluster */
-        this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
+        this._setEnabled(GUIDE_NAME, c.canToggleGuidance());
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
-        this._setSelected(GUIDE_NAME, !!hide && !unavailable);
+        this._setSelected(GUIDE_NAME, !!c.hideGuidance() && !c.guidanceUnavailable());
         if (this._id8()) {
             [GUIDE_NAME, HUD_KEEP_NAME, TURN_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME]
                 .forEach((name) => this._setVisibleComp(name, false));

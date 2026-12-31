@@ -175,8 +175,8 @@ public:
                     log_warn("hud: on must be 0 or 1, not %s", on->second.c_str());
             }
             if (pct != msg.end()) {
-                const long v = std::strtol(pct->second.c_str(), nullptr, 10);
-                if (v == 0 || (v >= 20 && v <= 100)) {
+                long v;
+                if (parse_control_integer(pct->second, &v) && (v == 0 || (v >= 20 && v <= 100))) {
                     log_info("hud: map %ld%% wide", v);
                     feeds_->set_hud_width((unsigned)v);
                 } else {
@@ -185,13 +185,14 @@ public:
             }
             /* and where it is: moved from the centre, in HUD pixels (-800..800 each; held inside the HUD) */
             if (hx != msg.end() || hy != msg.end()) {
-                const long x = hx != msg.end() ? std::strtol(hx->second.c_str(), nullptr, 10) : feeds_->hud_offset_x();
-                const long y = hy != msg.end() ? std::strtol(hy->second.c_str(), nullptr, 10) : feeds_->hud_offset_y();
-                if (x >= -800 && x <= 800 && y >= -800 && y <= 800) {
+                long x = feeds_->hud_offset_x(), y = feeds_->hud_offset_y();
+                if ((hx == msg.end() || parse_control_integer(hx->second, &x)) &&
+                    (hy == msg.end() || parse_control_integer(hy->second, &y)) &&
+                    x >= -800 && x <= 800 && y >= -800 && y <= 800) {
                     log_info("hud: map moved %+ld,%+ld from the centre", x, y);
                     feeds_->set_hud_offset((int)x, (int)y);
                 } else {
-                    log_warn("hud: offset %ld,%ld out of range (-800..800)", x, y);
+                    log_warn("hud: offsets must be integers from -800 to 800");
                 }
             }
             /* and whether it stays shown over BMW's pop-ups */
@@ -286,8 +287,8 @@ int64_t monotonic_ms_of(int64_t mtime_ns)
 class Layouts {
 public:
     Layouts(uint32_t map_w, uint32_t map_h, const std::string &group, const SourceCrop &src_crop, bool id8)
-        : p_{Projection("layouts", "carplay", kSessionFile, kLayoutRequest, map_w, map_h),
-             Projection("aa layouts", "aapd", kAaSessionFile, kAaRequest, map_w, map_h)},
+        : p_{Projection("layouts", "carplay", kSessionFile, kLayoutRequest, kActiveFile, map_w, map_h),
+             Projection("aa layouts", "aapd", kAaSessionFile, kAaRequest, kAaActiveFile, map_w, map_h)},
           src_crop_(src_crop)
     {
         std::string err;
@@ -395,6 +396,21 @@ public:
                 p.state.set_session(s, ss.exists ? std::min(monotonic_ms_of(ss.mtime_ns), now) : -1);
                 log_info("%s", describe(k).c_str());
             }
+            /* brandy fork: the preload's select results, so a lost select
+             * at head-unit start is asked again until one confirms */
+            for (int k = 0; k < kProjections; k++) {
+                Projection &p = p_[k];
+                FileStamp as = stamp_file(p.active_file);
+                if (as == p.active)
+                    continue;
+                as = stamp_file(p.active_file, &text);
+                p.active = as;
+                long long seq;
+                int index, result, end = -1;
+                if (as.exists &&
+                    sscanf(text.c_str(), "active %lld %d %d%n", &seq, &index, &result, &end) == 3 && end > 0)
+                    p.state.select_result(seq, index, result);
+            }
             FileStamp cs = stamp_file(kCatalogueFile);
             if (cs != catalogue_)
                 cs = stamp_file(kCatalogueFile, &text);
@@ -439,13 +455,14 @@ private:
     /* the producer's layout streams */
     static const int kCarPlay = 0, kAa = 1, kProjections = 2;
     struct Projection {
-        Projection(const char *n, const char *w, const char *sf, const char *rf, uint32_t map_w, uint32_t map_h)
-            : name(n), who(w), session_file(sf), request_file(rf), state(map_w, map_h)
+        Projection(const char *n, const char *w, const char *sf, const char *rf, const char *af, uint32_t map_w,
+                   uint32_t map_h)
+            : name(n), who(w), session_file(sf), request_file(rf), active_file(af), state(map_w, map_h)
         {
         }
-        const char *name, *who, *session_file, *request_file;
+        const char *name, *who, *session_file, *request_file, *active_file;
         LayoutState state;
-        FileStamp session;
+        FileStamp session, active;
         long writer = 0;   /* the process of the session taken */
         uint64_t served = 0;
     };
@@ -843,12 +860,13 @@ int serve(Config cfg)
                 log_info("waze: %s", FrameTiming::describe(tm).c_str());
             }
             producer.track_keyframe_wait(now);
-            /* While the picture is lost on CarPlay's cluster stream, ask
-             * carplay to request a keyframe from the phone (keyframe_ask.h). */
+            /* While the picture is lost or damaged on CarPlay's cluster
+             * stream, ask carplay to request a keyframe from the phone
+             * (keyframe_ask.h). */
             std::string ask_line;
             const KeyframeAsk::Ask ask = keyframe_ask.sample(
                 now, producer.stream_lost() || producer.keyframe_stall_ms(now) >= StreamHealth::kLostMs,
-                !id8 && alt_state == AltScreen::Connected, producer.last_frame_ms(), &ask_line);
+                producer.stream_damaged(), !id8 && alt_state == AltScreen::Connected, producer.last_frame_ms(), &ask_line);
             if (!ask_line.empty())
                 log_info("%s", ask_line.c_str());
             if (!keyframe_ask.asks())

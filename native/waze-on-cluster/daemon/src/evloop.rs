@@ -77,8 +77,36 @@ impl<S> Default for ExecOpts<S> {
 
 struct Stream {
     fd: RawFd,
-    buf: Vec<u8>,
+    lines: Lines,
     which: u8,
+}
+
+#[derive(Default)]
+struct Lines {
+    buf: Vec<u8>,
+    dropping: bool,
+}
+
+impl Lines {
+    fn feed(&mut self, data: &[u8], max: usize, mut send: impl FnMut(&[u8])) {
+        for part in data.split_inclusive(|&b| b == b'\n') {
+            let complete = part.strip_suffix(b"\n");
+            let bytes = complete.unwrap_or(part);
+            if max > 0 && self.buf.len() + bytes.len() > max {
+                self.dropping = true;
+            }
+            if !self.dropping {
+                self.buf.extend_from_slice(bytes);
+                if complete.is_some() {
+                    send(&self.buf);
+                }
+            }
+            if complete.is_some() {
+                self.buf.clear();
+                self.dropping = false;
+            }
+        }
+    }
 }
 
 struct Kid<S> {
@@ -285,16 +313,16 @@ impl<S> Lp<S> {
         if let Some(out) = child.stdout.take() {
             let fd = out.into_raw_fd();
             nonblock_cloexec(fd);
-            streams.push(Stream { fd, buf: Vec::new(), which: 1 });
+            streams.push(Stream { fd, lines: Lines::default(), which: 1 });
         }
         if let Some(err) = child.stderr.take() {
             let fd = err.into_raw_fd();
             nonblock_cloexec(fd);
-            streams.push(Stream { fd, buf: Vec::new(), which: 2 });
+            streams.push(Stream { fd, lines: Lines::default(), which: 2 });
         }
         if let Some((r, _)) = fd3 {
             nonblock_cloexec(r);
-            streams.push(Stream { fd: r, buf: Vec::new(), which: 3 });
+            streams.push(Stream { fd: r, lines: Lines::default(), which: 3 });
         }
         let timer = if o.timeout_ms > 0.0 {
             let sig = if o.kill_signal == 0 { libc::SIGTERM } else { o.kill_signal };
@@ -381,44 +409,23 @@ impl<S> Lp<S> {
             }
             return;
         }
-        let lines = (which == 3 && k.on_fd3.is_some()) || (which == 1 && k.on_out_line.is_some());
-        if !lines {
+        let cb = if which == 3 { k.on_fd3.take() } else { k.on_out_line.take() };
+        let Some(mut cb) = cb else {
             k.out.extend_from_slice(data);
             return;
-        }
-        k.streams[idx].buf.extend_from_slice(data);
-        let mut cb = if which == 3 { k.on_fd3.take() } else { k.on_out_line.take() };
-        let max = k.out_line_max;
-        loop {
-            let line = {
-                let k = match self.kids.get_mut(&pid) {
-                    Some(k) => k,
-                    None => break,
-                };
-                let b = &mut k.streams[idx].buf;
-                match b.iter().position(|&c| c == b'\n') {
-                    Some(nl) => {
-                        let l: Vec<u8> = b.drain(..=nl).collect();
-                        l[..l.len() - 1].to_vec()
-                    }
-                    None => {
-                        if which == 1 && max > 0 && b.len() > max {
-                            b.clear();
-                        }
-                        break;
-                    }
-                }
-            };
-            if let Some(f) = cb.as_mut() {
-                f(s, self, &line);
-                self.turn(s);
-            }
-        }
+        };
+        let max = if which == 1 { k.out_line_max } else { 0 };
+        let mut lines = std::mem::take(&mut k.streams[idx].lines);
+        lines.feed(data, max, |line| {
+            cb(s, self, line);
+            self.turn(s);
+        });
         if let Some(k) = self.kids.get_mut(&pid) {
+            k.streams[idx].lines = lines;
             if which == 3 {
-                k.on_fd3 = cb;
+                k.on_fd3 = Some(cb);
             } else {
-                k.on_out_line = cb;
+                k.on_out_line = Some(cb);
             }
         }
     }
@@ -548,5 +555,18 @@ impl<S> Lp<S> {
 impl<S> Default for Lp<S> {
     fn default() -> Self {
         Lp::new()
+    }
+}
+
+#[test]
+fn line_limit_across_reads() {
+    let data = b"1234\n12345\n123456789tail\nok\n";
+    for size in 1..=data.len() {
+        let mut lines = Lines::default();
+        let mut seen = Vec::new();
+        for chunk in data.chunks(size) {
+            lines.feed(chunk, 4, |line| seen.push(line.to_vec()));
+        }
+        assert_eq!(seen, [b"1234".as_slice(), b"ok"], "read size {size}");
     }
 }

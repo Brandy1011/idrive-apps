@@ -2011,12 +2011,10 @@ bool Compositor::stale(const TargetSpec &spec) const
 {
     const int ti = slots_->index(spec.name);
     const Target &t = targets_[ti];
-    return (t.graph || t.file) && content(ti) != (t.file ? t.file_of : 0);
-}
-
-bool Compositor::outdated(const TargetSpec &spec) const
-{
-    const Target &t = targets_[slots_->index(spec.name)];
+    if (!t.graph && !t.file)
+        return false;
+    if (content(ti) != (t.file ? t.file_of : 0))
+        return true;
     auto s = scenes_.find(t.file_of);
     return t.file && s != scenes_.end() && s->second.serial != t.file_serial;
 }
@@ -3500,8 +3498,7 @@ LayerState Compositor::state(uint32_t id, std::string *reason) const
         const TargetStatus &ts = slots_->status(s.target);
         const Target &t = targets_[s.target];
         const bool loaded = t.file && t.file_of == id && t.file_serial == s.serial;
-        /* Where the service sees the renderer's subscriptions: once it has
-         * this scene (a file replaced in place is taken again). */
+        /* Where subscriptions are observable, wait for the renderer. */
         if (ts.state == TargetState::Shown && loaded && ts.rendering != Rendering::Checking)
             return LayerState::Shown;
         *reason = ts.state == TargetState::Shown && loaded

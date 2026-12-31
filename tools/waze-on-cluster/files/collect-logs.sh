@@ -137,18 +137,19 @@ if command -v journalctl >/dev/null 2>&1; then
     journalctl --list-boots --no-pager > "$DIR/boots.txt" 2>/dev/null
 fi
 
+# Only root and the provider can read /run/variant/kombi. The logs service
+# uses the coding from the root snapshot for both patchers.
+if [ "$(id -u 2>/dev/null)" = 0 ]; then
+    set -- --kombi "$ROOT/run/variant/kombi"
+else
+    set -- --coding-from "$SNAPSHOT/coding.txt"
+fi
 if [ -f "$HERE/carplay_patch.js" ]; then
-    "$NODE" "$HERE/carplay_patch.js" probe > "$DIR/carplay-probe.txt" 2>&1
+    "$NODE" "$HERE/carplay_patch.js" probe --target "$ROOT/usr/bin/carplay" "$@" > "$DIR/carplay-probe.txt" 2>&1
 fi
 AAPD=${WOC_AAPD:-/usr/bin/aapd}
 if [ -f "$HERE/aapd_patch.js" ]; then
-    if [ "$(id -u 2>/dev/null)" = 0 ]; then
-        "$NODE" "$HERE/aapd_patch.js" status --target "$AAPD" --kombi "$ROOT/run/variant/kombi" > "$DIR/aapd-status.txt" 2>&1
-    else
-        # /run/variant/kombi is root's and the provider's: the cluster as
-        # the root snapshot read it (coding.txt)
-        "$NODE" "$HERE/aapd_patch.js" status --target "$AAPD" --coding-from "$SNAPSHOT/coding.txt" > "$DIR/aapd-status.txt" 2>&1
-    fi
+    "$NODE" "$HERE/aapd_patch.js" status --target "$AAPD" "$@" > "$DIR/aapd-status.txt" 2>&1
     "$NODE" "$HERE/aapd_patch.js" probe --target "$AAPD" > "$DIR/aapd-probe.txt" 2>&1
 fi
 if [ -f "$HERE/logs_extra.js" ]; then

@@ -383,7 +383,8 @@ public:
     /* A scene file as the target's scene; 0 without a file or a hash for
      * each file. */
     uint32_t scene(const SceneOptions &so);
-    /* Another file for the scene, in place: its kept edits go. */
+    /* Another file for the scene: its kept edits go, and the target
+     * leaves its slot until the display has the new one. */
     void scene(uint32_t ref, const SceneOptions &so);
     /* Edit lines for a scene (PROTOCOL.md "edit"), separated by newlines;
      * kept by their key (edit_key), each replacing the kept line of its

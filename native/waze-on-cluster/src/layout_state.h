@@ -76,9 +76,11 @@ extern const char *const kViewSocket;
 extern const char *const kLayoutDir;
 extern const char *const kSessionFile;
 extern const char *const kLayoutRequest;
+extern const char *const kActiveFile;   /* the preload's last select result */
 /* aapd's session table and the select request it acts on. */
 extern const char *const kAaSessionFile;
 extern const char *const kAaRequest;
+extern const char *const kAaActiveFile;
 /* The user aapd runs as: its notices are Android Auto's. */
 extern const char *const kAapdUser;
 /* The installed layouts. */
@@ -189,6 +191,13 @@ public:
     /* The select request to write ("select <seq> <index>\n"), when one is
      * due; seq grows with each, from now_ms (monotonic). */
     bool request(int64_t now_ms, std::string *text);
+    /* brandy fork: the preload's answer to a select (carplay.active /
+     * aa.active: "active <seq> <index> <result>"), read by the daemon.
+     * A result of 0 for the area asked for is the only proof the phone
+     * took it where areas share a rect (this fork's woc/map and
+     * meridian_cluster/wide are both 1632x656+0+0, so a view notice
+     * cannot tell them apart and must not stop the re-ask). */
+    void select_result(int64_t seq, int index, int result);
     const LayoutServe &serve() const { return serve_; }
     /* One line for the diagnostics: the session's table, what is wanted,
      * the active area and what is served, the last notice. */
@@ -214,7 +223,12 @@ private:
     int requested_ = -1;           /* the index last asked for in this session */
     int reasked_ = -1;             /* the index asked again after a notice of another area, or -1 */
     int64_t request_seq_ = 0;
-    int64_t last_request_ms_ = -1; /* when select was last written (brandy fork: re-ask until active) */
+    int64_t last_request_ms_ = -1; /* when select was last written (brandy fork: re-ask until confirmed) */
+    int64_t want_seq_ = 0;         /* the first seq asked for requested_ this time */
+    int confirmed_ = -1;           /* the index a select result of 0 confirmed */
+    int64_t confirmed_seq_ = 0;
+    int unconfirmed_ = 0;          /* selects written since the last confirmation */
+    bool notice_ambiguous_ = false; /* the last notice's rect is several areas' */
     LayoutServe serve_;
 };
 

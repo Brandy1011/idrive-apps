@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## 0.11.8
+
+On iDrive 8, the map returns to the HUD, or to the middle of the cluster,
+after a list or another display from the steering wheel buttons closes.
+
+## 0.11.7
+
+With Hide BMW's turn box on, the box stays hidden when the renderer has to show
+the map again after the cluster hid it.
+
+## 0.11.6
+
+On iDrive 7, road and background colours stay steady as the cluster map
+moves. Fine detail returns when the map settles.
+
+## 0.11.5
+
+- Keep a single set of gauges when the example reconnects during startup.
+
+## 0.11.4
+
+Replacing a scene on iDrive 7 avoids an extra two-second pause on the cluster.
+
 ## 0.11.3
 
 Recover from a failed overlay and keep other layers visible when an app sends an invalid frame or display setting.

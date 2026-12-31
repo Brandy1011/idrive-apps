@@ -83,17 +83,16 @@
  *            unrecognised, like another edit's site that reads as neither.
  *
  * A build that reads the cluster display from carplay.conf (carplay
- * 23.12.3, iDrive 8, PATCH.md "carplay.conf") is patched with the variant
- * alone: it has no sink, resolution, map URL or ShowUI URL site, and needs
- * no self-start. Its cluster is an IC box, which BMW's own HMI asks for the
+ * 23.12.3, iDrive 8, PATCH.md "carplay.conf") uses either the variant
+ * or the alternate-display check. It has no sink, resolution, map URL or
+ * ShowUI URL site, and needs no self-start. Its cluster is an IC box, which BMW's own HMI asks for the
  * stream on and which decodes and draws it, at the size and layout it asks
  * for, as on BMW's own IC-box cars. It plans the high panel in the avb mode
  * with the build's own geometry only.
  *
  * The sites are found in each build by carplay_locate.js; a build where one
  * of the first four is not found, or reads as neither stock nor this patch,
- * is refused. Any build whose sites are all found and verified is planned:
- * no list of builds decides it.
+ * is refused.
  * The edits are applied in carplay's memory (PATCH.md "In memory"): `plan`
  * reads the stock file, runs every check (the head unit, the coding, the
  * locator) and writes the plan libwocpatch.so applies;
@@ -106,7 +105,7 @@
  * Node 8.16.2 on the unit, no dependencies.
  *
  *   carplay_patch.js status  [--target <file>] [--kombi <dir>]   (its report: line, patch_report.js)
- *   carplay_patch.js probe   [<file>]
+ *   carplay_patch.js probe   [<file>] [--kombi <dir> | --coding-from <file>]
  *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
  *   carplay_patch.js overlay --plan <file> [--target <file>]
  *   carplay_patch.js revert  [--target <file>] [--yes] [--drop-backup]
@@ -210,7 +209,18 @@ function hex(n) { return '0x' + n.toString(16); }
 /* The cluster coding, read and judged by coding.js (readSettled: {kombi}
  * or {err}), and why the patch cannot work with it (null when it can). */
 var coding = require('./coding.js');
-var codingRefusal = coding.codingRefusal;
+
+function alternateDisplay(c, cd) {
+    if (cd.kombi !== 'ic_box_high' || headUnit.generation() !== 8) return null;
+    return c.loc.alternate || { ok: false, reason: c.reason || displayRefusal(c) };
+}
+
+/* MOV EAX,1 and two NOPs preserve the hardware comparison's flags. */
+function alternateImage(buf, display) {
+    var out = Buffer.from(buf);
+    out.write('b8010000009090', display.site, 'hex');
+    return out;
+}
 
 /* The record of a patch has run healthy on this car: a patch record saying
  * proven without trial (the watcher's, or one written before trial
@@ -441,8 +451,12 @@ function header(target, buf, c) {
 }
 
 /* The build's patch state for the usage statistics (patch_report.js):
- * every edit classify reads, the first four required. */
-function reportOf(buf, c) {
+ * coding 9 uses its own edit in place of the variant table. */
+function reportOf(buf, c, alternate) {
+    if (alternate) {
+        var why = alternate.reason || displayRefusal(c) || unrecognised(c)[0];
+        return report.entry('carplay', c.loc, sha256(buf), [why ? ['alternate', 'refused', why] : ['alternate', 'applied']], !why);
+    }
     var refusal = displayRefusal(c);
     var names = c.ok ? Object.keys(c).filter(function (k) { return c[k] && typeof c[k].state === 'string'; }) : EDITS;
     return report.entry('carplay', c.loc, sha256(buf), names.map(function (e) {
@@ -476,7 +490,9 @@ function displayRefusal(c) {
 function cmdStatus(target, kombiDir) {
     var buf = readTarget(target), c = classifyInstalled(buf), cd = coding.readSettled(kombiDir);
     header(target, buf, c);
-    line('report', JSON.stringify(reportOf(buf, c)));
+    var alternate = alternateDisplay(c, cd);
+    line('report', JSON.stringify(reportOf(buf, c, alternate)));
+    if (alternate && alternate.ok) line('alternate', 'ORIGINAL');
     line('coding', coding.statusText(cd));
     var p;
     try { p = restorePlan(target, buf, c); } catch (e) { p = { err: e.message }; }
@@ -509,7 +525,7 @@ function cmdStatus(target, kombiDir) {
 
 /* Where each edit sits and how it reads, and whether the patcher can patch
  * this build. Read-only. */
-function cmdProbe(target) {
+function cmdProbe(target, kombiDir, codingFrom) {
     var buf = readTarget(target), c = classifyInstalled(buf), loc = c.loc;
     header(target, buf, c);
     if (!c.ok) { line('patchable', 'no — ' + c.reason); return; }
@@ -532,6 +548,12 @@ function cmdProbe(target) {
     EDITS.concat(OPTIONAL).forEach(function (e) { line(e, (at[e] || '') + describe(e, c[e])); });
     var bad = unrecognised(c), refusal = displayRefusal(c);
     if (refusal) bad.unshift(refusal);
+    if (loc.alternate) {
+        line('alternate', loc.alternate.ok ? 'load ' + hex(loc.alternate.site) : loc.alternate.reason);
+        var cd = codingFrom ? coding.readStatusFile(codingFrom) : coding.readSettled(kombiDir);
+        if (cd.err) bad.unshift('unreadable iDrive 8 cluster coding');
+        else if (!loc.alternate.ok && alternateDisplay(c, cd)) bad.unshift(loc.alternate.reason);
+    }
     line('patchable', bad.length ? 'no — ' + bad.join('; ') : 'yes');
 }
 
@@ -872,7 +894,9 @@ function regionNames(c) {
  * check tells a process running another mode's sink apart). Each region
  * lies in one file-backed PT_LOAD part. { text, edits (the regions that
  * change) } or { err }. */
-function planText(buf, out, c) { return planOf(buf, out, regions(c), regionNames(c), c.loc.buildId); }
+function planText(buf, c, e) {
+    return planOf(buf, e.out, e.regions || regions(c), e.names || regionNames(c), c.loc.buildId);
+}
 
 /* The plan of the edit regions rs ([[offset, length]], named by `names`)
  * between `buf` and its edited image `out`, for the build `id` (aapd's
@@ -944,7 +968,7 @@ function overlay(buf, text) {
 /* `plan`: the patch, as a plan for libwocpatch.so, made from
  * the file on disk, which must be the pristine build (it is what the
  * process maps) and stays as it is. Checks: the head unit, the coding
- * (high_4_1, assumed for unreadable coding only on iDrive 7), the locator:
+ * (unreadable coding assumes high_4_1 only on iDrive 7), the locator:
  * every edit site found and verified. --unproven, which earlier releases
  * pass, changes nothing. Writes the plan to `outFile` by rename and prints
  * one JSON line: build, version, sha256, size, edits, coding ('ok',
@@ -956,9 +980,12 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     if (hu) die('refusing: ' + hu);
     if (!outFile) die('plan needs --out <file>');
     if (panel !== 'high' && panel !== 'mid') die('--panel must be high or mid');
-    var cd = coding.readSettled(kombiDir), codingBad = codingRefusal(cd);
+    var cd = coding.readSettled(kombiDir), buf = readTarget(target);
+    var c = classifyInstalled(buf), display = alternateDisplay(c, cd);
+    var alternate = display && display.ok;
+    var codingBad = !alternate && coding.codingRefusal(cd);
     if (codingBad) die('refusing: ' + codingBad);
-    var buf = readTarget(target), c = classifyInstalled(buf), bad = unrecognised(c), config = c.ok && c.loc.config;
+    var bad = unrecognised(c), config = c.ok && c.loc.config;
     var refusal = displayRefusal(c);
     if (refusal) die('refusing: ' + refusal);
     if (config && cd.err) die('refusing: unreadable iDrive 8 cluster coding');
@@ -972,9 +999,11 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     if (why) die('in memory needs the pristine build on disk: ' + why);
     /* the default safe area for what the plan asks the phone for */
     var wantRes = config ? null : resFor(panel, res, safe, c.showui.state !== 'absent');
-    var e = edited(buf, c, buf, panel, sinkUrl, wantRes);
+    var e = alternate ? { out: alternateImage(buf, display), regions: [[display.site, display.len]], names: ['alternate'],
+                          writes: { mapurl: false, showui: false, fps: false } }
+        : edited(buf, c, buf, panel, sinkUrl, wantRes);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
-    var p = planText(buf, e.out, c);
+    var p = planText(buf, c, e);
     if (p.err) die('refusing: ' + p.err);
     var view = config ? { why: 'cluster' } : viewLine();
     if (view.line) p.text = p.text.replace(/\nend (\d+)\n$/, '\n' + view.line + '\nend $1\n');
@@ -1039,9 +1068,18 @@ function cmdOverlay(target, planFile) {
     try { text = fs.readFileSync(planFile, 'utf8'); } catch (e) { line('overlay', 'NO — ' + e.message); return; }
     var o = overlay(buf, text);
     if (o.err) { line('overlay', 'NO — ' + o.err); return; }
-    var c = classify(o.buf);
+    var alternate = o.edits.indexOf('alternate') >= 0;
+    var c = classify(alternate ? buf : o.buf);
     if (!c.ok) { line('overlay', 'NO — ' + c.reason); return; }
     EDITS.concat(OPTIONAL).forEach(function (e) { line(e, describe(e, c[e])); });
+    if (alternate) {
+        var display = c.loc.alternate;
+        if (!display || !display.ok || !o.buf.equals(alternateImage(buf, display))) {
+            line('overlay', 'NO — alternate display: unexpected CarPlay image or edit');
+            return;
+        }
+        line('alternate', 'PATCHED -> IC_HIGH');
+    }
     line('edits', o.edits.join(' '));
     line('overlay', 'ok');
 }
@@ -1064,6 +1102,7 @@ function parseArgs(argv) {
         else if (t === '--unproven') a.unproven = true;
         else if (t === '--target') a.target = argv[++i];
         else if (t === '--kombi') a.kombi = argv[++i];
+        else if (t === '--coding-from') a.codingFrom = argv[++i];
         else if (t === '--coding') i++;
         else if (t === '--panel') a.panel = argv[++i];
         else if (t === '--out') a.out = argv[++i];
@@ -1087,12 +1126,12 @@ function main() {
     var cmd = a._[0];
     var target = a.target || '/usr/bin/carplay';
     if (cmd === 'status') { cmdStatus(target, a.kombi); line('end', 'complete'); }
-    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay');
+    else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay', a.kombi, a.codingFrom);
     else if (cmd === 'revert') cmdRevert(target, a.yes, a.force, a.dropBackup);
     else if (cmd === 'verify') cmdVerify(target);
     else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out);
     else if (cmd === 'overlay') { cmdOverlay(target, a.plan); line('end', 'complete'); }
-    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
+    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir> | --coding-from <file>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
 }
 
 /* Whether target holds a change besides our edits, against its original

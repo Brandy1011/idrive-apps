@@ -11,8 +11,9 @@
  *   whole atlas when most do, in place with setData;
  * - fast motion whose exact write the byte budget cannot cover at once goes
  *   as 4x4 colour blocks into one of two persistent RGBA8 buffers drawn by a
- *   second quad (block_pack.h), and the exact atlas comes back with the next
- *   update the budget covers, or kRefineMs after the last packed one; with
+ *   second quad (block_pack.h). A 1088x480 map with map_updates keeps the
+ *   packed picture through a pan, until kRefineMs without a large change.
+ *   Other videos can return to the atlas on the next affordable update. With
  *   always_packed the atlas is never written or shown: each update is
  *   planned as an exact one would be (the noise filter, settle time and
  *   tiles), and only the 4x4 blocks in its tiles that pack otherwise than
@@ -260,6 +261,7 @@ private:
         Kind kind = Kind::None;
         bool fresh = false, whole = false, refine = false, was_shown = false, was_parked = false;
         bool settle_only = false;
+        bool small_motion = false;   /* a packed update that leaves the refinement deadline in place */
         bool packed = false;   /* an exact plan written as packed blocks (always_packed) */
         int next_bank = 0;
         size_t raw = 0, accepted = 0;

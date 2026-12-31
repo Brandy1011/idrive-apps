@@ -1686,10 +1686,12 @@ function retryPlan(name, cb, waitMs, planMs, anyCoding, counter) {
             if (err) {
                 log(name + ': planning failed again: ' + err.message + '; ' + name + ' runs as it ships');
                 if (err.refused) { try { inmem.remove(name); } catch (e) {} }
-                else { try { inmem.planFailed(name, cur.args || [], err.message, true); } catch (e) {} }
+                else { try { inmem.planFailed(name, cur.args || [], err.message, true, cur.previousPlanSha256); } catch (e) {} }
             } else {
                 log(name + ': in-memory patch planned (' + r.edits.join(', ') + ')');
-                (counter || new Recovery({ target: TARGETS[name] })).resetCount();
+                /* Late coding can rebuild the very plan whose last boot
+                 * still has to be counted. */
+                if (r.planSha256 !== cur.previousPlanSha256) (counter || new Recovery({ target: TARGETS[name] })).resetCount();
             }
             cb(!err);
         });
@@ -1708,16 +1710,15 @@ function codingMoved(name, cb) {
     function usable(r) { return !!r && r.enabled === true && !r.needsPlan && inmem.describes(name, r); }
     var rec = inmem.readRecord(name);
     if (!usable(rec)) { cb(false); return; }
-    var coding = require('./coding.js'), was = typeof rec.coding === 'number' ? rec.coding : 7;
+    var coding = require('./coding.js'), wasName = coding.plannedFor(rec);
     coding.settled(undefined, function (cd) {
         var cur = inmem.readRecord(name);
-        if ((cd.err ? headUnit.generation() !== 8 : coding.NUMBER[cd.kombi] === was) || !usable(cur) || cur.planSha256 !== rec.planSha256) { cb(false); return; }
+        if ((cd.err ? headUnit.generation() !== 8 : cd.kombi === wasName) || !usable(cur) || cur.planSha256 !== rec.planSha256) { cb(false); return; }
         if (cd.err) cd = { kombi: 'unreadable' };
-        var wasName = Object.keys(coding.NUMBER).filter(function (n) { return coding.NUMBER[n] === was; })[0] || 'KI_KOMBI_VARIANT ' + was;
         log(name + ': the patch was planned for ' + wasName + ' and the car reads ' + cd.kombi + ': planned again for it');
         try {
             inmem.disarm(name);
-            inmem.planFailed(name, rec.args || [], 'planned for ' + wasName + ', the car reads ' + cd.kombi);
+            inmem.planFailed(name, rec.args || [], 'planned for ' + wasName + ', the car reads ' + cd.kombi, false, cur.planSha256);
         } catch (e) { log(name + ': ' + e.message); cb(false); return; }
         cb(true);
     });

@@ -31,7 +31,7 @@ available. Try starting a route if the app sends no map while idle.
 The app listens automatically, including after reconnecting.
 
 - **Built in** means BMW already offers a cluster display. Leave it as is.
-- On cars with cluster coding 7 and a compatible CarPlay build,
+- On cars with cluster coding 7 or 9 and a compatible CarPlay build,
   **Patched** means the phone can be offered a display. The cluster still
   needs to request and decode it. This is experimental.
 - **Waiting for the phone** means there is no live map stream. Select
@@ -252,6 +252,7 @@ disconnected to keep the private download address out of the image.
 | General and display selection | ![](docs/id8-main-general.png) |
 | HUD size at 75% | ![](docs/id8-main-hud.png) |
 | CarPlay and Android Auto on a cluster with built-in support | ![](docs/id8-main-carplay.png) |
+| CarPlay with the high cluster display patch | ![](docs/id8-main-carplay-patched.png) |
 | Logs | ![](docs/id8-logs-page.png) |
 
 ### iDrive 7 settings previews

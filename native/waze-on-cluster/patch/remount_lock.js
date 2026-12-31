@@ -8,8 +8,9 @@
  * read-only, which would fail the write and could leave / writable.
  *
  * The lock is a file created with O_EXCL in the socket directory (tmpfs,
- * cleared each boot). A lock older than STALE_MS is taken as abandoned by a
- * killed holder and broken. Every writer gives up without it: a patchd change
+ * cleared each boot). A live holder keeps it regardless of age. A dead or
+ * reused PID is stale immediately. STALE_MS applies only when no positive
+ * PID can be parsed. Every writer gives up without it: a patchd change
  * or hook waits a bounded time, then writes nothing and reports it; recovery
  * yields: its restore reports a failure and keeps the counter, so the next boot
  * retries.

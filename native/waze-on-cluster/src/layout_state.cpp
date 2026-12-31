@@ -23,8 +23,10 @@ const char *const kViewSocket = "/run/waze-on-cluster/view.sock";
 const char *const kLayoutDir = "/run/waze-on-cluster/layouts";
 const char *const kSessionFile = "/run/waze-on-cluster/layouts/carplay.session";
 const char *const kLayoutRequest = "/run/waze-on-cluster/layouts/request";
+const char *const kActiveFile = "/run/waze-on-cluster/layouts/carplay.active";
 const char *const kAaSessionFile = "/run/waze-on-cluster/layouts/aa.session";
 const char *const kAaRequest = "/run/waze-on-cluster/layouts/aa.request";
+const char *const kAaActiveFile = "/run/waze-on-cluster/layouts/aa.active";
 const char *const kAapdUser = "cia_13006";
 const char *const kCatalogueFile = "/var/opt/waze-on-cluster/layouts";
 const char *const kMapLayout = "woc/map";
@@ -262,6 +264,10 @@ void LayoutState::set_session(const LayoutSession &s, int64_t written_ms)
     have_notice_ = false;
     requested_ = -1;
     reasked_ = -1;
+    confirmed_ = -1;
+    confirmed_seq_ = 0;
+    unconfirmed_ = 0;
+    notice_ambiguous_ = false;
     active_ = -1;
     if (s.declared) {
         /* the phone starts at the session's first area */
@@ -301,12 +307,13 @@ const char *LayoutState::notice(const ViewNotice &n)
         return "older than the last notice";
     /* areas of one rect (another safe area): the one asked for, else the
      * one serving what is wanted, else the first */
-    int found = -1, best = 99;
+    int found = -1, best = 99, matches = 0;
     const int own = area_of(desired_);
     for (size_t i = 0; i < session_.areas.size(); i++) {
         const LayoutArea &a = session_.areas[i];
         if (a.w != n.w || a.h != n.h || a.x != n.x || a.y != n.y)
             continue;
+        matches++;
         const int rank = (int)a.index == requested_                                    ? 0
                          : (int)i == own                                               ? 1
                          : a.serves(kPanelLayout) && own < 0 && in_catalogue(desired_) ? 2
@@ -321,6 +328,7 @@ const char *LayoutState::notice(const ViewNotice &n)
         return "no area of the session has its rect";
     have_notice_ = true;
     last_notice_ = n;
+    notice_ambiguous_ = matches > 1;
     active_ = found;
     /* the phone on another area than the one asked for (a new connection
      * starts at the first): asked again, once until it is on it */
@@ -349,20 +357,48 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
         want = 0;
     const int index = (int)session_.areas[(size_t)want].index;
     /* brandy fork: a select written before the phone/preload is ready at
-     * head-unit start is lost and the stream stays at woc/map 1088x480
-     * until the phone reconnects. Re-ask every 2 s until the active area
-     * is the one asked for, so startup races self-heal. */
+     * head-unit start is lost and the stream stays on the first area
+     * until the phone reconnects (the map small after a restart, big
+     * again only after reconnecting). Re-ask until the preload confirms
+     * the select took (select_result), or an unambiguous notice shows
+     * the phone on the area asked for: this fork's woc/map and
+     * meridian_cluster/wide share the 1632x656+0+0 rect, so their
+     * notices are ambiguous and prove nothing -- ranking such a notice
+     * to the area asked for used to stop the re-ask after one lost
+     * select. Every 2 s at first, then every 30 s, so a phone that
+     * keeps refusing is not spammed but a late-ready one still heals. */
     const bool active_is_want = active_ >= 0 && (size_t)active_ < session_.areas.size() &&
                                 (int)session_.areas[(size_t)active_].index == index;
-    if (index == requested_ && (active_is_want || now_ms - last_request_ms_ < 2000))
+    const bool confirmed = index == requested_ &&
+                           ((confirmed_ == index && confirmed_seq_ >= want_seq_) ||
+                            (active_is_want && have_notice_ && !notice_ambiguous_));
+    if (index == requested_ && (confirmed || now_ms - last_request_ms_ < (unconfirmed_ < 30 ? 2000 : 30000)))
         return false;
+    if (index != requested_)
+        unconfirmed_ = 0;
+    unconfirmed_++;
     last_request_ms_ = now_ms;
     if (index != reasked_)
         reasked_ = -1;   /* another area: asked again after a notice of another, too */
+    if (index != requested_)
+        want_seq_ = std::max(now_ms, request_seq_ + 1);
     requested_ = index;
     request_seq_ = std::max(now_ms, request_seq_ + 1);
     *text = "select " + std::to_string(request_seq_) + " " + std::to_string(index) + "\n";
     return true;
+}
+
+void LayoutState::select_result(int64_t seq, int index, int result)
+{
+    if (index != requested_ || seq < want_seq_)
+        return;   /* another area's, or a select from before this ask */
+    if (result == 0) {
+        confirmed_ = index;
+        confirmed_seq_ = seq;
+        unconfirmed_ = 0;
+    } else if (confirmed_ == index) {
+        confirmed_ = -1;   /* taken before, refused now: ask again */
+    }
 }
 
 int LayoutState::area_of(const std::string &id) const

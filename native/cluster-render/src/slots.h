@@ -38,7 +38,8 @@
  *   (Port::take_over), at most once per kTakeOverMs[] step: 1.5 s apart
  *   four times, then 10 s, then every 30 s, the count starting over once
  *   the target has been shown kTakeOverSettleMs, or when it is released
- *   (a hold's only after kTakeOverSettleMs shown). The KOMBI shows ours
+ *   (a hold's only after kTakeOverSettleMs shown; a release for a scene
+ *   file change keeps it). The KOMBI shows ours
  *   when the HMI's map is not mapped again first, a race lost about 30% of
  *   the time (VERIFIED on the car); the HMI maps its content again, parked
  *   behind ours, so it comes back when ours goes.
@@ -121,13 +122,10 @@
  *   and flushes nothing. The scene goes only when another target needs its
  *   scene id: two targets with one scene id cannot both be requested (the
  *   second waits until the first is released), and the second's request
- *   takes the first's scene down before it publishes its own. A scene the
- *   scenes report stale (a scene file came or went) is unpublished: a
- *   requested target that is wanted is released first and asked for again,
- *   one not wanted keeps it until its release (the linger). A requested
- *   target whose scene is outdated (its file replaced) keeps its slot: its
- *   scene is unpublished and published again at once, and the renderer's
- *   subscription is awaited as after a showing (rendering, below).
+ *   takes the first's scene down before it publishes its own. A scene file arriving,
+ *   leaving or being replaced makes the publication stale. A wanted
+ *   target releases its slot and requests the new scene once the release
+ *   settles. An unwanted target keeps its scene through the linger.
  * - Fallback: a target with TargetSpec::fallback_scene_id (the panel) goes
  *   over to the fallback id, logged, until the service restarts, when the
  *   display refuses its scene id as unknown (Refusal::UnknownContent). Its
@@ -223,8 +221,8 @@
  *   (the map) whose slot lists it is unmapped, kept fetched, and mapped
  *   again once its row is reported unmapped (reshow()): the KOMBI sets the
  *   node visible again with that map. One failed fetch makes one reshow at
- *   most. A guide hold following the map is released meanwhile and taken
- *   up again once the map is shown.
+ *   most. A guide hold following the map stays held meanwhile (reshowing):
+ *   released, the stock HMI's turn box would show until it was back.
  * - Alternate slot: a target with TargetSpec::alt_slot (the HUD with
  *   hud_slot = auto, holds.h) moves there for the rest of the process, at
  *   alt_width x alt_height and giving way to alt_yield_slots, once the slot
@@ -471,14 +469,8 @@ public:
     /* The display took t's published scene again (parked or shown): the
      * renderer that subscribed to it at the fetch got it whole. */
     virtual void resent(const TargetSpec &, int64_t) {}
-    /* t's published scene is not the one its content needs any more (a
-     * scene file came or went, compositor.h): the slot manager takes it
-     * down and publishes it again, at once while the target is wanted or
-     * not requested, else once it is released. */
+    /* A scene file arrived, left or changed since publication. */
     virtual bool stale(const TargetSpec &) const { return false; }
-    /* t's published scene is of a file since replaced: published again in
-     * place, the target not released (republish()). */
-    virtual bool outdated(const TargetSpec &) const { return false; }
 };
 
 enum class TargetState { Idle, Acquiring, Parked, Shown, Lingering, Waiting, Unavailable, Loading, Loaded };
@@ -520,8 +512,8 @@ public:
     static const int64_t kVerdictMs = 1000;
     /* Take-overs of the stock HMI's content: the gap after each, the last
      * for every later one. The count starts over once the target has been
-     * shown kTakeOverSettleMs, or when it is released (not a hold); the
-     * first gap is then the least to the next. */
+     * shown kTakeOverSettleMs, or when it is released (not a hold, nor for
+     * a scene file change); the first gap is then the least to the next. */
     static const int64_t kTakeOverMs[6];
     static const int64_t kTakeOverSettleMs = 10000;
     /* A report of a disabled slot holds its targets' requests this long at
@@ -582,7 +574,8 @@ public:
     void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false,
               bool remember = false);
     /* After the compositor's wants: each hold is wanted, contending, exactly
-     * while the target it follows is shown and its wanting layers let it
+     * while the target it follows is shown (or, once requested, being shown
+     * again: reshowing) and its wanting layers let it
      * hold (none has guide_hold false), one of take_over_contents is mapped
      * in its slot (shown or parked; while it is requested, also within
      * kNotMappedMs of the last pass that saw one: a take-over's unmap and
@@ -682,6 +675,15 @@ public:
     /* Its scene is kept fetched through a lock, or mapped again after one:
      * the scene shows its last flush. */
     bool kept(int target) const { return t_[target].kept || (t_[target].remap && !t_[target].from_load); }
+    /* A wanted target reshow() took out of its slot, until the display
+     * answers its map. Loaded for a preload layer, a target comes the same
+     * way, but never with its hold requested. */
+    bool reshowing(int target) const
+    {
+        const Target &t = t_[target];
+        return t.wanted && ((t.status.state == TargetState::Loaded && t.reshow) ||
+                            (t.status.state == TargetState::Acquiring && t.from_load));
+    }
     /* True when the target's scene is published, requested or warm. */
     bool published(int target) const { return t_[target].scene; }
     /* The rendering state and its evidence; empty: none. */
@@ -788,8 +790,9 @@ private:
         uint64_t verdict_seq = 0;
         int64_t lost_ms = 0;
         /* The display last removed the shown scene then (-1: not since it
-         * was last shown or released), and fetch failures since, asked
-         * again after kNotReadyRetryMs. */
+         * was last shown or released, a release for a scene file change
+         * aside), and fetch failures since, asked again after
+         * kNotReadyRetryMs. */
         int64_t removed_ms = -1;
         int not_ready = 0;
         /* Waiting on the ladder: the table has since reported the slot
@@ -912,9 +915,6 @@ private:
     bool lock_trusted(int i, int64_t now_ms) const;
     void take_down(int i, int64_t now_ms);
     void drop_scene(int i);
-    /* A requested target's scene unpublished and published again, the
-     * target kept requested; refused, it waits on the ladder. */
-    void republish(int i, int64_t now_ms);
     /* The last release of the target's scene id is confirmed by the display
      * and its renderer has unsubscribed, or neither is awaited any longer. */
     bool settled(int i, int64_t now_ms) const;

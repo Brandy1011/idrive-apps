@@ -335,7 +335,7 @@ test-preload:
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s -j$(JOBS) BUILD=$(BUILD)/x86 CR=/cr test-preload-in-docker
 
-PRELOAD_FIXTURES = target libthread.so libfstatfail.so ifstream libcinemo.so guide libkfcinemo.so bare/libkfcinemo.so libkfloop.so \
+PRELOAD_FIXTURES = target libthread.so libthreadfail.so libfstatfail.so ifstream libcinemo.so guide libkfcinemo.so bare/libkfcinemo.so libkfloop.so \
     keyframe liblaycinemo.so layouts libaalcinemo.so aal libvsomeip-standin.so someip libcinemocp.so view view-kf
 test-preload-in-docker: $(BUILD)/preload/libwocpatch.so $(BUILD)/preload/libwocpatch-crash.so \
     $(addprefix $(BUILD)/preload/,$(PRELOAD_FIXTURES))
@@ -348,6 +348,10 @@ $(BUILD)/preload/target: preload/test/target.c Makefile
 $(BUILD)/preload/libthread.so: preload/test/thread.c Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $< -lpthread
+
+$(BUILD)/preload/libthreadfail.so: preload/test/threadfail.c Makefile
+	@mkdir -p $(@D)
+	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $<
 
 $(BUILD)/preload/libfstatfail.so: preload/test/fstatfail.c Makefile
 	@mkdir -p $(@D)
