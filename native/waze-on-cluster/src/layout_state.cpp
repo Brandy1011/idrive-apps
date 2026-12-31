@@ -463,7 +463,20 @@ void LayoutState::update(int64_t notice_ms)
         } else {
             s.id = a.ids[0];
         }
-        if (s.id == kMapLayout || s.id == kPhoneLayout) {
+        if (s.id == kMapLayout && s.crop.crop.w == 1632 && s.crop.crop.h == 656) {
+            /* brandy fork: the patch advertises woc/map itself at
+             * 1632x656 (carplay_patch RES_DEFAULT), but tex_size stayed
+             * the stock map area's 1088x480, so whenever the phone was
+             * on woc/map rather than a host's wide layout the picture
+             * was scaled down to 1088x480 and shown small. Serve it at
+             * the size the phone already draws, as a wide layout is
+             * served; the decoder's layout path already makes pictures
+             * of this size. Other crops (Android Auto's, stock
+             * geometry) keep the texture size below. */
+            s.crop.out_w = s.crop.crop.w;
+            s.crop.out_h = s.crop.crop.h;
+            s.crop.hud = hud_part(a.w, a.h, a.safe, map_w_, map_h_);
+        } else if (s.id == kMapLayout || s.id == kPhoneLayout) {
             s.crop.out_w = map_w_;
             s.crop.out_h = map_h_;
         } else if (from_panel) {

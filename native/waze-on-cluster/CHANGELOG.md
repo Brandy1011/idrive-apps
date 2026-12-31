@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Fork: woc/map advertised at 1632x656 is now served at that size instead of
+being scaled down to the 1088x480 texture; the Meridian theme's wide layout
+(meridian_tc/wide) gets the phone's full page again.
+
 ## 0.21.8
 
 On iDrive 8, install the Cluster renderer update too: the map returns to the

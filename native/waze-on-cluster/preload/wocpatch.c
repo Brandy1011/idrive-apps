@@ -2022,12 +2022,16 @@ static const char lay_phone[] = "woc/phone";
  * (800x520@416,72, clear of Meridian's gauges), instead of the map alone.
  * ids is a comma-separated list of the layouts sharing one area. */
 static int lay_phone_area(const char *ids) {
-    static const char wide[] = "meridian_cluster/wide";
-    size_t n = strlen(wide);
+    /* the theme's app id is meridian_tc in this fork; meridian_cluster
+     * was its upstream name, kept so an older install still matches */
+    static const char *const wide[] = { "meridian_tc/wide", "meridian_cluster/wide" };
     const char *p = ids;
     if (!strcmp(ids, lay_phone)) return 1;
     while (p) {
-        if (!strncmp(p, wide, n) && (p[n] == 0 || p[n] == ',')) return 1;
+        for (size_t i = 0; i < sizeof wide / sizeof *wide; i++) {
+            size_t n = strlen(wide[i]);
+            if (!strncmp(p, wide[i], n) && (p[n] == 0 || p[n] == ',')) return 1;
+        }
         p = strchr(p, ',');
         if (p) p++;
     }
