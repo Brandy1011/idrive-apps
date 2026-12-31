@@ -2016,26 +2016,14 @@ static char lay_fell_said[24];            /* lay_fell as the session file says i
 static char lay_refused_gen[24];          /* a catalogue the phone or Cinemo refused */
 static int lay_builtins_refused, lay_cinemo_refused, lay_phone_refused;
 static const char lay_phone[] = "woc/phone";
-/* brandy fork: Meridian's hosted wide layout also gets the phone's full
- * page (ShowUI ?showETA=yes), so the map stream itself carries the phone
- * app's own turn card, lanes and ETA inside the layout's safe area
- * (800x520@416,72, clear of Meridian's gauges), instead of the map alone.
- * ids is a comma-separated list of the layouts sharing one area. */
+/* Only woc/phone gets the phone's full page (ShowUI ?showETA=yes: its own
+ * turn card, lanes and ETA). Meridian's hosted wide layout
+ * (meridian_tc/wide) gets the map alone: the theme draws the turn card
+ * and arrival time itself at the top right, so the map stream must not
+ * carry them too (313596d1 gave wide the full page; that duplicated the
+ * card and kept the route narrow inside the safe area). */
 static int lay_phone_area(const char *ids) {
-    /* the theme's app id is meridian_tc in this fork; meridian_cluster
-     * was its upstream name, kept so an older install still matches */
-    static const char *const wide[] = { "meridian_tc/wide", "meridian_cluster/wide" };
-    const char *p = ids;
-    if (!strcmp(ids, lay_phone)) return 1;
-    while (p) {
-        for (size_t i = 0; i < sizeof wide / sizeof *wide; i++) {
-            size_t n = strlen(wide[i]);
-            if (!strncmp(p, wide[i], n) && (p[n] == 0 || p[n] == ',')) return 1;
-        }
-        p = strchr(p, ',');
-        if (p) p++;
-    }
-    return 0;
+    return !strcmp(ids, lay_phone);
 }
 static void *lay_info, *lay_self;         /* carplay's last info and object */
 static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_main, lay_main_bad;
