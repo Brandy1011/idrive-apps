@@ -2023,8 +2023,20 @@ static const char lay_phone[] = "woc/phone";
  * meridian_tc/wide_eta (card off) gets the full page, so the map stream
  * carries its own turn card and arrival time instead. */
 static int lay_phone_area(const char *ids) {
-    return !strcmp(ids, lay_phone) || !strcmp(ids, "meridian_tc/wide_eta") ||
-           !strcmp(ids, "meridian_cluster/wide_eta");
+    /* ids is comma-joined when layouts share one area's geometry, so
+     * match whole comma-separated tokens, never the joined string. */
+    static const char *phone_ids[] = { lay_phone, "meridian_tc/wide_eta",
+                                       "meridian_cluster/wide_eta" };
+    for (const char *p = ids;; p++) {
+        if (*p == ',' || !*p) {
+            size_t len = (size_t)(p - ids);
+            for (size_t i = 0; i < sizeof phone_ids / sizeof phone_ids[0]; i++)
+                if (strlen(phone_ids[i]) == len && !strncmp(ids, phone_ids[i], len))
+                    return 1;
+            if (!*p) return 0;
+            ids = p + 1;
+        }
+    }
 }
 static void *lay_info, *lay_self;         /* carplay's last info and object */
 static int lay_ino = -1, lay_wd_run = -1, lay_wd_view = -1, lay_wd_cat = -1, lay_main, lay_main_bad;
