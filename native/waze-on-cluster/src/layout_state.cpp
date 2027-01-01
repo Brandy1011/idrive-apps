@@ -464,10 +464,10 @@ void LayoutState::update(int64_t notice_ms)
             s.id = a.ids[0];
         }
         const CatalogueLayout *want = in_catalogue(desired_);
-        if (s.crop.crop.w == 1632 && s.crop.crop.h == 656 &&
+        if ((s.crop.crop.w > map_w_ || s.crop.crop.h > map_h_) &&
             (s.id == kMapLayout || s.id == kPhoneLayout)) {
             /* brandy fork: the patch advertises woc/map itself at
-             * 1632x656 (carplay_patch RES_DEFAULT), but tex_size stayed
+             * RES_DEFAULT (1920x684), but tex_size stayed
              * the stock map area's 1088x480, so whenever the phone was
              * on woc/map (or woc/phone, whose area is the same rect)
              * rather than a host's wide layout the picture was scaled
@@ -478,23 +478,23 @@ void LayoutState::update(int64_t notice_ms)
             s.crop.out_w = s.crop.crop.w;
             s.crop.out_h = s.crop.crop.h;
             s.crop.hud = hud_part(a.w, a.h, a.safe, map_w_, map_h_);
-        } else if (((want && want->w == 1632 && want->h == 656) ||
+        } else if ((want ||
                     desired_ == "meridian_tc/wide" ||
                     desired_ == "meridian_tc/wide_eta") &&
                    (s.id == kMapLayout || s.id == kPhoneLayout)) {
-            /* brandy fork: the host wants its 1632x656 wide layout
+            /* brandy fork: the host wants its wide layout
              * (meridian_tc/wide, in the catalogue) but the phone is
              * still on a built-in area at the stock 1088x480 crop --
              * the select has not taken, or the session declared only
              * the built-ins. Serving at tex_size left the picture
-             * small in the host's 1632x656 window and the theme
-             * reporting 1088x480. Make it at the wanted layout's
-             * size instead (the decoder scales the crop up, as the
-             * host's rect would); the re-ask keeps trying to move
-             * the phone onto the wide area itself. */
-            s.crop.out_w = 1632;
-            s.crop.out_h = 656;
-            s.crop.hud = hud_part(1632, 656,
+             * small in the host's window and the theme reporting
+             * 1088x480. Make it at the wanted layout's size instead
+             * (the decoder scales the crop up, as the host's rect
+             * would); the re-ask keeps trying to move the phone onto
+             * the wide area itself. */
+            s.crop.out_w = want ? want->w : 1920;
+            s.crop.out_h = want ? want->h : 684;
+            s.crop.hud = hud_part(s.crop.out_w, s.crop.out_h,
                                   want ? want->safe : SafeArea{800, 520, 416, 72},
                                   map_w_, map_h_);
         } else if (s.id == kMapLayout || s.id == kPhoneLayout) {
