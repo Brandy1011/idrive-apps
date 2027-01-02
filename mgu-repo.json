@@ -21,7 +21,7 @@
       "id": "waze-on-cluster",
       "kind": "tool",
       "title": "Maps on cluster",
-      "version": "0.21.822",
+      "version": "0.21.823",
       "path": "tools/waze-on-cluster",
       "requires": {
         "mgu-deploy": "0.8.35",
