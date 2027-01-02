@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.21.818",
+  "version": "0.21.819",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster",
   "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
@@ -29,7 +29,7 @@
       "path": "waze-on-cluster",
       "from": "files/waze-on-cluster",
       "mode": "0755",
-      "sha256": "d09394f68c440450df248cf75f54f38980ce35be572ee9f81c508825c94777f5"
+      "sha256": "60e2bc710578d3c4551dcb811864d5264a640b40baa8be7f2f4925e1a270fcfe"
     },
     {
       "path": "woc-aa-relays",
