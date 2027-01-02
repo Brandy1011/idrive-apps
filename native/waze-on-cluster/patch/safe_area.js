@@ -28,6 +28,11 @@ var FULL_PAGE = { x: 286, y: 72, w: 504, h: 368 };
  * phone is asked for the map alone (mapAlone), else FULL_PAGE, scaled from
  * the frame. { safew, safeh, safex, safey }. */
 function defaultSafe(w, h, mapAlone) {
+    /* brandy fork: the default map is 1000x700 centred with the theme's wide_eta (Gaode default)
+     * safe area (680x550 at 0,130, bottom edge 680, marker centred), so the
+     * phone starts on the default area itself and no select has to take
+     * before the map shows (Brandy 2027-01-02) */
+    if (mapAlone && w === 1000 && h === 700) return { safew: 680, safeh: 550, safex: 0, safey: 130 };
     var d = mapAlone ? MAP_ALONE : FULL_PAGE;
     var x0 = Math.round(d.x * w / FRAME.w), x1 = Math.max(Math.round((d.x + d.w) * w / FRAME.w), x0 + 2);
     var y0 = Math.round(d.y * h / FRAME.h), y1 = Math.round((d.y + d.h) * h / FRAME.h);
