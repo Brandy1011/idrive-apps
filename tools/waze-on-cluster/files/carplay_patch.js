@@ -187,7 +187,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1500, h: 712, mmw: 1500, mmh: 712 }; /* brandy fork: Meridian window 1500x712 at 1500x712mm (physical size equals resolution, 1px=1mm); rest upstream native */
+var RES_DEFAULT = { w: 1500, h: 712, mmw: 190, mmh: 90 }; /* brandy fork: Meridian window 1500x712 at its real glass size 190x90mm (0.127mm/px, the stock 1088x480@138x61 pitch); 1500x712mm (1px=1mm) made the phone render the map's field of view for a 1.5m display and squeezed it sideways */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
