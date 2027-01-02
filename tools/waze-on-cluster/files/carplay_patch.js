@@ -187,7 +187,7 @@ var SHIPPED = {
  * area (138x61 mm of glass), which the render's texture covers pixel for
  * pixel. Every geometry this tool writes has this physical size, which tells
  * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1500, h: 712, mmw: 190, mmh: 90 }; /* brandy fork: Meridian window 1500x712 at its real glass size 190x90mm (0.127mm/px, the stock 1088x480@138x61 pitch); 1500x712mm (1px=1mm) made the phone render the map's field of view for a 1.5m display and squeezed it sideways */
+var RES_DEFAULT = { w: 1500, h: 712, mmw: 1500, mmh: 712 }; /* brandy fork: Meridian window 1500x712 at 1500x712mm (physical size equals resolution, 1px=1mm); 190x90mm (0.21.821) made the turn card centre and grow, reverted; rest upstream native */
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -331,7 +331,7 @@ function resState(buf, r) {
     if (r.config) return { state: 'config' };
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
-    var ours = (g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh) || (g.mmw === g.w && g.mmh === g.h); /* brandy fork: physical size equals resolution (1px=1mm) at any size, so an earlier size's patch is still ours, not stock */
+    var ours = (g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh) || (g.mmw === g.w && g.mmh === g.h) || (g.mmw === 190 && g.mmh === 90); /* brandy fork: physical size equals resolution (1px=1mm) at any size, and the reverted 0.21.821 190x90mm, so an earlier patch is still ours, not stock */
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
