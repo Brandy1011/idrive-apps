@@ -195,7 +195,7 @@ public:
      * aa.active: "active <seq> <index> <result>"), read by the daemon.
      * A result of 0 for the area asked for is the only proof the phone
      * took it where areas share a rect (this fork's woc/map and
-     * meridian_tc/wide are both 1068x712, so a view notice
+     * meridian_tc/wide are both 1632x712, so a view notice
      * cannot tell them apart and must not stop the re-ask). */
     void select_result(int64_t seq, int index, int result);
     const LayoutServe &serve() const { return serve_; }

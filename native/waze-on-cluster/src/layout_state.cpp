@@ -362,7 +362,7 @@ bool LayoutState::request(int64_t now_ms, std::string *text)
      * again only after reconnecting). Re-ask until the preload confirms
      * the select took (select_result), or an unambiguous notice shows
      * the phone on the area asked for: this fork's woc/map and
-     * meridian_tc/wide share the 1068x712 rect, so their
+     * meridian_tc/wide share the 1632x712 rect, so their
      * notices are ambiguous and prove nothing -- ranking such a notice
      * to the area asked for used to stop the re-ask after one lost
      * select. Every 2 s at first, then every 30 s, so a phone that
@@ -493,9 +493,9 @@ void LayoutState::update(int64_t notice_ms)
              * would); the re-ask keeps trying to move the phone onto
              * the wide area itself. */
             /* brandy fork: keep the crop's own shape. Scaling the stock
-             * 1088x480 crop straight to the wanted 1068x712 squeezed the map sideways; fit it
+             * 1088x480 crop straight to the wanted 1632x712 squeezed the map sideways; fit it
              * inside the wanted size at its own aspect instead. */
-            const uint32_t bw = want ? want->w : 1068, bh = want ? want->h : 712; /* brandy fork: tool default geometry 1068x712 (was upstream 1632x656 / old 1500x712 fallback) */
+            const uint32_t bw = want ? want->w : 1632, bh = want ? want->h : 712; /* brandy fork: tool default geometry 1632x712 (was upstream 1632x656) */
             s.crop.out_w = bw;
             s.crop.out_h = (uint32_t)((uint64_t)bw * s.crop.crop.h / s.crop.crop.w);
             if (s.crop.out_h > bh) {
@@ -505,7 +505,7 @@ void LayoutState::update(int64_t notice_ms)
             s.crop.out_w &= ~1u;
             s.crop.out_h &= ~1u;
             s.crop.hud = hud_part(s.crop.out_w, s.crop.out_h,
-                                  want ? want->safe : SafeArea{800, 520, 134, 72},
+                                  want ? want->safe : SafeArea{800, 520, 416, 72},
                                   map_w_, map_h_);
         } else if (s.id == kMapLayout || s.id == kPhoneLayout) {
             s.crop.out_w = map_w_;
